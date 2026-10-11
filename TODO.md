@@ -108,8 +108,8 @@
 
 | Issue | Status | Notes |
 |------|------|------|
-| Inconsistent jog direction | 🔄 To fix | Forward/reverse buttons sometimes move in the wrong direction |
-| Jog stop delay | 🔄 To optimize | Motor does not stop immediately after releasing the button |
+| Inconsistent jog direction | 🔄 To fix | Forward/reverse buttons sometimes move in the wrong direction. Likely cause (manual B06 §5.3.3): jog is a PP move to ±10,000,000 triggered without "change set immediately" (bit 5); release only sets Halt; the next command first clears Halt, which resumes the old far target, and queues the new set-point behind it. Same for Stop followed by a move. Fix needs hardware validation. |
+| Jog stop delay | 🔄 To optimize | Motor does not stop immediately after releasing the button. Contributing: acceleration/deceleration are never written on connect (the drive's stored values apply), Halt is the third Modbus transaction of stop(), and the GUI status poll runs on the GUI thread. |
 
 ### Medium Priority
 

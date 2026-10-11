@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "servo-motor-control"
-version = "1.0.0"
+version = "0.1.0"
 description = "NiMotion Servo Motor Control System"
 readme = "README.md"
 license = {text = "MIT"}
@@ -33,10 +33,10 @@ dev = [
     "pytest>=7.0.0",
     "pytest-qt>=4.0.0",
     "pytest-cov>=4.0.0",
-    "black>=22.0.0",
-    "isort>=5.10.0",
-    "flake8>=5.0.0",
-    "mypy>=0.950",
+    "black==24.10.0",
+    "isort==5.13.2",
+    "flake8==7.1.1",
+    "mypy==1.13.0",
     "types-pyserial",
 ]
 

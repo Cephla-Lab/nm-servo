@@ -524,6 +524,20 @@ python3 tests/integration/test_max_average_speed.py
 
 ## Project Update History
 
+### 2026-10-11
+
+**Standalone repository and cleanup** (see git history for details)
+- History starts from upstream `8f27ca3`; the ISS vendored changes are one commit on top.
+- Register map checked against manual B06: fixed 603Fh (037Fh), 60FDh (044Ch), 60FEh (044Eh, RO),
+  6091h (040Eh/0410h), the HomingMethod enum (17-30, 35, 37, 38), and the same constants in the
+  hardware scripts.
+- Fixed: Modbus transactions not thread-safe; Stop/jog enabling a disabled drive; GUI Clear Fault
+  writing Disable Voltage; Stop/E-stop hitting the selected rather than the moving axis; actual
+  velocity treated as pulses/s (it is rpm).
+- Removed unused config.yaml, numpy/pyqtgraph/PyYAML, empty packages; added CI.
+- Open (needs hardware): PP set-point handshake / Halt-resume behavior behind the jog bugs
+  (TODO.md), accel/decel never written on connect, 2002h:01h (00B1h) never set to CiA402 mode.
+
 ### 2026-01-15
 
 **Axis rename: Z1 → Z4**
