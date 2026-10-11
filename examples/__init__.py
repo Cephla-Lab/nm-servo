@@ -1,3 +1,0 @@
-"""
-Example code module
-"""

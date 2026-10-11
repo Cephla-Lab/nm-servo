@@ -9,9 +9,6 @@ description = "NiMotion Servo Motor Control System"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.9"
-authors = [
-    {name = "Developer", email = "dev@example.com"}
-]
 keywords = ["servo", "motor", "modbus", "cia402", "motion-control"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -29,9 +26,6 @@ classifiers = [
 dependencies = [
     "pyqt5>=5.15.0",
     "pyserial>=3.5",
-    "pyqtgraph>=0.12.0",
-    "numpy>=1.20.0",
-    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
@@ -43,21 +37,18 @@ dev = [
     "isort>=5.10.0",
     "flake8>=5.0.0",
     "mypy>=0.950",
-    "types-PyYAML",
     "types-pyserial",
 ]
 
 [project.scripts]
 servo-motor-control = "app.main:main"
 
-[project.urls]
-Homepage = "https://github.com/example/servo-motor-control"
-Documentation = "https://github.com/example/servo-motor-control/docs"
-Repository = "https://github.com/example/servo-motor-control"
-
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["servo_service*", "app*"]
+
+[tool.setuptools.package-data]
+app = ["resources/*.png", "resources/*.ico"]
 
 # Black code formatting configuration
 [tool.black]
@@ -121,6 +112,7 @@ markers = [
 filterwarnings = [
     "ignore::DeprecationWarning",
 ]
+qt_api = "pyqt5"
 
 # coverage configuration
 [tool.coverage.run]

@@ -19,7 +19,6 @@ flake8>=5.0.0
 
 # Type checking
 mypy>=0.950
-types-PyYAML
 types-pyserial
 
 # Documentation generation (optional)

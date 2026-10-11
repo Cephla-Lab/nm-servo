@@ -5,12 +5,3 @@ PyQt5>=5.15.0
 
 # Serial communication
 pyserial>=3.5
-
-# Real-time plotting
-pyqtgraph>=0.12.0
-
-# Numerical computation
-numpy>=1.20.0
-
-# Configuration files
-PyYAML>=6.0
