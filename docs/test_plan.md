@@ -1883,8 +1883,8 @@ python -c "import logging; logging.basicConfig(level=logging.DEBUG); from tests.
 
 ### C. Reference Documents
 
-- [NiMotion Servo Motor Manual](documents/LMS-C12-24050.md)
-- [XYG321-A 3-Axis Platform Specifications](documents/XYG321-A.md)
+- [NiMotion Modbus Communication Manual](../documents/README.md)
+- [XYG321-A 3-Axis Platform Datasheet](../documents/XYG321-A_Stage_Datasheet.pdf)
 - [CiA402 Standard Reference](https://www.can-cia.org/can-knowledge/)
 - [Modbus RTU Protocol Specification](https://modbus.org/)
 
