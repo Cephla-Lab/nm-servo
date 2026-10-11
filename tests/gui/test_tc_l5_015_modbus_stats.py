@@ -15,9 +15,14 @@ import os
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+import pytest
 from PyQt5.QtWidgets import QApplication
 from servo_service import ServoService
 from app.widgets.modbus_debug_panel import ModbusDebugPanel
+
+# Under pytest, the pytest-qt `qapp` fixture provides the QApplication that
+# main() creates when this file is run directly.
+pytestmark = pytest.mark.usefixtures("qapp")
 
 
 def test_initial_stats():
@@ -41,7 +46,7 @@ def test_initial_stats():
 
     print("  ✓ Initial counters are all 0")
     print("  ✓ Initial statistics label displays correctly")
-    return True
+
 
 
 def test_update_stats():
@@ -90,7 +95,7 @@ def test_update_stats():
 
     print("  ✓ 100% success rate computed correctly")
 
-    return True
+
 
 
 def test_reset_stats():
@@ -128,7 +133,7 @@ def test_reset_stats():
 
     print("  ✓ All counters reset to 0")
     print("  ✓ Statistics label updated correctly")
-    return True
+
 
 
 def test_stats_label_format():
@@ -152,7 +157,7 @@ def test_stats_label_format():
     assert "color" in style.lower(), f"label should have a color style: {style}"
 
     print("  ✓ Label has a color style")
-    return True
+
 
 
 def test_zero_division():
@@ -178,7 +183,7 @@ def test_zero_division():
 
     print("  ✓ Division-by-zero protection works")
     print("  ✓ Displays '--' when tx=0")
-    return True
+
 
 
 def main():
@@ -203,12 +208,9 @@ def main():
 
     for name, test_func in tests:
         try:
-            if test_func():
-                passed += 1
-                print(f"\n✓ {name} test passed")
-            else:
-                failed += 1
-                print(f"\n✗ {name} test failed")
+            test_func()
+            passed += 1
+            print(f"\n✓ {name} test passed")
         except AssertionError as e:
             failed += 1
             print(f"\n✗ {name} test failed: {e}")

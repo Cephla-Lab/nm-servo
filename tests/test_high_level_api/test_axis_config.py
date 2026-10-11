@@ -18,7 +18,7 @@ class TestAxisName:
 
     def test_values(self) -> None:
         """Test enum values"""
-        assert AxisName.X.value == "X"
+        assert AxisName.Z4.value == "Z4"
         assert AxisName.Y2.value == "Y2"
         assert AxisName.Z3.value == "Z3"
 
@@ -34,7 +34,7 @@ class TestAxisConfig:
     def test_stroke(self) -> None:
         """Test stroke calculation"""
         config = AxisConfig(
-            name=AxisName.X,
+            name=AxisName.Z4,
             slave_id=1,
             model="TEST",
             motor_power=100,
@@ -54,7 +54,7 @@ class TestAxisConfig:
     def test_unit_conversion(self) -> None:
         """Test unit conversion"""
         config = AxisConfig(
-            name=AxisName.X,
+            name=AxisName.Z4,
             slave_id=1,
             model="TEST",
             motor_power=100,
@@ -85,7 +85,7 @@ class TestAxisConfig:
     def test_velocity_conversion(self) -> None:
         """Test velocity unit conversion"""
         config = AxisConfig(
-            name=AxisName.X,
+            name=AxisName.Z4,
             slave_id=1,
             model="TEST",
             motor_power=100,
@@ -110,7 +110,7 @@ class TestAxisConfig:
     def test_position_validation(self) -> None:
         """Test position validation"""
         config = AxisConfig(
-            name=AxisName.X,
+            name=AxisName.Z4,
             slave_id=1,
             model="TEST",
             motor_power=100,
@@ -153,18 +153,21 @@ class TestDefaultConfigs:
         configs = get_all_axis_configs()
 
         assert len(configs) == 3
-        assert AxisName.X in configs
+        assert AxisName.Z4 in configs
         assert AxisName.Y2 in configs
         assert AxisName.Z3 in configs
 
-    def test_x_axis_config(self) -> None:
-        """Test X axis configuration"""
-        config = get_axis_config(AxisName.X)
+    def test_z4_axis_config(self) -> None:
+        """Test Z4 axis configuration (values the ISS instrument depends on)"""
+        config = get_axis_config(AxisName.Z4)
 
-        assert config.slave_id == 1
-        assert config.model == "CFG8"
-        assert config.motor_power == 200
-        assert config.max_velocity == 1000.0
+        assert config.slave_id == 4
+        assert config.encoder_resolution == 131072
+        assert config.pulses_per_mm == 13107.2
+        assert config.homing_method == 18
+        assert config.driver_polarity == 0x80
+        assert config.stroke_max == 65.0
+        assert config.has_brake is True
 
     def test_y_axis_config(self) -> None:
         """Test Y axis configuration"""

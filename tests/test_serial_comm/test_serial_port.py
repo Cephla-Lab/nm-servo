@@ -78,7 +78,7 @@ class TestSerialPortOpen:
 
         with pytest.raises(PortOpenError) as exc_info:
             port.open()
-        assert "not specified" in str(exc_info.value)
+        assert "No serial port name specified" in str(exc_info.value)
 
     def test_open_already_open(self) -> None:
         """Test opening again when already open"""
