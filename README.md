@@ -40,11 +40,14 @@ Slave address 1 is reserved for a future X axis. Default bus settings:
 Python 3.9+.
 
 ```bash
-pip install -e ".[dev]"      # library, GUI and dev tools
-# or: pip install -r requirements.txt
+pip install -e .             # library only (headless; needs just pyserial)
+pip install -e ".[gui]"      # + the PyQt5 GUI
+pip install -e ".[dev]"      # + GUI, tests and lint tools
 ```
 
 ## Use
+
+The library is headless: `servo_service` never imports Qt (a test checks this).
 
 ```python
 from servo_service import AxisName, ServoService
@@ -55,6 +58,8 @@ with ServoService(port="COM3") as svc:   # connects and writes the axis paramete
     svc.move_to(30.0, velocity_mm_s=50, axis=AxisName.Z4)
     print(svc.get_position(AxisName.Z4))
 ```
+
+A runnable version: `python examples/move_axis.py --port COM3 --axis Z4 --position 30`.
 
 Positions are in mm, velocities in mm/s. `move_to` / `move_by` / `home` block
 until done unless `wait=False`. Each Modbus request/response is serialized, so

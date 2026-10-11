@@ -23,13 +23,17 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Topic :: System :: Hardware :: Hardware Drivers",
 ]
+# The library (servo_service) is headless; only the GUI (app) needs Qt.
 dependencies = [
-    "pyqt5>=5.15.0",
     "pyserial>=3.5",
 ]
 
 [project.optional-dependencies]
+gui = [
+    "pyqt5>=5.15.0",
+]
 dev = [
+    "pyqt5>=5.15.0",
     "pytest>=7.0.0",
     "pytest-qt>=4.0.0",
     "pytest-cov>=4.0.0",
@@ -41,6 +45,7 @@ dev = [
 ]
 
 [project.scripts]
+# Needs the "gui" extra
 servo-motor-control = "app.main:main"
 
 [project.urls]
