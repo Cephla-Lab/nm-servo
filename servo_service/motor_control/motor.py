@@ -79,6 +79,7 @@ class Motor:
     DEFAULT_STATE_TIMEOUT = 2.0  # State transition timeout (seconds)
     DEFAULT_MOTION_TIMEOUT = 30.0  # Motion timeout (seconds)
     DEFAULT_POLL_INTERVAL = 0.01  # Polling interval (seconds)
+    SET_POINT_TIMEOUT = 0.5  # Each step of the PP set-point handshake (seconds)
 
     def __init__(
         self,
@@ -478,41 +479,24 @@ class Motor:
         timeout: Optional[float] = None,
     ) -> None:
         """
-        Absolute position move
+        Absolute position move (Profile Position mode)
+
+        Replaces any move in progress, including a halted one.
 
         Args:
             position: Target position
             velocity: Move velocity (optional)
             wait: Whether to wait for completion
             timeout: Timeout (seconds)
+
+        Raises:
+            MotorStateError: Motor not enabled, or fault
+            MotorTimeoutError: Set-point not acknowledged, or move not finished in time
         """
-        if timeout is None:
-            timeout = self._motion_timeout
-
         logger.info(f"Absolute position move: target={position}")
-
-        # Ensure we are in position mode
-        self.set_operation_mode(OperationMode.PROFILE_POSITION)
-
-        # Set the velocity (if specified)
-        if velocity is not None:
-            self.set_profile_velocity(velocity)
-
-        # Set the target position
-        self.set_target_position(position)
-
-        # Trigger the motion (absolute position)
-        cw = self.read_control_word()
-        cw &= ~ControlWordBits.ABS_REL  # Clear the relative position bit
-        cw &= ~ControlWordBits.NEW_SET_POINT  # Clear the new set-point bit
-        cw &= ~ControlWordBits.HALT  # Clear the Halt bit
-        self.write_control_word(cw)
-        time.sleep(0.001)
-        cw |= ControlWordBits.NEW_SET_POINT  # Set the new set-point
-        self.write_control_word(cw)
-
+        self._start_pp_move(position, velocity, relative=False)
         if wait:
-            self._wait_for_motion_complete(timeout)
+            self._wait_for_motion_complete(self._motion_timeout if timeout is None else timeout)
 
     def move_relative(
         self,
@@ -522,41 +506,101 @@ class Motor:
         timeout: Optional[float] = None,
     ) -> None:
         """
-        Relative position move
+        Relative position move (Profile Position mode)
+
+        Replaces any move in progress, including a halted one.
 
         Args:
             distance: Move distance
             velocity: Move velocity (optional)
             wait: Whether to wait for completion
             timeout: Timeout (seconds)
+
+        Raises:
+            MotorStateError: Motor not enabled, or fault
+            MotorTimeoutError: Set-point not acknowledged, or move not finished in time
         """
-        if timeout is None:
-            timeout = self._motion_timeout
-
         logger.info(f"Relative position move: distance={distance}")
+        self._start_pp_move(distance, velocity, relative=True)
+        if wait:
+            self._wait_for_motion_complete(self._motion_timeout if timeout is None else timeout)
 
-        # Ensure we are in position mode
+    def _start_pp_move(self, target: int, velocity: Optional[int], relative: bool) -> None:
+        """
+        Hand a new Profile Position set-point to the drive
+
+        Follows the handshake in the NiMotion Modbus manual (B06, 5.3.3-5.3.4):
+
+        - "Change set immediately" (bit 5) is set, so the new set-point replaces
+          a move in progress instead of being queued behind it.
+        - Halt (bit 8) is cleared in the same write as the bit 4 rising edge.
+          Clearing Halt on its own means "continue positioning": a halted move
+          would resume toward its old target before the new one takes over.
+        - The drive accepts the set-point by setting status bit 12; bit 4 is
+          then released, and the drive clears bit 12 again.
+        """
+        self._require_enabled()
+
         self.set_operation_mode(OperationMode.PROFILE_POSITION)
-
-        # Set the velocity (if specified)
         if velocity is not None:
             self.set_profile_velocity(velocity)
+        self.set_target_position(target)
 
-        # Set the target distance
-        self.set_target_position(distance)
+        cw = ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.CHANGE_SET_IMMEDIATELY
+        if relative:
+            cw |= ControlWordBits.ABS_REL
 
-        # Trigger the motion (relative position)
-        cw = self.read_control_word()
-        cw |= ControlWordBits.ABS_REL  # Set the relative position bit
-        cw &= ~ControlWordBits.NEW_SET_POINT  # Clear the new set-point bit
-        cw &= ~ControlWordBits.HALT  # Clear the Halt bit
+        # Release bit 4 if an earlier command left it set, keeping Halt as it is
+        # so that a halted move does not resume in between
+        halt = self.read_control_word() & ControlWordBits.HALT
+        self.write_control_word(cw | halt)
+        self._wait_for_status_bit(
+            StatusWordBits.SET_POINT_ACK, False, "drive ready for a new set-point"
+        )
+
+        self.write_control_word(cw | ControlWordBits.NEW_SET_POINT)
+        self._wait_for_status_bit(StatusWordBits.SET_POINT_ACK, True, "set-point acknowledge")
         self.write_control_word(cw)
-        time.sleep(0.001)
-        cw |= ControlWordBits.NEW_SET_POINT  # Set the new set-point
-        self.write_control_word(cw)
 
-        if wait:
-            self._wait_for_motion_complete(timeout)
+    def _require_enabled(self) -> None:
+        """
+        Raise unless operation is enabled
+
+        Motion control words carry the "enable operation" bits; written in
+        Switched On they would power up a drive that was deliberately disabled.
+        """
+        state = self.get_state()
+        if state != DriveState.OPERATION_ENABLED:
+            raise MotorStateError(f"Motor is not enabled (state: {state.value})")
+
+    def _wait_for_status_bit(
+        self,
+        mask: int,
+        expected: bool,
+        what: str,
+        timeout: Optional[float] = None,
+    ) -> None:
+        """
+        Poll the status word until (status & mask) matches expected
+
+        Raises:
+            MotorStateError: Fault
+            MotorTimeoutError: Timed out
+        """
+        if timeout is None:
+            timeout = self.SET_POINT_TIMEOUT
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            status_word = self.read_status_word()
+            if status_word & StatusWordBits.FAULT:
+                error_code = self.read_error_code()
+                raise MotorStateError(
+                    f"Fault while waiting for {what}: error code 0x{error_code:04X}"
+                )
+            if bool(status_word & mask) == expected:
+                return
+            time.sleep(self.DEFAULT_POLL_INTERVAL)
+        raise MotorTimeoutError(f"Timed out waiting for {what} ({timeout}s)")
 
     def _wait_for_motion_complete(self, timeout: float) -> None:
         """
@@ -603,45 +647,19 @@ class Motor:
             self._slave_id, Registers.TARGET_VELOCITY.address, velocity, signed=True
         )
 
-    def run_velocity(self, velocity: int) -> None:
-        """
-        Run in velocity mode (emulated using position mode by moving to a
-        very distant position)
-
-        Args:
-            velocity: Target velocity (positive=forward, negative=reverse)
-        """
-        logger.info(f"Velocity mode run: velocity={velocity}")
-
-        # The control words below include "enable operation"; never let a jog
-        # power up a drive that was deliberately disabled.
-        state = self.get_state()
-        if state != DriveState.OPERATION_ENABLED:
-            raise MotorStateError(f"Motor is not enabled (state: {state.value})")
-
-        # Emulate velocity run using position mode
-        self.set_operation_mode(OperationMode.PROFILE_POSITION)
-
-        # Set the profile velocity
-        self.set_profile_velocity(abs(velocity))
-
-        # Set the target position based on direction
-        far_position = -10000000 if velocity > 0 else 10000000
-
-        self.set_target_position(far_position)
-
-        # Trigger absolute position move: Enable + New setpoint (also clearing the Halt bit)
-        self.write_control_word(0x000F)  # Clear New setpoint and Halt
-        time.sleep(0.001)
-        self.write_control_word(0x001F)  # Enable + New setpoint + Absolute
-
     def stop(self, wait: bool = True, timeout: float = 5.0) -> None:
         """
-        Stop the motion
+        Stop the current move with Halt (bit 8)
+
+        With wait=True, once the motor is at rest the halted move is replaced by
+        a set-point at the actual position, leaving the drive enabled, holding
+        position, with Halt cleared. With wait=False only Halt is set; the next
+        move replaces the halted target (see _start_pp_move), so the old move
+        cannot resume.
 
         Args:
             wait: Whether to wait for the stop to complete
-            timeout: Timeout
+            timeout: Timeout (seconds)
         """
         logger.info("Stopping motion")
 
@@ -652,36 +670,25 @@ class Motor:
             logger.info(f"Stop ignored: motor not enabled (state: {state.value})")
             return
 
-        # Read the current position
-        current_pos = self.read_position()
+        # Halt first: every Modbus transaction before it delays the stop
+        self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.HALT)
 
-        # Set the target position to the current position (prevents further
-        # motion after the Halt bit is cleared)
-        self.set_target_position(current_pos)
+        if not wait:
+            logger.info("Stop command sent (Halt)")
+            return
 
-        # Set the Halt bit to stop the motion
-        self.write_control_word(0x010F)  # Enable + Halt
-
-        if wait:
-            # Wait for the velocity to drop to 0
-            start_time = time.time()
-            while time.time() - start_time < timeout:
-                velocity = self.read_velocity()
-                if abs(velocity) < 10:  # below 10 rpm
-                    break
-                time.sleep(self.DEFAULT_POLL_INTERVAL)
-
-            # Re-read the position after stopping
-            final_pos = self.read_position()
-            self.set_target_position(final_pos)
-
-            # Clear Halt and restore normal enable
-            self.write_control_word(0x000F)  # Enable only
-            logger.info(f"Motion stopped, position: {final_pos}")
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            if abs(self.read_velocity()) < 10:  # below 10 rpm
+                break
+            time.sleep(self.DEFAULT_POLL_INTERVAL)
         else:
-            # Non-blocking mode: only set Halt, do not clear it.
-            # The Halt bit is cleared automatically on the next motion command.
-            logger.info(f"Stop command sent (Halt), current position: {current_pos}")
+            logger.warning(f"Motor still moving {timeout}s after Halt")
+
+        # Replace the halted move so that it cannot resume
+        final_pos = self.read_position()
+        self._start_pp_move(final_pos, None, relative=False)
+        logger.info(f"Motion stopped, position: {final_pos}")
 
     # ==================== Homing control ====================
 

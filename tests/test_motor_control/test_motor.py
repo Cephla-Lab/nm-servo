@@ -47,10 +47,10 @@ class TestDisabledDriveIsNotEnabled:
         client.write_register.assert_not_called()
         client.write_register_32bit.assert_not_called()
 
-    def test_jog_refuses(self) -> None:
+    def test_move_refuses(self) -> None:
         client = _client_with_status(SWITCHED_ON)
         with pytest.raises(MotorStateError):
-            Motor(client, slave_id=4).run_velocity(1000)
+            Motor(client, slave_id=4).move_absolute(1000)
         client.write_register.assert_not_called()
         client.write_register_32bit.assert_not_called()
 

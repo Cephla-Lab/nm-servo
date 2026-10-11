@@ -893,7 +893,10 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> None:
         """
-        Jog run (velocity mode)
+        Jog: move toward the end of the stroke until stop() is called
+
+        A positive velocity moves toward stroke_max, a negative one toward
+        stroke_min; the move ends there if it is never stopped. Returns at once.
 
         Args:
             velocity_mm_s: velocity (mm/s, positive=forward, negative=reverse)
@@ -902,20 +905,22 @@ class ServoService:
         if axis is None:
             axis = self._current_axis
 
+        if velocity_mm_s == 0:
+            self.stop(axis=axis, wait=False)
+            return
+
         config = self.get_axis_config(axis)
+        speed_mm_s = min(abs(velocity_mm_s), config.max_velocity)
+        target_mm = config.stroke_max if velocity_mm_s > 0 else config.stroke_min
 
-        # Limit the velocity
-        if abs(velocity_mm_s) > config.max_velocity:
-            velocity_mm_s = config.max_velocity * (1 if velocity_mm_s > 0 else -1)
-
-        # Apply velocity polarity correction
-        velocity_mm_s_corrected = velocity_mm_s * config.velocity_polarity
-        velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s_corrected)
-
-        logger.info(f"Axis {axis.value} jog: {velocity_mm_s}mm/s")
+        logger.info(f"Axis {axis.value} jog: {velocity_mm_s}mm/s toward {target_mm}mm")
 
         motor = self.get_motor(axis)
-        motor.run_velocity(velocity_pulses)
+        motor.move_absolute(
+            config.mm_to_pulses(target_mm),
+            config.velocity_mm_to_pulses(speed_mm_s),
+            wait=False,
+        )
 
     def stop(self, axis: Optional[AxisName] = None, wait: bool = True) -> None:
         """
