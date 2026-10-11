@@ -85,7 +85,10 @@ class AxisConfig:
     """Default acceleration (mm/s²)"""
 
     default_deceleration: float = 500.0
-    """Default deceleration (mm/s²)"""
+    """Default deceleration (mm/s²); also used by Halt (Stop, jog release)"""
+
+    quick_stop_deceleration: float = 1000.0
+    """Quick stop (E-stop) deceleration (mm/s²)"""
 
     # Homing parameters
     homing_velocity_high: float = 50.0

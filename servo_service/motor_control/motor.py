@@ -407,6 +407,26 @@ class Motor:
             self._slave_id, Registers.TARGET_POSITION.address, position, signed=True
         )
 
+    def set_control_mode_cia402(self) -> None:
+        """
+        Select CiA402 control (2002h:01h = 0)
+
+        PP, HM and the other CiA402 modes only work in this control mode; the
+        object dictionary lists 4 (NiMotion open loop) as the factory default.
+        """
+        self._client.write_register(self._slave_id, Registers.CONTROL_MODE.address, 0)
+
+    def set_quick_stop_deceleration(self, deceleration: int) -> None:
+        """
+        Set the quick stop deceleration (6085h)
+
+        Args:
+            deceleration: Deceleration (user units/s²)
+        """
+        self._client.write_register_32bit(
+            self._slave_id, Registers.QUICK_STOP_DECELERATION.address, deceleration
+        )
+
     def set_profile_velocity(self, velocity: int) -> None:
         """
         Set the profile velocity

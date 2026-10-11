@@ -58,3 +58,12 @@ class TestInitializeMotorParameters:
     def test_z4_polarity(self) -> None:
         motor = self._initialize(AxisName.Z4)
         motor.set_polarity.assert_called_once_with(0x80)
+
+    def test_cia402_mode_and_motion_profile(self) -> None:
+        motor = self._initialize(AxisName.Z4)
+        motor.set_control_mode_cia402.assert_called_once_with()
+        # Z4: 13107.2 pulses/mm
+        motor.set_profile_velocity.assert_called_once_with(int(100.0 * 13107.2))
+        motor.set_profile_acceleration.assert_called_once_with(int(500.0 * 13107.2))
+        motor.set_profile_deceleration.assert_called_once_with(int(500.0 * 13107.2))
+        motor.set_quick_stop_deceleration.assert_called_once_with(int(1000.0 * 13107.2))
