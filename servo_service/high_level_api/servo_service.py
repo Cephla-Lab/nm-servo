@@ -288,8 +288,13 @@ class ServoService:
         # Verify communication with the current axis motor
         self._verify_motor_communication()
 
-        # Automatically initialize the current axis parameters
-        self.initialize_motor_parameters(verbose=True)
+        # Automatically initialize the current axis parameters. On failure,
+        # close the port: a leaked open handle blocks reconnecting on Windows.
+        try:
+            self.initialize_motor_parameters(verbose=True)
+        except Exception:
+            self.disconnect()
+            raise
 
         logger.info("Servo system connected successfully")
 
@@ -421,11 +426,11 @@ class ServoService:
                 f"detection time={config.blocking_time}ms"
             )
 
-        # 5. Set polarity (607Eh)
-        if config.driver_polarity != 0x00:
-            motor.set_polarity(config.driver_polarity)
-            if verbose:
-                logger.info(f"  Polarity (607Eh): 0x{config.driver_polarity:02X}")
+        # 5. Set polarity (607Eh). Always written, including 0x00, so a value
+        # left in the drive by an earlier configuration cannot linger.
+        motor.set_polarity(config.driver_polarity)
+        if verbose:
+            logger.info(f"  Polarity (607Eh): 0x{config.driver_polarity:02X}")
 
         # 6. Configure DI functions
         di_configs = [

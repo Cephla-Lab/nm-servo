@@ -1,0 +1,53 @@
+"""
+ServoService tests (serial port and motors mocked)
+"""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from servo_service.high_level_api.axis_config import AxisName
+from servo_service.high_level_api.servo_service import ServoService
+
+
+class TestConnect:
+    """connect() must not leave the port open when it fails"""
+
+    def test_port_closed_when_parameter_init_fails(self) -> None:
+        serial_port = MagicMock()
+        with patch(
+            "servo_service.high_level_api.servo_service.SerialPort", return_value=serial_port
+        ), patch.object(ServoService, "_verify_motor_communication"), patch.object(
+            ServoService,
+            "initialize_motor_parameters",
+            side_effect=RuntimeError("write failed"),
+        ):
+            service = ServoService(port="COM_TEST")
+            with pytest.raises(RuntimeError, match="write failed"):
+                service.connect()
+
+        serial_port.close.assert_called()
+        assert service.is_connected is False
+
+
+class TestInitializeMotorParameters:
+    """Parameters written to the drive on connect / axis switch"""
+
+    def _initialize(self, axis: AxisName) -> MagicMock:
+        motor = MagicMock()
+        service = ServoService()
+        with patch.object(
+            ServoService, "is_connected", new_callable=lambda: property(lambda self: True)
+        ), patch.object(service, "get_motor", return_value=motor):
+            service.initialize_motor_parameters(axis=axis, verbose=False)
+        return motor
+
+    def test_zero_polarity_is_written(self) -> None:
+        # Z3 is configured with polarity 0x00; it must still be written so a
+        # value left in the drive by an earlier configuration is cleared.
+        motor = self._initialize(AxisName.Z3)
+        motor.set_polarity.assert_called_once_with(0x00)
+
+    def test_z4_polarity(self) -> None:
+        motor = self._initialize(AxisName.Z4)
+        motor.set_polarity.assert_called_once_with(0x80)

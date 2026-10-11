@@ -29,6 +29,11 @@ from .state_machine import (
 logger = logging.getLogger(__name__)
 
 
+def _to_signed16(value: int) -> int:
+    """Interpret a raw 16-bit register value as two's-complement"""
+    return value - 0x10000 if value & 0x8000 else value
+
+
 class MotorError(Exception):
     """Motor control error"""
 
@@ -185,7 +190,9 @@ class Motor:
         Returns:
             Torque value (0.1% of rated torque)
         """
-        return self._client.read_register(self._slave_id, Registers.TORQUE_ACTUAL_VALUE.address)
+        return _to_signed16(
+            self._client.read_register(self._slave_id, Registers.TORQUE_ACTUAL_VALUE.address)
+        )
 
     def read_operation_mode(self) -> int:
         """
@@ -194,8 +201,11 @@ class Motor:
         Returns:
             Operation mode value
         """
-        return self._client.read_register(
-            self._slave_id, Registers.MODES_OF_OPERATION_DISPLAY.address
+        # INT8 register: NiMotion's own modes are negative (-1 .. -5)
+        return _to_signed16(
+            self._client.read_register(
+                self._slave_id, Registers.MODES_OF_OPERATION_DISPLAY.address
+            )
         )
 
     def read_error_code(self) -> int:

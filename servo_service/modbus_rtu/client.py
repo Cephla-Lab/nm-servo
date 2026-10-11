@@ -5,6 +5,7 @@ Provides Modbus RTU master communication functionality.
 """
 
 import logging
+import threading
 import time
 from typing import List, Optional, Union
 
@@ -63,6 +64,10 @@ class ModbusClient:
         self._timeout = timeout
         self._retries = retries
         self._frame_interval = frame_interval
+        # Held for a whole request/response exchange. SerialPort only locks
+        # individual reads and writes, so without this two threads can flush
+        # or consume each other's responses.
+        self._lock = threading.RLock()
 
     @property
     def is_connected(self) -> bool:
@@ -141,6 +146,15 @@ class ModbusClient:
         Raises:
             ModbusError: Communication error
         """
+        with self._lock:
+            return self._send_request_locked(request, expected_length)
+
+    def _send_request_locked(
+        self,
+        request: ModbusRequest,
+        expected_length: Optional[int],
+    ) -> ModbusResponse:
+        """Body of send_request(); the caller holds self._lock."""
         if not self.is_connected:
             raise ModbusError("Not connected to slave")
 
