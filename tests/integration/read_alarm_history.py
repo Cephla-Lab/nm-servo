@@ -14,18 +14,19 @@ from servo_service.serial_comm import SerialPort
 
 class Reg:
     """Register addresses"""
+
     # Alarm-related
-    ERROR_REGISTER = 0x0000    # 1001h
-    ALARM_COUNT = 0x0001       # 1003h:00
-    ALARM_1 = 0x0002           # 1003h:01 (newest)
-    ALARM_2 = 0x0004           # 1003h:02
-    ALARM_3 = 0x0006           # 1003h:03
-    ALARM_4 = 0x0008           # 1003h:04
+    ERROR_REGISTER = 0x0000  # 1001h
+    ALARM_COUNT = 0x0001  # 1003h:00
+    ALARM_1 = 0x0002  # 1003h:01 (newest)
+    ALARM_2 = 0x0004  # 1003h:02
+    ALARM_3 = 0x0006  # 1003h:03
+    ALARM_4 = 0x0008  # 1003h:04
 
     # Control status
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
-    ERROR_CODE = 0x037F        # 603Fh
+    ERROR_CODE = 0x037F  # 603Fh
 
     # DI
     DI_MONITOR = 0x01E2
@@ -197,6 +198,7 @@ def main():
         if status & 0x08:
             print("  Fault detected, attempting to clear...")
             import time
+
             client.write_single_register(slave, Reg.CONTROL_WORD, 0x80)
             time.sleep(0.1)
             client.write_single_register(slave, Reg.CONTROL_WORD, 0x00)
@@ -220,6 +222,7 @@ def main():
     except Exception as e:
         print(f"Error: {e}")
         import traceback
+
         traceback.print_exc()
     finally:
         serial.close()

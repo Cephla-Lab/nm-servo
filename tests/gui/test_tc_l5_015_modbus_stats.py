@@ -9,16 +9,17 @@ Tests the statistics functionality of ModbusDebugPanel:
 - Success rate calculation
 """
 
-import sys
 import os
+import sys
 
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-import pytest
-from PyQt5.QtWidgets import QApplication
-from servo_service import ServoService
-from app.widgets.modbus_debug_panel import ModbusDebugPanel
+import pytest  # noqa: E402
+from PyQt5.QtWidgets import QApplication  # noqa: E402
+
+from app.widgets.modbus_debug_panel import ModbusDebugPanel  # noqa: E402
+from servo_service import ServoService  # noqa: E402
 
 # Under pytest, the pytest-qt `qapp` fixture provides the QApplication that
 # main() creates when this file is run directly.
@@ -46,7 +47,6 @@ def test_initial_stats():
 
     print("  ✓ Initial counters are all 0")
     print("  ✓ Initial statistics label displays correctly")
-
 
 
 def test_update_stats():
@@ -96,8 +96,6 @@ def test_update_stats():
     print("  ✓ 100% success rate computed correctly")
 
 
-
-
 def test_reset_stats():
     """Test the statistics reset functionality"""
     print("\n--- Test statistics reset functionality ---")
@@ -135,7 +133,6 @@ def test_reset_stats():
     print("  ✓ Statistics label updated correctly")
 
 
-
 def test_stats_label_format():
     """Test the statistics label format"""
     print("\n--- Test statistics label format ---")
@@ -159,7 +156,6 @@ def test_stats_label_format():
     print("  ✓ Label has a color style")
 
 
-
 def test_zero_division():
     """Test division-by-zero handling"""
     print("\n--- Test division-by-zero handling ---")
@@ -179,17 +175,18 @@ def test_zero_division():
         assert False, "a division-by-zero error should not occur"
 
     stats_text = panel._stats_label.text()
-    assert "Success: --" in stats_text, f"when tx=0 the success rate should display '--': {stats_text}"
+    assert (
+        "Success: --" in stats_text
+    ), f"when tx=0 the success rate should display '--': {stats_text}"
 
     print("  ✓ Division-by-zero protection works")
     print("  ✓ Displays '--' when tx=0")
 
 
-
 def main():
     """Run all tests"""
     # Create the application instance (must happen before creating Qt widgets)
-    app = QApplication(sys.argv)
+    app = QApplication(sys.argv)  # noqa: F841 - must stay alive while widgets exist
 
     print("=" * 60)
     print("TC-L5-015: Modbus statistics test")

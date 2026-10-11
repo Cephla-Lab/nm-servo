@@ -15,10 +15,9 @@ import time
 # Add the project root directory to the path
 sys.path.insert(0, "/home/hds/github.com/ServoMotor")
 
-from servo_service import ServoService, AxisName
+from servo_service import AxisName, ServoService
 from servo_service.motor_control.registers import Registers
 from servo_service.serial_comm.port_scanner import PortScanner
-
 
 # Test configuration
 BAUDRATE = 115200
@@ -112,11 +111,15 @@ def test_connection(port: str) -> bool:
         print("\n--- Test 3: Read encoder resolution (608Fh) ---")
         try:
             enc_num_h = modbus.read_register(Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_NUM.address)
-            enc_num_l = modbus.read_register(Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_NUM.address + 1)
+            enc_num_l = modbus.read_register(
+                Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_NUM.address + 1
+            )
             enc_num = (enc_num_h << 16) | enc_num_l
 
             enc_den_h = modbus.read_register(Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_DEN.address)
-            enc_den_l = modbus.read_register(Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_DEN.address + 1)
+            enc_den_l = modbus.read_register(
+                Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_DEN.address + 1
+            )
             enc_den = (enc_den_h << 16) | enc_den_l
 
             print(f"[PASS] Encoder resolution: {enc_num}/{enc_den} (pulses/rev)")
@@ -154,7 +157,7 @@ def test_connection(port: str) -> bool:
                 8: "Speed closed-loop",
                 9: "Torque control",
                 10: "Open-loop control",
-                12: "Error"
+                12: "Error",
             }
             status_name = status_names.get(driver_status, f"Unknown ({driver_status})")
             print(f"[PASS] Driver status: {status_name}")
@@ -167,6 +170,7 @@ def test_connection(port: str) -> bool:
     except Exception as e:
         print(f"\n[FAIL] Connection failed: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 
@@ -178,9 +182,9 @@ def test_initialization(port: str) -> bool:
     print("=" * 60)
 
     try:
+        from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
         from servo_service.modbus_rtu import ModbusClient
         from servo_service.serial_comm import SerialPort
-        from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 
         serial_port = SerialPort(port, BAUDRATE)
         serial_port.open()
@@ -207,7 +211,9 @@ def test_initialization(port: str) -> bool:
         print(f"  Write homing timeout: {config.homing_timeout}ms")
 
         # Write blocking parameters
-        modbus.write_register(Z4_SLAVE_ID, Registers.BLOCKING_TORQUE.address, config.blocking_torque)
+        modbus.write_register(
+            Z4_SLAVE_ID, Registers.BLOCKING_TORQUE.address, config.blocking_torque
+        )
         print(f"  Write blocking torque: {config.blocking_torque}")
 
         modbus.write_register(Z4_SLAVE_ID, Registers.BLOCKING_TIME.address, config.blocking_time)
@@ -260,6 +266,7 @@ def test_initialization(port: str) -> bool:
     except Exception as e:
         print(f"\n[FAIL] Initialization failed: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 

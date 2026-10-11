@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 class Reg:
     """Register addresses"""
+
     # DI monitor register (200Bh:05h) - Note: it is 0x01E2, not 0x01E3!
     DI_MONITOR = 0x01E2
 
@@ -119,9 +120,11 @@ class LimitSwitchDetector:
         # Show current state
         initial_state = self._read_di_state()
         initial_bits = self._parse_di_bits(initial_state)
-        print(f"Current DI state: DI1={'High' if initial_bits['DI1'] else 'Low'}, "
-              f"DI2={'High' if initial_bits['DI2'] else 'Low'}, "
-              f"DI3={'High' if initial_bits['DI3'] else 'Low'}")
+        print(
+            f"Current DI state: DI1={'High' if initial_bits['DI1'] else 'Low'}, "
+            f"DI2={'High' if initial_bits['DI2'] else 'Low'}, "
+            f"DI3={'High' if initial_bits['DI3'] else 'Low'}"
+        )
         print()
 
         result = self.monitor_for_change(timeout=10.0)
@@ -145,7 +148,9 @@ class LimitSwitchDetector:
         print(f"Serial port: {self.port}")
         print(f"Slave address: 0x{self.slave_id:02X}")
         print()
-        print("This script will guide you through detecting the wiring location of the limit switches.")
+        print(
+            "This script will guide you through detecting the wiring location of the limit switches."
+        )
         print("Follow the prompts and manually trigger the corresponding limit switch.")
         print()
 
@@ -166,31 +171,38 @@ class LimitSwitchDetector:
             # Detect negative limit
             neg_di = self.detect_switch(
                 "Negative limit switch",
-                "manually trigger the NEGATIVE limit switch (Z-axis downward limit)"
+                "manually trigger the NEGATIVE limit switch (Z-axis downward limit)",
             )
             self.detected_wiring["negative_limit"] = neg_di
 
             if neg_di:
-                input("\nAfter releasing the switch, press Enter to continue detecting the positive limit...")
+                input(
+                    "\nAfter releasing the switch, press Enter to continue detecting the positive limit..."
+                )
             else:
-                input("\nPress Enter to continue detecting the positive limit (skip if there is no negative limit)...")
+                input(
+                    "\nPress Enter to continue detecting the positive limit (skip if there is no negative limit)..."
+                )
 
             # Detect positive limit
             pos_di = self.detect_switch(
                 "Positive limit switch",
-                "manually trigger the POSITIVE limit switch (Z-axis upward limit)"
+                "manually trigger the POSITIVE limit switch (Z-axis upward limit)",
             )
             self.detected_wiring["positive_limit"] = pos_di
 
             if pos_di:
-                input("\nAfter releasing the switch, press Enter to continue detecting the home switch...")
+                input(
+                    "\nAfter releasing the switch, press Enter to continue detecting the home switch..."
+                )
             else:
-                input("\nPress Enter to continue detecting the home switch (skip if there is no positive limit)...")
+                input(
+                    "\nPress Enter to continue detecting the home switch (skip if there is no positive limit)..."
+                )
 
             # Detect home switch
             home_di = self.detect_switch(
-                "Home switch",
-                "manually trigger the HOME switch (if present)"
+                "Home switch", "manually trigger the HOME switch (if present)"
             )
             self.detected_wiring["home_switch"] = home_di
 
@@ -253,7 +265,9 @@ class LimitSwitchDetector:
 
             # Generate automatic configuration script
             print("\n" + "-" * 60)
-            print("Do you want to apply these configurations automatically? (a configuration script will be created)")
+            print(
+                "Do you want to apply these configurations automatically? (a configuration script will be created)"
+            )
             print("-" * 60)
         else:
             print("\nNo limit switches were detected.")

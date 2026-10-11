@@ -16,9 +16,8 @@ import time
 # Add project root directory to path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
 
-from servo_service import ServoService, AxisName
+from servo_service import AxisName, ServoService
 from servo_service.motor_control.registers import Registers
-
 
 # Test configuration
 PORT = "/dev/ttyUSB0"
@@ -49,36 +48,22 @@ def read_current_parameters(service: ServoService, axis: AxisName) -> dict:
     params = {}
 
     # Read homing timeout
-    params["homing_timeout"] = modbus.read_register(
-        slave_id, Registers.HOMING_TIMEOUT.address
-    )
+    params["homing_timeout"] = modbus.read_register(slave_id, Registers.HOMING_TIMEOUT.address)
 
     # Read blocking parameters
-    params["blocking_torque"] = modbus.read_register(
-        slave_id, Registers.BLOCKING_TORQUE.address
-    )
-    params["blocking_time"] = modbus.read_register(
-        slave_id, Registers.BLOCKING_TIME.address
-    )
+    params["blocking_torque"] = modbus.read_register(slave_id, Registers.BLOCKING_TORQUE.address)
+    params["blocking_time"] = modbus.read_register(slave_id, Registers.BLOCKING_TIME.address)
 
     # Read DI configuration
-    params["di1_function"] = modbus.read_register(
-        slave_id, Registers.DI1_FUNCTION.address
-    )
+    params["di1_function"] = modbus.read_register(slave_id, Registers.DI1_FUNCTION.address)
     params["di1_logic"] = modbus.read_register(slave_id, Registers.DI1_LOGIC.address)
-    params["di2_function"] = modbus.read_register(
-        slave_id, Registers.DI2_FUNCTION.address
-    )
+    params["di2_function"] = modbus.read_register(slave_id, Registers.DI2_FUNCTION.address)
     params["di2_logic"] = modbus.read_register(slave_id, Registers.DI2_LOGIC.address)
-    params["di3_function"] = modbus.read_register(
-        slave_id, Registers.DI3_FUNCTION.address
-    )
+    params["di3_function"] = modbus.read_register(slave_id, Registers.DI3_FUNCTION.address)
     params["di3_logic"] = modbus.read_register(slave_id, Registers.DI3_LOGIC.address)
 
     # Read DI physical state
-    params["di_state"] = modbus.read_register(
-        slave_id, Registers.DI_PHYSICAL_STATE.address
-    )
+    params["di_state"] = modbus.read_register(slave_id, Registers.DI_PHYSICAL_STATE.address)
 
     return params
 

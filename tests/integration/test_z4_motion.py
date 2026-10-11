@@ -8,15 +8,15 @@ Includes:
 3. PV mode (Profile Velocity) test
 """
 
+import argparse
 import sys
 import time
-import argparse
 
 sys.path.insert(0, "/home/hds/github.com/ServoMotor")
 
-from servo_service.serial_comm import SerialPort
 from servo_service.modbus_rtu import ModbusClient
 from servo_service.motor_control.registers import Registers
+from servo_service.serial_comm import SerialPort
 
 # Configuration
 PORT = "/dev/ttyUSB0"
@@ -262,6 +262,7 @@ def test_pp_mode(modbus: ModbusClient) -> bool:
     except Exception as e:
         print(f"\n  [FAIL] PP mode test failed: {e}")
         import traceback
+
         traceback.print_exc()
         try:
             disable_motor(modbus)
@@ -383,6 +384,7 @@ def test_pv_mode(modbus: ModbusClient) -> bool:
     except Exception as e:
         print(f"\n  [FAIL] PV mode test failed: {e}")
         import traceback
+
         traceback.print_exc()
         try:
             disable_motor(modbus)

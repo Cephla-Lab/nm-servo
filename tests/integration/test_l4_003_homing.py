@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 class Reg:
     """Register addresses (verified)"""
+
     # Control and status
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
@@ -62,6 +63,7 @@ class Reg:
 
 class StatusWord:
     """Status word bit definitions"""
+
     READY_TO_SWITCH_ON = 0x0001
     SWITCHED_ON = 0x0002
     OPERATION_ENABLED = 0x0004
@@ -72,7 +74,7 @@ class StatusWord:
     WARNING = 0x0080
     TARGET_REACHED = 0x0400
     HOMING_ATTAINED = 0x1000  # Bit 12
-    HOMING_ERROR = 0x2000     # Bit 13
+    HOMING_ERROR = 0x2000  # Bit 13
 
 
 class HomingTest:
@@ -206,11 +208,7 @@ class HomingTest:
             self.passed += 1
         else:
             self.failed += 1
-        self.test_results.append({
-            "name": name,
-            "passed": passed,
-            "details": details
-        })
+        self.test_results.append({"name": name, "passed": passed, "details": details})
         logger.info(f"Test '{name}': {status} {details}")
 
     def run_tests(self):
@@ -259,6 +257,7 @@ class HomingTest:
         except Exception as e:
             logger.error(f"Test exception: {e}")
             import traceback
+
             traceback.print_exc()
         finally:
             # Make sure the drive is disabled
@@ -282,14 +281,17 @@ class HomingTest:
         print(f"  DI2 (positive limit): {'high' if di_config['di2_state'] else 'low (triggered)'}")
         print(f"  DI3 (negative limit): {'high' if di_config['di3_state'] else 'low (triggered)'}")
 
-        passed = di_config['positive_limit_configured'] and di_config['negative_limit_configured']
+        passed = di_config["positive_limit_configured"] and di_config["negative_limit_configured"]
 
         if not passed:
             print("\nWarning: limit switches not configured correctly!")
             print("Please run diagnose_limit_switches.py first to configure the limit switches")
 
-        self.log_test("Check DI configuration", passed,
-                     f"positive limit={di_config['positive_limit_configured']}, negative limit={di_config['negative_limit_configured']}")
+        self.log_test(
+            "Check DI configuration",
+            passed,
+            f"positive limit={di_config['positive_limit_configured']}, negative limit={di_config['negative_limit_configured']}",
+        )
 
     def _test_initial_state(self):
         """Test 2: Check initial state"""
@@ -338,9 +340,9 @@ class HomingTest:
         # Homing method 17: negative limit switch homing
         homing_method = 17
         homing_speed_fast = 10000  # user units/s (approx. 60 RPM)
-        homing_speed_slow = 2000   # user units/s (approx. 12 RPM)
-        homing_accel = 50000       # user units/s²
-        home_offset = 0            # offset amount
+        homing_speed_slow = 2000  # user units/s (approx. 12 RPM)
+        homing_accel = 50000  # user units/s²
+        home_offset = 0  # offset amount
 
         print(f"Homing method: {homing_method} (negative limit homing)")
         print(f"Fast homing speed: {homing_speed_fast} user units/s")
@@ -369,8 +371,7 @@ class HomingTest:
         print(f"  Slow speed: {speed_slow_readback}")
         print(f"  Acceleration: {accel_readback}")
 
-        passed = (method_readback == homing_method and
-                 speed_fast_readback == homing_speed_fast)
+        passed = method_readback == homing_method and speed_fast_readback == homing_speed_fast
         self.log_test("Configure homing parameters", passed, f"method={method_readback}")
 
     def _test_enable_operation(self):
@@ -430,9 +431,11 @@ class HomingTest:
             # Show progress
             if position != last_pos or homing_attained or homing_error:
                 pos_diff = position - initial_pos
-                print(f"  Position: {position:10d} (Δ{pos_diff:+8d}) | "
-                      f"negative limit: {'triggered' if at_neg_limit else 'not triggered'} | "
-                      f"status: 0x{status:04X}")
+                print(
+                    f"  Position: {position:10d} (Δ{pos_diff:+8d}) | "
+                    f"negative limit: {'triggered' if at_neg_limit else 'not triggered'} | "
+                    f"status: 0x{status:04X}"
+                )
                 last_pos = position
 
             if homing_attained:
@@ -459,8 +462,9 @@ class HomingTest:
         print(f"\nFinal position: {final_pos}")
         print(f"Displacement: {final_pos - initial_pos}")
 
-        self.log_test("Execute homing", homing_complete,
-                     f"complete={homing_complete}, error={homing_error}")
+        self.log_test(
+            "Execute homing", homing_complete, f"complete={homing_complete}, error={homing_error}"
+        )
 
     def _test_verify_homing(self):
         """Test 7: Verify homing result"""
@@ -508,7 +512,7 @@ class HomingTest:
         print("=" * 60)
 
         for i, result in enumerate(self.test_results, 1):
-            status = "PASS" if result['passed'] else "FAIL"
+            status = "PASS" if result["passed"] else "FAIL"
             print(f"{i}. {result['name']}: {status}")
 
         print("-" * 60)

@@ -7,7 +7,7 @@ Provides functionality for building, parsing, and validating Modbus RTU frames.
 import struct
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import List, Optional, Tuple, Union
+from typing import List, Tuple
 
 from .crc import append_crc, calculate_crc, verify_crc
 from .exceptions import CRCError, FrameError, ModbusExceptionResponse
@@ -118,7 +118,7 @@ class ModbusResponse:
         """
         if len(raw_data) < 5:  # Minimum frame: slave_id + fc + 1 byte data + 2 bytes CRC
             raise FrameError(
-                f"Response frame length insufficient: need at least 5 bytes, got {len(raw_data)} bytes",
+                f"Response frame too short: need at least 5 bytes, got {len(raw_data)}",
                 raw_data=raw_data,
             )
 
@@ -183,7 +183,7 @@ class ModbusResponse:
 
         if len(register_data) != byte_count:
             raise FrameError(
-                f"Data length mismatch: declared {byte_count} bytes, got {len(register_data)} bytes",
+                f"Data length mismatch: declared {byte_count} bytes, " f"got {len(register_data)}",
                 raw_data=self.data,
             )
 
@@ -382,7 +382,7 @@ def parse_write_response(response: ModbusResponse) -> Tuple[int, int]:
     """
     if len(response.data) < 4:
         raise FrameError(
-            f"Write response data length insufficient: need 4 bytes, got {len(response.data)} bytes",
+            f"Write response data too short: need 4 bytes, got {len(response.data)}",
             raw_data=response.data,
         )
 

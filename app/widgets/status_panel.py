@@ -23,7 +23,8 @@ from PyQt5.QtWidgets import (
 )
 
 from servo_service import DriveState, ServoService
-from ..i18n import tr, get_language, Language
+
+from ..i18n import Language, get_language, tr
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +182,9 @@ class StatusPanel(QGroupBox):
 
         # Status word
         self._status_word_label = QLabel("0x0000")
-        self._status_word_label.setStyleSheet("font-size: 13px; color: #4fc3f7; font-family: monospace;")
+        self._status_word_label.setStyleSheet(
+            "font-size: 13px; color: #4fc3f7; font-family: monospace;"
+        )
         self._status_word_title = QLabel(tr("status_panel.status_word"))
         self._status_word_title.setStyleSheet(title_style)
         self._status_form.addRow(self._status_word_title, self._status_word_label)
@@ -257,30 +260,19 @@ class StatusPanel(QGroupBox):
                     f"state_bits=0x{state_bits:04X}"
                 )
 
-            # Update operation mode
-            mode_names = {
-                1: "Profile Position",
-                2: "Velocity",
-                3: "Profile Velocity",
-                4: "Profile Torque",
-                6: "Homing",
-                7: "Interpolated Position",
-                8: "Cyclic Position",
-                9: "Cyclic Velocity",
-                10: "Cyclic Torque",
-            }
-            # mode_name = mode_names.get(status.operation_mode, f"Unknown({status.operation_mode})")
-            # self._mode_label.setText(mode_name)
-
             # Update error code
             if status.error_code:
                 desc = get_error_description(status.error_code)
                 self._error_label.setText(f"0x{status.error_code:04X} - {desc}")
-                self._error_label.setStyleSheet("font-size: 13px; font-weight: bold; color: #dc3545;")
+                self._error_label.setStyleSheet(
+                    "font-size: 13px; font-weight: bold; color: #dc3545;"
+                )
                 self._error_label.setToolTip(f"Fault code: 0x{status.error_code:04X}\n{desc}")
             else:
                 self._error_label.setText(tr("status_panel.none"))
-                self._error_label.setStyleSheet("font-size: 13px; font-weight: bold; color: #28a745;")
+                self._error_label.setStyleSheet(
+                    "font-size: 13px; font-weight: bold; color: #28a745;"
+                )
                 self._error_label.setToolTip("")
 
             # Update status word
@@ -361,12 +353,12 @@ class StatusPanel(QGroupBox):
 
             # Update status after a brief delay
             from PyQt5.QtCore import QTimer
+
             QTimer.singleShot(200, self.update_status)
 
         except Exception as e:
             QMessageBox.warning(
-                self, tr("common.error"),
-                f"{tr('status_panel.clear_fault_failed')}: {e}"
+                self, tr("common.error"), f"{tr('status_panel.clear_fault_failed')}: {e}"
             )
             logger.error(f"Failed to clear fault: {e}")
 
@@ -435,13 +427,10 @@ class StatusIndicator(QWidget):
         if self._is_active:
             if self._is_error:
                 color = "#dc3545"  # Red (danger)
-                glow = "0 0 8px #dc3545"
             else:
                 color = "#28a745"  # Green (normal)
-                glow = "0 0 8px #28a745"
         else:
             color = "#4a4a4a"  # Dark gray (inactive)
-            glow = "none"
 
         self._light.setStyleSheet(
             f"""

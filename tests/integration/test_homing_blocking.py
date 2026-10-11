@@ -17,6 +17,7 @@ from servo_service.serial_comm import SerialPort
 
 class Reg:
     """Register addresses"""
+
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     OP_MODE = 0x03C2
@@ -34,7 +35,7 @@ class Reg:
 
     # Blocking parameters
     BLOCKING_TORQUE = 0x0170  # 2007h:13h
-    BLOCKING_TIME = 0x0172    # 2007h:15h
+    BLOCKING_TIME = 0x0172  # 2007h:15h
 
     # DI
     DIGITAL_INPUTS = 0x0447
@@ -50,7 +51,9 @@ def main():
     parser = argparse.ArgumentParser(description="Test blocking homing")
     parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
     parser.add_argument("--slave-id", type=int, default=3, help="Slave address")
-    parser.add_argument("--method", type=int, default=38, help="Homing method (37=forward, 38=reverse)")
+    parser.add_argument(
+        "--method", type=int, default=38, help="Homing method (37=forward, 38=reverse)"
+    )
     parser.add_argument("--save", action="store_true", help="Save parameters to EEPROM")
     args = parser.parse_args()
 
@@ -135,9 +138,9 @@ def main():
         print(f"  Homing method: {method}")
 
         # Homing speed (slow speed used for blocking detection)
-        write_reg32(Reg.HOMING_SPEED_HIGH, 5000)   # 5mm/s
-        write_reg32(Reg.HOMING_SPEED_LOW, 2000)    # 2mm/s
-        write_reg32(Reg.HOMING_ACCEL, 20000)       # 20mm/s²
+        write_reg32(Reg.HOMING_SPEED_HIGH, 5000)  # 5mm/s
+        write_reg32(Reg.HOMING_SPEED_LOW, 2000)  # 2mm/s
+        write_reg32(Reg.HOMING_ACCEL, 20000)  # 20mm/s²
         write_reg32(Reg.HOME_OFFSET, 0)
 
         hs_high = read_reg32(Reg.HOMING_SPEED_HIGH)
@@ -150,7 +153,7 @@ def main():
 
         # Blocking parameters
         write_reg(Reg.BLOCKING_TORQUE, 200)  # 20% torque
-        write_reg(Reg.BLOCKING_TIME, 500)    # 500ms
+        write_reg(Reg.BLOCKING_TIME, 500)  # 500ms
 
         bt = read_reg(Reg.BLOCKING_TORQUE)
         btime = read_reg(Reg.BLOCKING_TIME)
@@ -235,8 +238,10 @@ def main():
 
             # Print (every 0.5 seconds)
             if elapsed - last_print >= 0.5:
-                print(f"  t={elapsed:5.1f}s | moved:{moved_mm:+8.2f}mm | speed:{vel:5d}rpm | "
-                      f"status:0x{status:04X}")
+                print(
+                    f"  t={elapsed:5.1f}s | moved:{moved_mm:+8.2f}mm | speed:{vel:5d}rpm | "
+                    f"status:0x{status:04X}"
+                )
                 last_print = elapsed
 
             # Check completion
@@ -284,6 +289,7 @@ def main():
     except Exception as e:
         print(f"Error: {e}")
         import traceback
+
         traceback.print_exc()
     finally:
         try:

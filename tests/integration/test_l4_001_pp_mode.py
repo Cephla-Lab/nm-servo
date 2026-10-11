@@ -30,13 +30,13 @@ Safety warning:
 5. If anything abnormal occurs, immediately press Ctrl+C or cut power
 """
 
+import argparse
+import logging
 import sys
 import time
-import logging
-import argparse
-from typing import Optional, Tuple
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import Optional, Tuple
 
 # Add project path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
@@ -45,10 +45,7 @@ from servo_service.modbus_rtu.client import ModbusClient
 from servo_service.serial_comm import SerialPort
 
 # Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -78,19 +75,19 @@ class TestConfig:
     slave_id: int = 0x03  # Z axis address (address used in the previous test report)
 
     # Motion parameters - PP mode uses user units
-    target_position: int = 10000     # Target position (user units, 10000 = 1 rev)
-    profile_velocity: int = 50000    # Profile velocity (user units/s, ≈300 RPM)
+    target_position: int = 10000  # Target position (user units, 10000 = 1 rev)
+    profile_velocity: int = 50000  # Profile velocity (user units/s, ≈300 RPM)
     profile_acceleration: int = 100000  # Profile acceleration (user units/s²)
     profile_deceleration: int = 100000  # Profile deceleration (user units/s²)
 
     # Safety limits
-    max_velocity_rpm: int = 1000     # Maximum allowed velocity (rpm, for safety monitoring)
-    max_position: int = 100000       # Maximum allowed position (user units)
-    motion_timeout: float = 10.0     # Motion timeout (seconds)
+    max_velocity_rpm: int = 1000  # Maximum allowed velocity (rpm, for safety monitoring)
+    max_position: int = 100000  # Maximum allowed position (user units)
+    motion_timeout: float = 10.0  # Motion timeout (seconds)
 
     # Test options
     require_confirmation: bool = True  # Requires user confirmation
-    dry_run: bool = False              # Dry run mode
+    dry_run: bool = False  # Dry run mode
 
 
 # ============================================================
@@ -111,50 +108,52 @@ class Reg:
     """
 
     # Control registers
-    CONTROL_WORD = 0x0380           # Control word
-    STATUS_WORD = 0x0381            # Status word
-    ERROR_CODE = 0x0382             # Error code
-    MODES_OF_OPERATION = 0x03C2     # Operation mode setting
+    CONTROL_WORD = 0x0380  # Control word
+    STATUS_WORD = 0x0381  # Status word
+    ERROR_CODE = 0x0382  # Error code
+    MODES_OF_OPERATION = 0x03C2  # Operation mode setting
     MODES_OF_OPERATION_DISPLAY = 0x03C3  # Operation mode display
 
     # Position registers (corrected)
-    TARGET_POSITION = 0x03E7        # Target position (32-bit) - old: 0x03BD
-    POSITION_ACTUAL = 0x03C8        # Actual position (32-bit) - old: 0x03A7
-    FOLLOWING_ERROR = 0x0440        # Following error (32-bit)
+    TARGET_POSITION = 0x03E7  # Target position (32-bit) - old: 0x03BD
+    POSITION_ACTUAL = 0x03C8  # Actual position (32-bit) - old: 0x03A7
+    FOLLOWING_ERROR = 0x0440  # Following error (32-bit)
 
     # Velocity registers (corrected)
-    PROFILE_VELOCITY = 0x03F8       # Profile velocity (32-bit) - old: 0x03C4
-    VELOCITY_ACTUAL = 0x03D5        # Actual velocity (32-bit) - old: 0x03AF
+    PROFILE_VELOCITY = 0x03F8  # Profile velocity (32-bit) - old: 0x03C4
+    VELOCITY_ACTUAL = 0x03D5  # Actual velocity (32-bit) - old: 0x03AF
 
     # Acceleration/deceleration registers (corrected)
-    PROFILE_ACCELERATION = 0x03FC   # Profile acceleration (32-bit)
-    PROFILE_DECELERATION = 0x03FE   # Profile deceleration (32-bit)
-    QUICK_STOP_DECEL = 0x0400       # Quick stop deceleration (32-bit)
+    PROFILE_ACCELERATION = 0x03FC  # Profile acceleration (32-bit)
+    PROFILE_DECELERATION = 0x03FE  # Profile deceleration (32-bit)
+    QUICK_STOP_DECEL = 0x0400  # Quick stop deceleration (32-bit)
 
     # Torque registers (corrected)
-    TORQUE_ACTUAL = 0x03E3          # Actual torque - old: 0x03BA
+    TORQUE_ACTUAL = 0x03E3  # Actual torque - old: 0x03BA
 
     # Encoder parameters
-    ENCODER_INCREMENT = 0x0408      # Encoder increment (608Fh:01)
-    MOTOR_REVOLUTIONS = 0x040A      # Motor revolutions (608Fh:02)
+    ENCODER_INCREMENT = 0x0408  # Encoder increment (608Fh:01)
+    MOTOR_REVOLUTIONS = 0x040A  # Motor revolutions (608Fh:02)
 
 
 class ControlWord:
     """Control word commands"""
-    SHUTDOWN = 0x0006               # Shutdown
-    SWITCH_ON = 0x0007              # Switch on
-    ENABLE_OPERATION = 0x000F       # Enable operation
-    DISABLE_VOLTAGE = 0x0000        # Disable voltage
-    QUICK_STOP = 0x0002             # Quick stop
-    FAULT_RESET = 0x0080            # Fault reset
+
+    SHUTDOWN = 0x0006  # Shutdown
+    SWITCH_ON = 0x0007  # Switch on
+    ENABLE_OPERATION = 0x000F  # Enable operation
+    DISABLE_VOLTAGE = 0x0000  # Disable voltage
+    QUICK_STOP = 0x0002  # Quick stop
+    FAULT_RESET = 0x0080  # Fault reset
 
     # PP mode start motion
-    START_ABSOLUTE = 0x001F         # Start absolute position motion
-    START_RELATIVE = 0x005F         # Start relative position motion
+    START_ABSOLUTE = 0x001F  # Start absolute position motion
+    START_RELATIVE = 0x005F  # Start relative position motion
 
 
 class StatusMask:
     """Status word masks"""
+
     STATE_MASK = 0x006F
     READY_TO_SWITCH_ON = 0x0021
     SWITCHED_ON = 0x0023
@@ -185,17 +184,11 @@ class PPModeTest:
             logger.info(f"Target slave: 0x{self.config.slave_id:02X}")
 
             serial_port = SerialPort(
-                port=self.config.port,
-                baudrate=self.config.baudrate,
-                timeout=0.5
+                port=self.config.port, baudrate=self.config.baudrate, timeout=0.5
             )
             serial_port.open()
 
-            self.client = ModbusClient(
-                serial_port=serial_port,
-                timeout=0.5,
-                retries=3
-            )
+            self.client = ModbusClient(serial_port=serial_port, timeout=0.5, retries=3)
 
             # Test communication
             status = self._read_status()
@@ -251,9 +244,7 @@ class PPModeTest:
             value += 0x100000000
         high = (value >> 16) & 0xFFFF
         low = value & 0xFFFF
-        self.client.write_multiple_registers(
-            self.config.slave_id, address, [high, low]
-        )
+        self.client.write_multiple_registers(self.config.slave_id, address, [high, low])
 
     def _read_status(self) -> int:
         return self._read_register(Reg.STATUS_WORD)
@@ -288,7 +279,7 @@ class PPModeTest:
             return True
         print(f"\n[Confirm] {message}")
         response = input("Continue? (y/n): ").strip().lower()
-        return response == 'y'
+        return response == "y"
 
     def emergency_stop(self):
         """Emergency stop"""
@@ -309,7 +300,9 @@ class PPModeTest:
         try:
             velocity = abs(self._read_velocity())
             if velocity > self.config.max_velocity_rpm:
-                logger.error(f"Abnormal velocity! {velocity} rpm > {self.config.max_velocity_rpm} rpm")
+                logger.error(
+                    f"Abnormal velocity! {velocity} rpm > {self.config.max_velocity_rpm} rpm"
+                )
                 self.emergency_stop()
                 return False
             return True
@@ -359,7 +352,7 @@ class PPModeTest:
                 "readback_value": f"{mode} ({'PP mode' if mode == 1 else 'other'})",
             }
 
-            success = (mode == 1)
+            success = mode == 1
             return success, result
 
         except Exception as e:
@@ -375,25 +368,35 @@ class PPModeTest:
             try:
                 self._write_register_32bit(Reg.PROFILE_VELOCITY, self.config.profile_velocity)
                 vel_read = self._read_register_32bit(Reg.PROFILE_VELOCITY, signed=False)
-                result["profile_velocity"] = f"wrote {self.config.profile_velocity}, read back {vel_read}"
+                result["profile_velocity"] = (
+                    f"wrote {self.config.profile_velocity}, read back {vel_read}"
+                )
             except Exception as e:
                 errors.append(f"Profile velocity write failed: {e}")
                 result["profile_velocity"] = f"Failed: {e}"
 
             # Set acceleration
             try:
-                self._write_register_32bit(Reg.PROFILE_ACCELERATION, self.config.profile_acceleration)
+                self._write_register_32bit(
+                    Reg.PROFILE_ACCELERATION, self.config.profile_acceleration
+                )
                 acc_read = self._read_register_32bit(Reg.PROFILE_ACCELERATION, signed=False)
-                result["profile_acceleration"] = f"wrote {self.config.profile_acceleration}, read back {acc_read}"
+                result["profile_acceleration"] = (
+                    f"wrote {self.config.profile_acceleration}, read back {acc_read}"
+                )
             except Exception as e:
                 errors.append(f"Acceleration write failed: {e}")
                 result["profile_acceleration"] = f"Failed: {e}"
 
             # Set deceleration
             try:
-                self._write_register_32bit(Reg.PROFILE_DECELERATION, self.config.profile_deceleration)
+                self._write_register_32bit(
+                    Reg.PROFILE_DECELERATION, self.config.profile_deceleration
+                )
                 dec_read = self._read_register_32bit(Reg.PROFILE_DECELERATION, signed=False)
-                result["profile_deceleration"] = f"wrote {self.config.profile_deceleration}, read back {dec_read}"
+                result["profile_deceleration"] = (
+                    f"wrote {self.config.profile_deceleration}, read back {dec_read}"
+                )
             except Exception as e:
                 errors.append(f"Deceleration write failed: {e}")
                 result["profile_deceleration"] = f"Failed: {e}"
@@ -428,7 +431,7 @@ class PPModeTest:
 
             # Check whether enabling succeeded
             state = status & StatusMask.STATE_MASK
-            success = (state == StatusMask.OPERATION_ENABLED)
+            success = state == StatusMask.OPERATION_ENABLED
 
             return success, result
 
@@ -478,7 +481,9 @@ class PPModeTest:
                 # Safety check: is the velocity abnormal (actual velocity register returns rpm)
                 if abs(velocity) > self.config.max_velocity_rpm:
                     self.emergency_stop()
-                    result["error"] = f"Abnormal velocity: {velocity} rpm > {self.config.max_velocity_rpm} rpm"
+                    result["error"] = (
+                        f"Abnormal velocity: {velocity} rpm > {self.config.max_velocity_rpm} rpm"
+                    )
                     return False, result
 
                 # Motion detected
@@ -662,8 +667,12 @@ def main():
 
     # Parse command line arguments
     parser = argparse.ArgumentParser(description="TC-L4-001: PP mode position motion test")
-    parser.add_argument("--auto", action="store_true", help="Skip confirmation prompt, run automatically")
-    parser.add_argument("--dry-run", action="store_true", help="Dry run mode, do not perform actual motion")
+    parser.add_argument(
+        "--auto", action="store_true", help="Skip confirmation prompt, run automatically"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Dry run mode, do not perform actual motion"
+    )
     parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
     parser.add_argument("--slave-id", type=int, default=0x03, help="Slave address (default: 3)")
     args = parser.parse_args()
@@ -675,18 +684,15 @@ def main():
         port=args.port,
         baudrate=115200,
         slave_id=args.slave_id,
-
         # Motion parameters - PP mode uses user units
-        target_position=10000,       # 10000 user units = 1 rev
-        profile_velocity=50000,      # 50000 user units/s ≈ 300 RPM
-        profile_acceleration=100000, # user units/s²
-        profile_deceleration=100000, # user units/s²
-
+        target_position=10000,  # 10000 user units = 1 rev
+        profile_velocity=50000,  # 50000 user units/s ≈ 300 RPM
+        profile_acceleration=100000,  # user units/s²
+        profile_deceleration=100000,  # user units/s²
         # Safety limits
-        max_velocity_rpm=1000,       # Maximum velocity (rpm)
-        max_position=100000,         # Maximum position (user units)
+        max_velocity_rpm=1000,  # Maximum velocity (rpm)
+        max_position=100000,  # Maximum position (user units)
         motion_timeout=10.0,
-
         # Options - set from command line arguments
         require_confirmation=not args.auto,
         dry_run=args.dry_run,
@@ -697,7 +703,8 @@ def main():
     position_rev = config.target_position / encoder_resolution
 
     # Safety warning
-    print("""
+    print(
+        """
 ============================================================
                       SAFETY WARNING
 ============================================================
@@ -711,7 +718,8 @@ def main():
 
   If anything abnormal occurs, immediately press Ctrl+C or cut power!
 ============================================================
-""")
+"""
+    )
 
     print("Test parameters (PP mode uses user units):")
     print(f"  Serial port: {config.port}")
@@ -727,7 +735,7 @@ def main():
 
     if not args.auto:
         response = input("Confirm parameters and start test? (y/n): ").strip().lower()
-        if response != 'y':
+        if response != "y":
             print("Cancelled")
             return
     else:

@@ -17,6 +17,7 @@ from servo_service.serial_comm import SerialPort
 
 class Reg:
     """Register addresses"""
+
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     OP_MODE = 0x03C2
@@ -194,8 +195,10 @@ def main():
             target_reached = bool(status & 0x400)
             fault = bool(status & 0x08)
 
-            print(f"  t={i*0.1:.1f}s | Status:0x{status:04X} | Position:{pos} | "
-                  f"Attained:{homing_attained} Error:{homing_error} Fault:{fault}")
+            print(
+                f"  t={i*0.1:.1f}s | Status:0x{status:04X} | Position:{pos} | "
+                f"Attained:{homing_attained} Error:{homing_error} Fault:{fault}"
+            )
 
             if homing_attained:
                 print("\n  >>> Homing successful!")
@@ -227,6 +230,7 @@ def main():
     except Exception as e:
         print(f"Error: {e}")
         import traceback
+
         traceback.print_exc()
     finally:
         try:

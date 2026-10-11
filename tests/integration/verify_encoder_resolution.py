@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 class Reg:
     """Register addresses"""
+
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     OP_MODE = 0x03C2
@@ -47,12 +48,12 @@ class Reg:
     # Encoder / gear ratio
     ENCODER_INCREMENT = 0x0408  # 608Fh:01h
     MOTOR_REVOLUTIONS = 0x040A  # 608Fh:02h
-    GEAR_RATIO_NUM = 0x040C     # 6091h:01h (should be 040Eh)
-    GEAR_RATIO_DEN = 0x040E     # 6091h:02h (should be 0410h)
+    GEAR_RATIO_NUM = 0x040C  # 6091h:01h (should be 040Eh)
+    GEAR_RATIO_DEN = 0x040E  # 6091h:02h (should be 0410h)
 
     # DI / limit switch status
     DI_MONITOR = 0x01E2
-    DIGITAL_INPUTS = 0x0447     # 60FDh
+    DIGITAL_INPUTS = 0x0447  # 60FDh
 
     # DI configuration
     DI1_FUNCTION = 0x00D5
@@ -139,13 +140,15 @@ class EncoderVerifier:
         """Print status"""
         s = self.check_status()
         print(f"\nStatus word: 0x{s['status_word']:04X}")
-        print(f"  Ready: {s['ready']}, Switched On: {s['switched_on']}, Op Enabled: {s['op_enabled']}")
+        print(
+            f"  Ready: {s['ready']}, Switched On: {s['switched_on']}, Op Enabled: {s['op_enabled']}"
+        )
         print(f"  Fault: {s['fault']}, Warning: {s['warning']}, Quick Stop: {s['quick_stop']}")
         print(f"DI physical state: 0x{s['di_physical']:04X}")
         print(f"60FDh logical state: 0x{s['di_logical']:08X}")
         print(f"  Negative limit (Bit0): {s['neg_limit']}, Positive limit (Bit1): {s['pos_limit']}")
 
-        if s['neg_limit'] or s['pos_limit']:
+        if s["neg_limit"] or s["pos_limit"]:
             print("\n*** Warning: 60FDh shows a limit switch triggered! ***")
             print("If you are not actually at a limit position, try:")
             print("  1. Power cycle the drive")
@@ -173,7 +176,9 @@ class EncoderVerifier:
         print(f"Encoder resolution (608Fh):")
         print(f"  Increment (01h): {enc_inc}")
         print(f"  Motor Rev (02h): {motor_rev}")
-        print(f"  Resolution = {enc_inc}/{motor_rev} = {enc_inc/motor_rev if motor_rev else 'N/A'} pulses/rev")
+        print(
+            f"  Resolution = {enc_inc}/{motor_rev} = {enc_inc/motor_rev if motor_rev else 'N/A'} pulses/rev"
+        )
 
         print(f"\nGear ratio (6091h):")
         print(f"  Numerator (01h): {gear_num}")
@@ -289,7 +294,7 @@ class EncoderVerifier:
 
         # Check status
         status = self.check_status()
-        if status['warning'] or status['neg_limit'] or status['pos_limit']:
+        if status["warning"] or status["neg_limit"] or status["pos_limit"]:
             print("Abnormal status, cannot move!")
             self.print_status()
             return False
@@ -314,7 +319,9 @@ class EncoderVerifier:
                 moved = pos - start_pos
                 moved_mm = moved / pulses_per_mm
 
-                print(f"  Position: {pos:10d} | Moved: {moved:+8d} ({moved_mm:+.3f}mm) | Status: 0x{status:04X}")
+                print(
+                    f"  Position: {pos:10d} | Moved: {moved:+8d} ({moved_mm:+.3f}mm) | Status: 0x{status:04X}"
+                )
 
                 # Check target reached
                 if status & 0x0400:  # Target reached
@@ -352,7 +359,9 @@ class EncoderVerifier:
         print(f"Error: {error:.3f} mm ({error_pct:.1f}%)")
 
         if error_pct > 10:
-            print("\n*** Error too large! Please check the encoder resolution or gear ratio settings ***")
+            print(
+                "\n*** Error too large! Please check the encoder resolution or gear ratio settings ***"
+            )
 
         return True
 
@@ -378,7 +387,7 @@ class EncoderVerifier:
             status = self.print_status()
 
             # 3. If there is a limit switch issue, try to disable it
-            if status['neg_limit'] or status['pos_limit']:
+            if status["neg_limit"] or status["pos_limit"]:
                 print("\nLimit switch state detected, trying to disable limit switch functions...")
                 self.disable_limit_functions()
                 self.fault_reset()
@@ -387,7 +396,7 @@ class EncoderVerifier:
                 print("\nRe-checking status...")
                 status = self.print_status()
 
-                if status['neg_limit'] or status['pos_limit']:
+                if status["neg_limit"] or status["pos_limit"]:
                     print("\n" + "!" * 50)
                     print("Limit switch state still present!")
                     print("Please power cycle the drive and run this script again.")
@@ -399,7 +408,9 @@ class EncoderVerifier:
             print(f"Running {distance_mm}mm move test")
             print("-" * 50)
 
-            input(f"\nAbout to move {distance_mm}mm. Confirm it is safe, then press Enter to continue...")
+            input(
+                f"\nAbout to move {distance_mm}mm. Confirm it is safe, then press Enter to continue..."
+            )
 
             self.move_relative(distance_mm)
 
@@ -407,7 +418,9 @@ class EncoderVerifier:
             self.disable_motor()
 
             print("\n" + "-" * 50)
-            print("Please measure the actual distance moved with a ruler and compare with the expected 10mm.")
+            print(
+                "Please measure the actual distance moved with a ruler and compare with the expected 10mm."
+            )
             print("-" * 50)
 
         except KeyboardInterrupt:
@@ -416,6 +429,7 @@ class EncoderVerifier:
         except Exception as e:
             print(f"\nError: {e}")
             import traceback
+
             traceback.print_exc()
         finally:
             self.disconnect()

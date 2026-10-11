@@ -9,11 +9,10 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtGui import QCloseEvent, QFont, QIcon
+from PyQt5.QtGui import QCloseEvent, QIcon
 from PyQt5.QtWidgets import (
     QAction,
     QActionGroup,
-    QApplication,
     QHBoxLayout,
     QMainWindow,
     QMessageBox,
@@ -26,14 +25,21 @@ from PyQt5.QtWidgets import (
 
 from servo_service import AxisName, ServoService
 
-from .i18n import Language, get_language, load_language, register_language_callback, set_language, tr
-from .widgets.connection_panel import ConnectionPanel
+from .i18n import (
+    Language,
+    get_language,
+    load_language,
+    register_language_callback,
+    set_language,
+    tr,
+)
 from .widgets.axis_panel import AxisPanel
-from .widgets.status_panel import StatusPanel
+from .widgets.connection_panel import ConnectionPanel
+from .widgets.modbus_debug_panel import ModbusDebugPanel
 from .widgets.motion_panel import MotionPanel
 from .widgets.parameter_panel import ParameterPanel
-from .widgets.modbus_debug_panel import ModbusDebugPanel
 from .widgets.register_config_panel import RegisterConfigPanel
+from .widgets.status_panel import StatusPanel
 
 logger = logging.getLogger(__name__)
 
@@ -210,18 +216,14 @@ class MainWindow(QMainWindow):
         self._motor_control_action.setCheckable(True)
         self._motor_control_action.setChecked(True)
         self._motor_control_action.setShortcut("Ctrl+1")
-        self._motor_control_action.triggered.connect(
-            lambda: self._switch_view(VIEW_MOTOR_CONTROL)
-        )
+        self._motor_control_action.triggered.connect(lambda: self._switch_view(VIEW_MOTOR_CONTROL))
         view_group.addAction(self._motor_control_action)
         self._view_menu.addAction(self._motor_control_action)
 
         self._modbus_debug_action = QAction(tr("menu.modbus_debug"), self)
         self._modbus_debug_action.setCheckable(True)
         self._modbus_debug_action.setShortcut("Ctrl+2")
-        self._modbus_debug_action.triggered.connect(
-            lambda: self._switch_view(VIEW_MODBUS_DEBUG)
-        )
+        self._modbus_debug_action.triggered.connect(lambda: self._switch_view(VIEW_MODBUS_DEBUG))
         view_group.addAction(self._modbus_debug_action)
         self._view_menu.addAction(self._modbus_debug_action)
 
@@ -890,7 +892,7 @@ class MainWindow(QMainWindow):
 
     def _update_panels_enabled(self, enabled: bool) -> None:
         """Update panel enabled state"""
-        # Axis selection panel is always available, allowing the user to select the target axis before connecting
+        # Axis selection stays available so the target axis can be chosen before connecting
         # self._axis_panel.setEnabled(enabled)
         self._status_panel.setEnabled(enabled)
         self._motion_panel.setEnabled(enabled)

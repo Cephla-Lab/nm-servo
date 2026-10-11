@@ -13,11 +13,11 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QFont, QIcon
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import Qt  # noqa: E402
+from PyQt5.QtGui import QFont, QIcon  # noqa: E402
+from PyQt5.QtWidgets import QApplication  # noqa: E402
 
-from app.main_window import MainWindow
+from app.main_window import MainWindow  # noqa: E402
 
 
 def setup_logging() -> None:
@@ -44,7 +44,7 @@ def main() -> int:
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
 
     # Create application
-    app = QApplication(sys.argv)
+    app = QApplication(sys.argv)  # noqa: F841 - must stay alive while widgets exist
     app.setApplicationName("NiMotion Servo")  # English name to avoid garbled text in taskbar
     app.setOrganizationName("NiMotion")
     app.setOrganizationDomain("nimotion.com")

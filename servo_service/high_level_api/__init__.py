@@ -5,9 +5,9 @@ Provides high-level interfaces for servo motor control.
 """
 
 from .axis_config import (
+    DEFAULT_AXIS_CONFIGS,
     AxisConfig,
     AxisName,
-    DEFAULT_AXIS_CONFIGS,
     get_all_axis_configs,
     get_axis_config,
 )

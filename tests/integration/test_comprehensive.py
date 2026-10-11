@@ -5,13 +5,13 @@ Comprehensive automated test script
 Tests all major functions, automatically evaluating expected behavior and recording anomalies.
 """
 
-import sys
 import os
+import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from servo_service import ServoService, AxisName, HomingMethod
+from servo_service import AxisName, HomingMethod, ServoService
 
 # Test configuration
 PORT = "/dev/ttyUSB0"
@@ -21,23 +21,22 @@ AXIS = AxisName.Z3
 # Test results
 test_results = []
 
+
 def log_test(name, passed, details=""):
     """Record a test result"""
     status = "✓ PASS" if passed else "✗ FAIL"
-    test_results.append({
-        "name": name,
-        "passed": passed,
-        "details": details
-    })
+    test_results.append({"name": name, "passed": passed, "details": details})
     print(f"  {status}: {name}")
     if details and not passed:
         print(f"         {details}")
+
 
 def log_section(title):
     """Print a test section header"""
     print(f"\n{'='*60}")
     print(f" {title}")
     print(f"{'='*60}")
+
 
 def wait_and_check_position(service, expected_pos, tolerance=0.5, timeout=10):
     """Wait for and check position"""
@@ -48,6 +47,7 @@ def wait_and_check_position(service, expected_pos, tolerance=0.5, timeout=10):
             return True, pos
         time.sleep(0.1)
     return False, service.get_position()
+
 
 def test_connection(service):
     """Test connection"""
@@ -61,6 +61,7 @@ def test_connection(service):
     except Exception as e:
         log_test("Connect to servo system", False, str(e))
         return False
+
 
 def test_status_read(service):
     """Test status read"""
@@ -84,6 +85,7 @@ def test_status_read(service):
     except Exception as e:
         log_test("Read axis status", False, str(e))
 
+
 def test_parameter_read_write(service):
     """Test parameter read/write"""
     log_section("3. Parameter read/write test")
@@ -99,8 +101,11 @@ def test_parameter_read_write(service):
         read_velocity = service.get_profile_velocity()
         tolerance = 1.0  # allow 1mm/s error
         passed = abs(read_velocity - test_velocity) <= tolerance
-        log_test("Velocity parameter read/write", passed,
-                f"Written: {test_velocity}, Read: {read_velocity:.1f}")
+        log_test(
+            "Velocity parameter read/write",
+            passed,
+            f"Written: {test_velocity}, Read: {read_velocity:.1f}",
+        )
     except Exception as e:
         log_test("Velocity parameter read/write", False, str(e))
 
@@ -113,8 +118,11 @@ def test_parameter_read_write(service):
         read_accel = service.get_profile_acceleration()
         tolerance = 10.0
         passed = abs(read_accel - test_accel) <= tolerance
-        log_test("Acceleration parameter read/write", passed,
-                f"Written: {test_accel}, Read: {read_accel:.1f}")
+        log_test(
+            "Acceleration parameter read/write",
+            passed,
+            f"Written: {test_accel}, Read: {read_accel:.1f}",
+        )
     except Exception as e:
         log_test("Acceleration parameter read/write", False, str(e))
 
@@ -127,10 +135,14 @@ def test_parameter_read_write(service):
         read_decel = service.get_profile_deceleration()
         tolerance = 10.0
         passed = abs(read_decel - test_decel) <= tolerance
-        log_test("Deceleration parameter read/write", passed,
-                f"Written: {test_decel}, Read: {read_decel:.1f}")
+        log_test(
+            "Deceleration parameter read/write",
+            passed,
+            f"Written: {test_decel}, Read: {read_decel:.1f}",
+        )
     except Exception as e:
         log_test("Deceleration parameter read/write", False, str(e))
+
 
 def test_enable_disable(service):
     """Test enable/disable"""
@@ -163,6 +175,7 @@ def test_enable_disable(service):
     except:
         pass
 
+
 def test_jog(service):
     """Test jog"""
     log_section("5. Jog test")
@@ -180,8 +193,11 @@ def test_jog(service):
         pos_after_jog = service.get_position()
         moved = abs(pos_after_jog - start_pos) > 1.0  # moved at least 1mm
 
-        log_test("Forward jog", moved,
-                f"Start: {start_pos:.2f}, End: {pos_after_jog:.2f}, Moved: {pos_after_jog-start_pos:.2f} mm")
+        log_test(
+            "Forward jog",
+            moved,
+            f"Start: {start_pos:.2f}, End: {pos_after_jog:.2f}, Moved: {pos_after_jog-start_pos:.2f} mm",
+        )
     except Exception as e:
         log_test("Forward jog", False, str(e))
 
@@ -198,10 +214,14 @@ def test_jog(service):
         pos_after_jog = service.get_position()
         moved = abs(pos_after_jog - start_pos) > 1.0
 
-        log_test("Reverse jog", moved,
-                f"Start: {start_pos:.2f}, End: {pos_after_jog:.2f}, Moved: {pos_after_jog-start_pos:.2f} mm")
+        log_test(
+            "Reverse jog",
+            moved,
+            f"Start: {start_pos:.2f}, End: {pos_after_jog:.2f}, Moved: {pos_after_jog-start_pos:.2f} mm",
+        )
     except Exception as e:
         log_test("Reverse jog", False, str(e))
+
 
 def test_jog_stop(service):
     """Test jog stop"""
@@ -223,10 +243,12 @@ def test_jog_stop(service):
 
         # Check whether it really stopped (position no longer changing)
         stopped = abs(pos_after_wait - pos_at_stop) < 0.5
-        log_test("Jog stop", stopped,
-                f"At stop: {pos_at_stop:.2f}, After 0.5s: {pos_after_wait:.2f}")
+        log_test(
+            "Jog stop", stopped, f"At stop: {pos_at_stop:.2f}, After 0.5s: {pos_after_wait:.2f}"
+        )
     except Exception as e:
         log_test("Jog stop", False, str(e))
+
 
 def test_step_move(service):
     """Test step move"""
@@ -243,8 +265,11 @@ def test_step_move(service):
         error = abs((end_pos - start_pos) - step_distance)
         passed = error < 0.1  # allow 0.1mm error
 
-        log_test("Forward step move", passed,
-                f"Target: {step_distance}mm, Actual: {end_pos-start_pos:.3f}mm, Error: {error:.3f}mm")
+        log_test(
+            "Forward step move",
+            passed,
+            f"Target: {step_distance}mm, Actual: {end_pos-start_pos:.3f}mm, Error: {error:.3f}mm",
+        )
     except Exception as e:
         log_test("Forward step move", False, str(e))
 
@@ -259,10 +284,14 @@ def test_step_move(service):
         error = abs((end_pos - start_pos) - step_distance)
         passed = error < 0.1
 
-        log_test("Reverse step move", passed,
-                f"Target: {step_distance}mm, Actual: {end_pos-start_pos:.3f}mm, Error: {error:.3f}mm")
+        log_test(
+            "Reverse step move",
+            passed,
+            f"Target: {step_distance}mm, Actual: {end_pos-start_pos:.3f}mm, Error: {error:.3f}mm",
+        )
     except Exception as e:
         log_test("Reverse step move", False, str(e))
+
 
 def test_absolute_move(service):
     """Test absolute position move"""
@@ -277,8 +306,11 @@ def test_absolute_move(service):
         error = abs(actual_pos - target_pos)
         passed = error < 0.1
 
-        log_test("Absolute move to 10mm", passed,
-                f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm, Error: {error:.3f}mm")
+        log_test(
+            "Absolute move to 10mm",
+            passed,
+            f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm, Error: {error:.3f}mm",
+        )
     except Exception as e:
         log_test("Absolute move to 10mm", False, str(e))
 
@@ -291,10 +323,14 @@ def test_absolute_move(service):
         error = abs(actual_pos - target_pos)
         passed = error < 0.1
 
-        log_test("Absolute move to 20mm", passed,
-                f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm, Error: {error:.3f}mm")
+        log_test(
+            "Absolute move to 20mm",
+            passed,
+            f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm, Error: {error:.3f}mm",
+        )
     except Exception as e:
         log_test("Absolute move to 20mm", False, str(e))
+
 
 def test_stop_during_motion(service):
     """Test stop during motion"""
@@ -316,10 +352,12 @@ def test_stop_during_motion(service):
         not_reached_target = abs(final_pos - (start_pos + 50.0)) > 5.0
 
         passed = moved and not_reached_target
-        log_test("Stop during motion", passed,
-                f"Start: {start_pos:.2f}, Stop position: {final_pos:.2f}")
+        log_test(
+            "Stop during motion", passed, f"Start: {start_pos:.2f}, Stop position: {final_pos:.2f}"
+        )
     except Exception as e:
         log_test("Stop during motion", False, str(e))
+
 
 def test_sequence_jog_then_step(service):
     """Test step move after jog"""
@@ -344,10 +382,14 @@ def test_sequence_jog_then_step(service):
         error = abs(actual_move - step_distance)
         passed = error < 0.2
 
-        log_test("Step move after jog", passed,
-                f"Step target: {step_distance}mm, Actual move: {actual_move:.3f}mm")
+        log_test(
+            "Step move after jog",
+            passed,
+            f"Step target: {step_distance}mm, Actual move: {actual_move:.3f}mm",
+        )
     except Exception as e:
         log_test("Step move after jog", False, str(e))
+
 
 def test_sequence_jog_then_absolute(service):
     """Test absolute move after jog"""
@@ -368,10 +410,12 @@ def test_sequence_jog_then_absolute(service):
         error = abs(actual_pos - target_pos)
         passed = error < 0.1
 
-        log_test("Absolute move after jog", passed,
-                f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm")
+        log_test(
+            "Absolute move after jog", passed, f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm"
+        )
     except Exception as e:
         log_test("Absolute move after jog", False, str(e))
+
 
 def test_fault_reset(service):
     """Test fault reset"""
@@ -386,6 +430,7 @@ def test_fault_reset(service):
         log_test("Fault reset", no_fault, f"Status: {status.state}")
     except Exception as e:
         log_test("Fault reset", False, str(e))
+
 
 def print_summary():
     """Print test summary"""
@@ -410,6 +455,7 @@ def print_summary():
 
     print(f"\n{'='*60}")
     return failed == 0
+
 
 def main():
     print("=" * 60)
@@ -474,6 +520,7 @@ def main():
             pass
         service.disconnect()
         print("\nDisconnected")
+
 
 if __name__ == "__main__":
     success = main()

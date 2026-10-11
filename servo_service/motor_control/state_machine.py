@@ -5,7 +5,7 @@ Implements the servo drive state machine defined by the CiA402 standard.
 """
 
 from enum import Enum
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 from .registers import ControlWordBits, StatusWordBits
 
@@ -217,10 +217,9 @@ def get_transition_path(
 
     # A fault state must be reset first
     if current_state == DriveState.FAULT:
-        path = [(DriveCommand.FAULT_RESET, ControlWordBits.FAULT_RESET)]
+        reset = [(DriveCommand.FAULT_RESET, ControlWordBits.FAULT_RESET)]
         # After reset, the drive enters SWITCH_ON_DISABLED
-        remaining = get_transition_path(DriveState.SWITCH_ON_DISABLED, target_state)
-        return path + remaining
+        return reset + get_transition_path(DriveState.SWITCH_ON_DISABLED, target_state)
 
     # Define state levels (used to determine the transition direction)
     state_levels = {

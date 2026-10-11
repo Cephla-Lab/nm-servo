@@ -1,19 +1,18 @@
 """
 Register Configuration Panel Component
 
-Provides viewing and modification of the motor's key registers, with categorized display and explanations.
+View and modify the motor's key registers, grouped by category, with explanations.
 """
 
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QFont
 from PyQt5.QtWidgets import (
     QComboBox,
-    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -22,19 +21,15 @@ from PyQt5.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QScrollArea,
-    QSpinBox,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
 from servo_service import ServoService
-from servo_service.motor_control.registers import Registers
 
 from ..i18n import tr
 
@@ -43,27 +38,29 @@ logger = logging.getLogger(__name__)
 
 class RegisterCategory(Enum):
     """Register category"""
-    CONTROL = "control"      # Core control
-    POSITION = "position"    # Position control
-    VELOCITY = "velocity"    # Velocity control
-    HOMING = "homing"        # Homing control
+
+    CONTROL = "control"  # Core control
+    POSITION = "position"  # Position control
+    VELOCITY = "velocity"  # Velocity control
+    HOMING = "homing"  # Homing control
     DI_CONFIG = "di_config"  # DI configuration
-    ENCODER = "encoder"      # Encoder configuration
+    ENCODER = "encoder"  # Encoder configuration
 
 
 @dataclass
 class RegisterInfo:
     """Register information"""
-    name: str               # Register name
-    address: int            # Modbus address
-    cia402_index: str       # CiA402 index (e.g. "6040h")
-    size: int               # 1=16-bit, 2=32-bit
-    access: str             # "RO", "RW", "WO"
-    signed: bool            # Whether signed
+
+    name: str  # Register name
+    address: int  # Modbus address
+    cia402_index: str  # CiA402 index (e.g. "6040h")
+    size: int  # 1=16-bit, 2=32-bit
+    access: str  # "RO", "RW", "WO"
+    signed: bool  # Whether signed
     category: RegisterCategory
-    description_zh: str     # Chinese description
-    description_en: str     # English description
-    unit: str = ""          # Unit
+    description_zh: str  # Chinese description
+    description_en: str  # English description
+    unit: str = ""  # Unit
     default_value: Optional[int] = None  # Default value
     critical: bool = False  # Whether critical (external modification may cause problems)
 
@@ -128,7 +125,6 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         description_zh="Error Code - Current fault code",
         description_en="Error Code - Current fault code",
     ),
-
     # ==================== Position Control Registers ====================
     RegisterInfo(
         name="TARGET_POSITION",
@@ -206,7 +202,6 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         description_en="Quick Stop Deceleration",
         unit="pulse/s²",
     ),
-
     # ==================== Velocity Control Registers ====================
     RegisterInfo(
         name="TARGET_VELOCITY",
@@ -233,7 +228,6 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         description_en="Actual Velocity",
         unit="RPM",
     ),
-
     # ==================== Homing Control Registers ====================
     RegisterInfo(
         name="HOMING_METHOD",
@@ -323,7 +317,6 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         unit="ms",
         default_value=500,
     ),
-
     # ==================== DI Configuration Registers ====================
     RegisterInfo(
         name="DI1_FUNCTION",
@@ -416,7 +409,6 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         description_zh="CiA402 Digital Inputs (bit0=NegLimit, bit1=PosLimit)",
         description_en="CiA402 Digital Inputs (bit0=NegLimit, bit1=PosLimit)",
     ),
-
     # ==================== Encoder Configuration Registers ====================
     RegisterInfo(
         name="ENCODER_RESOLUTION_NUM",
@@ -573,15 +565,17 @@ class RegisterConfigPanel(QGroupBox):
         """Create register table"""
         table = QTableWidget()
         table.setColumnCount(7)
-        table.setHorizontalHeaderLabels([
-            tr("regconfig.col.name"),
-            tr("regconfig.col.address"),
-            tr("regconfig.col.cia402"),
-            tr("regconfig.col.value"),
-            tr("regconfig.col.access"),
-            tr("regconfig.col.unit"),
-            tr("regconfig.col.critical"),
-        ])
+        table.setHorizontalHeaderLabels(
+            [
+                tr("regconfig.col.name"),
+                tr("regconfig.col.address"),
+                tr("regconfig.col.cia402"),
+                tr("regconfig.col.value"),
+                tr("regconfig.col.access"),
+                tr("regconfig.col.unit"),
+                tr("regconfig.col.critical"),
+            ]
+        )
 
         # Set column widths
         header = table.horizontalHeader()
@@ -659,7 +653,9 @@ class RegisterConfigPanel(QGroupBox):
         # Description
         self._desc_label = QLabel()
         self._desc_label.setWordWrap(True)
-        self._desc_label.setStyleSheet("padding: 8px; background-color: #3d3d3d; border-radius: 4px;")
+        self._desc_label.setStyleSheet(
+            "padding: 8px; background-color: #3d3d3d; border-radius: 4px;"
+        )
         detail_layout.addWidget(self._desc_label)
 
         # Address information
@@ -721,11 +717,13 @@ class RegisterConfigPanel(QGroupBox):
         format_layout = QHBoxLayout()
         format_layout.addWidget(QLabel(tr("regconfig.format")))
         self._format_combo = QComboBox()
-        self._format_combo.addItems([
-            tr("regconfig.format.dec"),
-            tr("regconfig.format.hex"),
-            tr("regconfig.format.bin"),
-        ])
+        self._format_combo.addItems(
+            [
+                tr("regconfig.format.dec"),
+                tr("regconfig.format.hex"),
+                tr("regconfig.format.bin"),
+            ]
+        )
         format_layout.addWidget(self._format_combo)
         format_layout.addStretch()
         edit_layout.addLayout(format_layout)
@@ -846,9 +844,7 @@ class RegisterConfigPanel(QGroupBox):
                 raise RuntimeError("No Modbus client available")
 
             if is_32bit:
-                value = client.read_register_32bit(
-                    motor.slave_id, address, signed=is_signed
-                )
+                value = client.read_register_32bit(motor.slave_id, address, signed=is_signed)
                 hex_str = f"0x{value & 0xFFFFFFFF:08X}"
             else:
                 value = client.read_register(motor.slave_id, address)
@@ -931,17 +927,13 @@ class RegisterConfigPanel(QGroupBox):
                 raise RuntimeError("No Modbus client available")
 
             if is_32bit:
-                client.write_register_32bit(
-                    motor.slave_id, address, value, signed=is_signed
-                )
+                client.write_register_32bit(motor.slave_id, address, value, signed=is_signed)
             else:
                 client.write_register(motor.slave_id, address, value)
 
             # Read back to verify
             if is_32bit:
-                actual = client.read_register_32bit(
-                    motor.slave_id, address, signed=is_signed
-                )
+                actual = client.read_register_32bit(motor.slave_id, address, signed=is_signed)
                 hex_str = f"0x{actual & 0xFFFFFFFF:08X}"
             else:
                 actual = client.read_register(motor.slave_id, address)
@@ -956,8 +948,9 @@ class RegisterConfigPanel(QGroupBox):
                 QMessageBox.information(self, tr("common.success"), tr("regconfig.write_success"))
             else:
                 QMessageBox.warning(
-                    self, tr("common.warning"),
-                    tr("regconfig.write_mismatch", expected=value, actual=actual)
+                    self,
+                    tr("common.warning"),
+                    tr("regconfig.write_mismatch", expected=value, actual=actual),
                 )
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('regconfig.write_failed')}: {e}")
@@ -988,6 +981,7 @@ class RegisterConfigPanel(QGroupBox):
 
         # Update description
         from ..i18n import is_chinese
+
         desc = reg.description_zh if is_chinese() else reg.description_en
         self._desc_label.setText(desc)
 
@@ -1057,7 +1051,9 @@ class RegisterConfigPanel(QGroupBox):
             for reg in REGISTER_DEFINITIONS:
                 if reg.category == category:
                     self._read_register(reg)
-            QMessageBox.information(self, tr("common.success"), tr("regconfig.read_category_success"))
+            QMessageBox.information(
+                self, tr("common.success"), tr("regconfig.read_category_success")
+            )
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('regconfig.read_failed')}: {e}")
         finally:
@@ -1074,9 +1070,7 @@ class RegisterConfigPanel(QGroupBox):
             raise RuntimeError("No Modbus client available")
 
         if reg.size == 2:
-            value = client.read_register_32bit(
-                motor.slave_id, reg.address, signed=reg.signed
-            )
+            value = client.read_register_32bit(motor.slave_id, reg.address, signed=reg.signed)
         else:
             value = client.read_register(motor.slave_id, reg.address)
             if reg.signed and value > 32767:
@@ -1176,9 +1170,7 @@ class RegisterConfigPanel(QGroupBox):
                 raise RuntimeError("No Modbus client available")
 
             if reg.size == 2:
-                client.write_register_32bit(
-                    motor.slave_id, reg.address, value, signed=reg.signed
-                )
+                client.write_register_32bit(motor.slave_id, reg.address, value, signed=reg.signed)
             else:
                 client.write_register(motor.slave_id, reg.address, value)
 
@@ -1190,8 +1182,9 @@ class RegisterConfigPanel(QGroupBox):
                 QMessageBox.information(self, tr("common.success"), tr("regconfig.write_success"))
             else:
                 QMessageBox.warning(
-                    self, tr("common.warning"),
-                    tr("regconfig.write_mismatch", expected=value, actual=actual)
+                    self,
+                    tr("common.warning"),
+                    tr("regconfig.write_mismatch", expected=value, actual=actual),
                 )
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('regconfig.write_failed')}: {e}")
@@ -1222,8 +1215,7 @@ class RegisterConfigPanel(QGroupBox):
                 QMessageBox.warning(self, tr("regconfig.verify_result"), msg)
             else:
                 QMessageBox.information(
-                    self, tr("regconfig.verify_result"),
-                    tr("regconfig.verify_ok")
+                    self, tr("regconfig.verify_result"), tr("regconfig.verify_ok")
                 )
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('regconfig.verify_failed')}: {e}")
@@ -1257,16 +1249,13 @@ class RegisterConfigPanel(QGroupBox):
                 raise RuntimeError("No Modbus client available")
 
             # Write "save" (0x65766173) to register 0x0026
-            client.write_register_32bit(
-                motor.slave_id, 0x0026, 0x65766173
-            )
+            client.write_register_32bit(motor.slave_id, 0x0026, 0x65766173)
 
-            QMessageBox.information(
-                self, tr("common.success"),
-                tr("regconfig.save_eeprom_success")
-            )
+            QMessageBox.information(self, tr("common.success"), tr("regconfig.save_eeprom_success"))
         except Exception as e:
-            QMessageBox.warning(self, tr("common.error"), f"{tr('regconfig.save_eeprom_failed')}: {e}")
+            QMessageBox.warning(
+                self, tr("common.error"), f"{tr('regconfig.save_eeprom_failed')}: {e}"
+            )
         finally:
             self.request_resume_timer.emit()
 
@@ -1287,15 +1276,17 @@ class RegisterConfigPanel(QGroupBox):
 
         # Update table headers
         for table in self._register_tables.values():
-            table.setHorizontalHeaderLabels([
-                tr("regconfig.col.name"),
-                tr("regconfig.col.address"),
-                tr("regconfig.col.cia402"),
-                tr("regconfig.col.value"),
-                tr("regconfig.col.access"),
-                tr("regconfig.col.unit"),
-                tr("regconfig.col.critical"),
-            ])
+            table.setHorizontalHeaderLabels(
+                [
+                    tr("regconfig.col.name"),
+                    tr("regconfig.col.address"),
+                    tr("regconfig.col.cia402"),
+                    tr("regconfig.col.value"),
+                    tr("regconfig.col.access"),
+                    tr("regconfig.col.unit"),
+                    tr("regconfig.col.critical"),
+                ]
+            )
 
         # Arbitrary register read/write group
         self._arb_addr_label.setText(tr("regconfig.arbitrary.address"))

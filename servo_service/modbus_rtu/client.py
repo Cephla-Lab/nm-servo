@@ -7,23 +7,21 @@ Provides Modbus RTU master communication functionality.
 import logging
 import threading
 import time
-from typing import List, Optional, Union
+from typing import List, Optional
 
 from ..serial_comm import ReadTimeoutError, SerialPort
-from .crc import verify_crc
 from .exceptions import (
     CRCError,
     FrameError,
     FunctionCodeMismatchError,
     ModbusError,
-    ModbusExceptionResponse,
     NoResponseError,
     SlaveIdMismatchError,
     TimeoutError,
 )
 from .frame import (
-    FunctionCode,
     FrameBuilder,
+    FunctionCode,
     ModbusRequest,
     ModbusResponse,
     calculate_response_length,
@@ -279,7 +277,10 @@ class ModbusClient:
         if self._serial is None:
             raise ModbusError("Serial port not initialized")
 
-        if function_code in (FunctionCode.READ_HOLDING_REGISTERS, FunctionCode.READ_INPUT_REGISTERS):
+        if function_code in (
+            FunctionCode.READ_HOLDING_REGISTERS,
+            FunctionCode.READ_INPUT_REGISTERS,
+        ):
             # Read the byte count
             byte_count_data = self._serial.read_until(1, timeout=self._timeout)
             if len(byte_count_data) < 1:
@@ -322,12 +323,8 @@ class ModbusClient:
         Returns:
             List of register values
         """
-        request = FrameBuilder.build_read_holding_registers(
-            slave_id, start_address, quantity
-        )
-        expected_length = calculate_response_length(
-            FunctionCode.READ_HOLDING_REGISTERS, quantity
-        )
+        request = FrameBuilder.build_read_holding_registers(slave_id, start_address, quantity)
+        expected_length = calculate_response_length(FunctionCode.READ_HOLDING_REGISTERS, quantity)
         response = self.send_request(request, expected_length)
         response.raise_for_exception()
         return response.get_registers()
@@ -349,12 +346,8 @@ class ModbusClient:
         Returns:
             List of register values
         """
-        request = FrameBuilder.build_read_input_registers(
-            slave_id, start_address, quantity
-        )
-        expected_length = calculate_response_length(
-            FunctionCode.READ_INPUT_REGISTERS, quantity
-        )
+        request = FrameBuilder.build_read_input_registers(slave_id, start_address, quantity)
+        expected_length = calculate_response_length(FunctionCode.READ_INPUT_REGISTERS, quantity)
         response = self.send_request(request, expected_length)
         response.raise_for_exception()
         return response.get_registers()
@@ -392,9 +385,7 @@ class ModbusClient:
             start_address: Start address
             values: List of register values
         """
-        request = FrameBuilder.build_write_multiple_registers(
-            slave_id, start_address, values
-        )
+        request = FrameBuilder.build_write_multiple_registers(slave_id, start_address, values)
         expected_length = calculate_response_length(FunctionCode.WRITE_MULTIPLE_REGISTERS)
         response = self.send_request(request, expected_length)
         response.raise_for_exception()

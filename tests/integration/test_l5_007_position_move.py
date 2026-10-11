@@ -55,13 +55,13 @@ def run_test():
     print("\n[Test 1] Checking position control components...")
 
     # Find target position input box
-    target_pos_spin = panel._target_pos_spin if hasattr(panel, '_target_pos_spin') else None
+    target_pos_spin = panel._target_pos_spin if hasattr(panel, "_target_pos_spin") else None
     # Find move speed input box
-    pos_speed_spin = panel._pos_speed_spin if hasattr(panel, '_pos_speed_spin') else None
+    pos_speed_spin = panel._pos_speed_spin if hasattr(panel, "_pos_speed_spin") else None
     # Find absolute move button
-    move_abs_btn = panel._move_abs_btn if hasattr(panel, '_move_abs_btn') else None
+    move_abs_btn = panel._move_abs_btn if hasattr(panel, "_move_abs_btn") else None
     # Find relative move button
-    move_rel_btn = panel._move_rel_btn if hasattr(panel, '_move_rel_btn') else None
+    move_rel_btn = panel._move_rel_btn if hasattr(panel, "_move_rel_btn") else None
 
     components = {
         "Target position input": target_pos_spin,

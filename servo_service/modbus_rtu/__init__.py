@@ -1,17 +1,11 @@
 """
 Modbus RTU protocol module
 
-Provides Modbus RTU communication functionality, including frame building, CRC checking, client, etc.
+Modbus RTU communication: frame building, CRC checking, and the client.
 """
 
 from .client import ModbusClient
-from .crc import (
-    append_crc,
-    calculate_crc,
-    calculate_crc_bytes,
-    extract_crc,
-    verify_crc,
-)
+from .crc import append_crc, calculate_crc, calculate_crc_bytes, extract_crc, verify_crc
 from .exceptions import (
     BroadcastError,
     CRCError,

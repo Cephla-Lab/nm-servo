@@ -34,50 +34,51 @@ logger = logging.getLogger(__name__)
 
 class Reg:
     """Register addresses (verified)"""
+
     # Control registers
-    CONTROL_WORD = 0x0380      # 6040h
-    STATUS_WORD = 0x0381       # 6041h
-    ERROR_CODE = 0x037F        # 603Fh
-    OPERATION_MODE = 0x03C2    # 6060h
+    CONTROL_WORD = 0x0380  # 6040h
+    STATUS_WORD = 0x0381  # 6041h
+    ERROR_CODE = 0x037F  # 603Fh
+    OPERATION_MODE = 0x03C2  # 6060h
 
     # Position registers
-    TARGET_POSITION = 0x03E7   # 607Ah (32-bit)
-    ACTUAL_POSITION = 0x03C8   # 6064h (32-bit)
+    TARGET_POSITION = 0x03E7  # 607Ah (32-bit)
+    ACTUAL_POSITION = 0x03C8  # 6064h (32-bit)
 
     # Velocity registers
-    TARGET_VELOCITY = 0x0448   # 60FFh (32-bit) PV mode
+    TARGET_VELOCITY = 0x0448  # 60FFh (32-bit) PV mode
     PROFILE_VELOCITY = 0x03F8  # 6081h (32-bit)
-    ACTUAL_VELOCITY = 0x03D5   # 606Ch (32-bit)
+    ACTUAL_VELOCITY = 0x03D5  # 606Ch (32-bit)
 
     # Acceleration/deceleration
-    PROFILE_ACCEL = 0x03FC     # 6083h
-    PROFILE_DECEL = 0x03FE     # 6084h
+    PROFILE_ACCEL = 0x03FC  # 6083h
+    PROFILE_DECEL = 0x03FE  # 6084h
     QUICK_STOP_DECEL = 0x0400  # 6085h
 
     # Stop mode options
-    QUICK_STOP_OPTION = 0x03BF   # 605Ah
-    SHUTDOWN_OPTION = 0x03BD    # 605Bh
+    QUICK_STOP_OPTION = 0x03BF  # 605Ah
+    SHUTDOWN_OPTION = 0x03BD  # 605Bh
     DISABLE_OP_OPTION = 0x03BE  # 605Ch
-    HALT_OPTION = 0x03C0        # 605Dh
-    FAULT_OPTION = 0x03C1       # 605Eh
+    HALT_OPTION = 0x03C0  # 605Dh
+    FAULT_OPTION = 0x03C1  # 605Eh
 
     # Limit switch status
-    DIGITAL_INPUTS = 0x0447    # 60FDh (32-bit)
-    DI_MONITOR = 0x01E2        # Physical DI status
+    DIGITAL_INPUTS = 0x0447  # 60FDh (32-bit)
+    DI_MONITOR = 0x01E2  # Physical DI status
 
     # Alarm history
-    ALARM_COUNT = 0x0001       # 1003h:00
-    ALARM_1 = 0x0002           # 1003h:01 latest alarm
+    ALARM_COUNT = 0x0001  # 1003h:00
+    ALARM_1 = 0x0002  # 1003h:01 latest alarm
 
 
 # Control word bit definitions
-CW_SWITCH_ON = 0x0001         # bit 0
-CW_ENABLE_VOLTAGE = 0x0002    # bit 1
-CW_QUICK_STOP = 0x0004        # bit 2 (0=quick stop, 1=normal)
+CW_SWITCH_ON = 0x0001  # bit 0
+CW_ENABLE_VOLTAGE = 0x0002  # bit 1
+CW_QUICK_STOP = 0x0004  # bit 2 (0=quick stop, 1=normal)
 CW_ENABLE_OPERATION = 0x0008  # bit 3
-CW_NEW_SETPOINT = 0x0010      # bit 4 (PP mode)
-CW_HALT = 0x0100              # bit 8
-CW_FAULT_RESET = 0x0080       # bit 7
+CW_NEW_SETPOINT = 0x0010  # bit 4 (PP mode)
+CW_HALT = 0x0100  # bit 8
+CW_FAULT_RESET = 0x0080  # bit 7
 
 
 class SafetyTest:
@@ -325,8 +326,9 @@ class SafetyTest:
             self.disable_motor()
 
             passed = halt_time < 2.0 and abs(final_vel) < 10
-            self.record_result("Halt function", passed,
-                             f"Halt took={halt_time:.2f}s, final speed={final_vel}rpm")
+            self.record_result(
+                "Halt function", passed, f"Halt took={halt_time:.2f}s, final speed={final_vel}rpm"
+            )
             return passed
 
         except Exception as e:
@@ -394,8 +396,9 @@ class SafetyTest:
             self.disable_motor()
 
             passed = qs_time < 1.5 and abs(final_vel) < 10
-            self.record_result("Quick Stop", passed,
-                             f"Quick Stop took={qs_time:.2f}s, state={final_state}")
+            self.record_result(
+                "Quick Stop", passed, f"Quick Stop took={qs_time:.2f}s, state={final_state}"
+            )
             return passed
 
         except Exception as e:
@@ -453,8 +456,9 @@ class SafetyTest:
             self.disable_motor()
 
             passed = final_state == "Switched on" and abs(final_vel) < 10
-            self.record_result("Disable operation", passed,
-                             f"took={disable_time:.2f}s, state={final_state}")
+            self.record_result(
+                "Disable operation", passed, f"took={disable_time:.2f}s, state={final_state}"
+            )
             return passed
 
         except Exception as e:
@@ -543,8 +547,11 @@ class SafetyTest:
             if neg_limit or pos_limit:
                 print("\nWarning: a limit switch is currently triggered!")
 
-            self.record_result("Limit switch status", True,
-                             f"negative limit={neg_limit}, positive limit={pos_limit}")
+            self.record_result(
+                "Limit switch status",
+                True,
+                f"negative limit={neg_limit}, positive limit={pos_limit}",
+            )
             return True
 
         except Exception as e:
@@ -574,8 +581,11 @@ class SafetyTest:
                 read_opt = self.read_reg(Reg.QUICK_STOP_OPTION)
                 print(f"Read-back value: {read_opt}")
                 if read_opt != opt:
-                    self.record_result("Stop mode options", False,
-                                      f"Quick stop option write failed: wrote {opt}, read back {read_opt}")
+                    self.record_result(
+                        "Stop mode options",
+                        False,
+                        f"Quick stop option write failed: wrote {opt}, read back {read_opt}",
+                    )
                     return False
 
             # Test halt options
@@ -587,15 +597,20 @@ class SafetyTest:
                 read_opt = self.read_reg(Reg.HALT_OPTION)
                 print(f"Read-back value: {read_opt}")
                 if read_opt != opt:
-                    self.record_result("Stop mode options", False,
-                                      f"Halt option write failed: wrote {opt}, read back {read_opt}")
+                    self.record_result(
+                        "Stop mode options",
+                        False,
+                        f"Halt option write failed: wrote {opt}, read back {read_opt}",
+                    )
                     return False
 
             # Restore original values
             self.write_reg(Reg.QUICK_STOP_OPTION, orig_qs)
             self.write_reg(Reg.HALT_OPTION, orig_halt)
 
-            self.record_result("Stop mode options", True, "All options passed read/write verification")
+            self.record_result(
+                "Stop mode options", True, "All options passed read/write verification"
+            )
             return True
 
         except Exception as e:
@@ -634,7 +649,7 @@ class SafetyTest:
 
                 for name, test_func in tests:
                     resp = input(f"\nExecute the '{name}' test? (y/n): ")
-                    if resp.lower() == 'y':
+                    if resp.lower() == "y":
                         test_func()
                     else:
                         self.record_result(name, False, "Skipped")
@@ -668,7 +683,9 @@ class SafetyTest:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TC-L4-005: Emergency stop and safety function test")
+    parser = argparse.ArgumentParser(
+        description="TC-L4-005: Emergency stop and safety function test"
+    )
     parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
     parser.add_argument("--slave-id", type=int, default=0x03, help="Slave address")
     parser.add_argument("--auto", action="store_true", help="Run all tests automatically")

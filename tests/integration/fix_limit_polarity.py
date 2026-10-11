@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 class Reg:
     """Register addresses"""
+
     # DI configuration
     DI1_FUNCTION = 0x00D5
     DI1_LOGIC = 0x00D6
@@ -39,7 +40,7 @@ class Reg:
     DI3_LOGIC = 0x00DA
 
     # Monitoring
-    DI_MONITOR = 0x01E2      # Physical DI state
+    DI_MONITOR = 0x01E2  # Physical DI state
     DIGITAL_INPUTS = 0x0447  # 60FDh CiA402 logical state
 
     # Control
@@ -57,7 +58,7 @@ DI_FUNC_NEGATIVE_LIMIT = 15
 DI_FUNC_HOME_SWITCH = 31
 
 # DI logic definitions
-DI_LOGIC_ACTIVE_LOW = 0   # Active low (function activated when signal is LOW)
+DI_LOGIC_ACTIVE_LOW = 0  # Active low (function activated when signal is LOW)
 DI_LOGIC_ACTIVE_HIGH = 1  # Active high (function activated when signal is HIGH)
 
 
@@ -246,6 +247,7 @@ def main():
     except Exception as e:
         print(f"Error: {e}")
         import traceback
+
         traceback.print_exc()
     finally:
         serial.close()

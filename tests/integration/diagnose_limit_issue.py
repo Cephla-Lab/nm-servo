@@ -17,6 +17,7 @@ from servo_service.serial_comm import SerialPort
 
 class Reg:
     """Register addresses"""
+
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     OP_MODE = 0x03C2
@@ -39,7 +40,7 @@ class Reg:
     DI3_LOGIC = 0x00DA
 
     # Monitoring
-    DI_MONITOR = 0x01E2      # Physical DI state
+    DI_MONITOR = 0x01E2  # Physical DI state
     DIGITAL_INPUTS = 0x0447  # 60FDh CiA402 logical state
 
     # Software limit switches
@@ -202,7 +203,9 @@ def main():
             di_phys = read_reg(Reg.DI_MONITOR)
             neg = (di_logic >> 0) & 1
             pos = (di_logic >> 1) & 1
-            print(f"    t={i*0.5:.1f}s: physical=0x{di_phys:04X}, 60FDh=0x{di_logic:08X}, negative limit={neg}, positive limit={pos}")
+            print(
+                f"    t={i*0.5:.1f}s: physical=0x{di_phys:04X}, 60FDh=0x{di_logic:08X}, negative limit={neg}, positive limit={pos}"
+            )
             time.sleep(0.5)
 
         # 6. Test: move +1mm in PP mode
@@ -254,7 +257,9 @@ def main():
                 neg = (di_logic >> 0) & 1
                 pos_lim = (di_logic >> 1) & 1
                 moved = (pos - start_pos) / 1000
-                print(f"    t={i*0.1:.1f}s: position={pos}, moved={moved:+.2f}mm, negative limit={neg}, positive limit={pos_lim}, status=0x{status:04X}")
+                print(
+                    f"    t={i*0.1:.1f}s: position={pos}, moved={moved:+.2f}mm, negative limit={neg}, positive limit={pos_lim}, status=0x{status:04X}"
+                )
 
                 # Check if complete
                 if status & 0x400:  # Target reached
@@ -295,7 +300,9 @@ def main():
             neg = (di_logic >> 0) & 1
             pos_lim = (di_logic >> 1) & 1
             moved = (pos - start_pos) / 1000
-            print(f"    t={i*0.1:.1f}s: position={pos}, moved={moved:+.2f}mm, negative limit={neg}, positive limit={pos_lim}, status=0x{status:04X}")
+            print(
+                f"    t={i*0.1:.1f}s: position={pos}, moved={moved:+.2f}mm, negative limit={neg}, positive limit={pos_lim}, status=0x{status:04X}"
+            )
 
             # Check if complete
             if status & 0x400:  # Target reached
@@ -327,7 +334,8 @@ def main():
         print("\n" + "=" * 60)
         print("Diagnosis Summary")
         print("=" * 60)
-        print("""
+        print(
+            """
 If PP mode motion works but limit switches never trigger:
   - The limit switches may be unwired or wired incorrectly
   - A physical inspection of the limit switches is needed
@@ -339,11 +347,13 @@ If a limit switch triggers immediately in one direction:
 If 60FDh always shows a limit switch triggered (even when physical DI is HIGH):
   - The DI logic configuration may need to be reconfigured
   - The drive may need a power cycle for the configuration to take effect
-""")
+"""
+        )
 
     except Exception as e:
         print(f"Error: {e}")
         import traceback
+
         traceback.print_exc()
     finally:
         serial.close()

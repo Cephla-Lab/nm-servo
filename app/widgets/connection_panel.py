@@ -21,6 +21,7 @@ from PyQt5.QtWidgets import (
 )
 
 from servo_service import ServoService
+
 from ..i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -160,7 +161,9 @@ class ConnectionPanel(QGroupBox):
             logger.info(f"Connected to {port} @ {baudrate}")
 
         except Exception as e:
-            QMessageBox.critical(self, tr("connection.failed"), f"{tr('connection.failed_msg')}\n{e}")
+            QMessageBox.critical(
+                self, tr("connection.failed"), f"{tr('connection.failed_msg')}\n{e}"
+            )
             logger.error(f"Connection failed: {e}")
 
     def disconnect_clicked(self) -> None:
@@ -172,7 +175,11 @@ class ConnectionPanel(QGroupBox):
             logger.info("Disconnected")
 
         except Exception as e:
-            QMessageBox.warning(self, tr("connection.disconnect_failed"), f"{tr('connection.disconnect_error')}\n{e}")
+            QMessageBox.warning(
+                self,
+                tr("connection.disconnect_failed"),
+                f"{tr('connection.disconnect_error')}\n{e}",
+            )
             logger.error(f"Disconnect failed: {e}")
 
     def _update_connected_state(self, connected: bool) -> None:

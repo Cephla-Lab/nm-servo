@@ -6,8 +6,8 @@ Used to monitor motor status in the background during comprehensive testing,
 raising an alert when an anomaly is detected.
 """
 
-import sys
 import os
+import sys
 import time
 from datetime import datetime
 
@@ -42,6 +42,7 @@ STATUS_INTERNAL_LIMIT = 0x0800
 # Control word bit definitions
 CTRL_HALT = 0x0100
 
+
 def decode_status_word(sw):
     """Decode the status word"""
     states = []
@@ -65,6 +66,7 @@ def decode_status_word(sw):
         states.append("QuickStop")
     return ", ".join(states) if states else "Unknown"
 
+
 def decode_control_word(cw):
     """Decode the control word"""
     flags = []
@@ -82,6 +84,7 @@ def decode_control_word(cw):
         flags.append("Shutdown")
     return ", ".join(flags) if flags else f"0x{cw:04X}"
 
+
 def decode_operation_mode(mode):
     """Decode the operation mode"""
     modes = {
@@ -98,10 +101,12 @@ def decode_operation_mode(mode):
     }
     return modes.get(mode, f"Unknown({mode})")
 
+
 def read_32bit(client, slave, addr):
     """Read a 32-bit register (big endian)"""
     values = client.read_holding_registers(slave, addr, 2)
     return (values[0] << 16) | values[1]
+
 
 def read_32bit_signed(client, slave, addr):
     """Read a signed 32-bit register"""
@@ -109,6 +114,7 @@ def read_32bit_signed(client, slave, addr):
     if value >= 0x80000000:
         value -= 0x100000000
     return value
+
 
 def main():
     port = "/dev/ttyUSB0"
@@ -169,12 +175,18 @@ def main():
                         alerts.append(f"ℹ️  HALT bit set (motor stopped)")
 
                 # Detect state changes
-                status_changed = (last_status != status_word)
-                control_changed = (last_control != control_word)
-                mode_changed = (last_mode != op_mode)
+                status_changed = last_status != status_word
+                control_changed = last_control != control_word
+                mode_changed = last_mode != op_mode
 
                 # Output status
-                if status_changed or control_changed or mode_changed or alerts or abs(velocity) > 100:
+                if (
+                    status_changed
+                    or control_changed
+                    or mode_changed
+                    or alerts
+                    or abs(velocity) > 100
+                ):
                     status_str = decode_status_word(status_word)
                     control_str = decode_control_word(control_word)
                     mode_str = decode_operation_mode(op_mode)
@@ -212,6 +224,7 @@ def main():
         print("\n\nMonitoring stopped")
     finally:
         serial_port.close()
+
 
 if __name__ == "__main__":
     main()

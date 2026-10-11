@@ -46,9 +46,9 @@ def run_test():
     print("\n[Test 1] Checking homing control components...")
 
     # Find homing-related buttons
-    home_btn = panel._home_btn if hasattr(panel, '_home_btn') else None
-    set_home_btn = panel._set_home_btn if hasattr(panel, '_set_home_btn') else None
-    fault_reset_btn = panel._fault_reset_btn if hasattr(panel, '_fault_reset_btn') else None
+    home_btn = panel._home_btn if hasattr(panel, "_home_btn") else None
+    set_home_btn = panel._set_home_btn if hasattr(panel, "_set_home_btn") else None
+    fault_reset_btn = panel._fault_reset_btn if hasattr(panel, "_fault_reset_btn") else None
 
     components = {
         "Start Home button": home_btn,
@@ -186,7 +186,9 @@ def run_test():
                     test_results.append(("Move to non-zero position", True))
                 else:
                     # Even if the move fails, it does not affect the core verification of the homing test
-                    print(f"  ! Move distance is small ({moved_distance:.3f} mm), continuing with homing test")
+                    print(
+                        f"  ! Move distance is small ({moved_distance:.3f} mm), continuing with homing test"
+                    )
                     test_results.append(("Move to non-zero position", True))
         except Exception as e:
             print(f"  ✗ Move failed: {e}")
@@ -225,7 +227,9 @@ def run_test():
                 current_pos = service.get_position()
 
                 if i % 20 == 0 and i > 0:
-                    print(f"  At {i*0.1:.1f} s: position {current_pos:.3f} mm, is_homed={status.is_homed}")
+                    print(
+                        f"  At {i*0.1:.1f} s: position {current_pos:.3f} mm, is_homed={status.is_homed}"
+                    )
 
                 if status.is_homed:
                     print(f"  Homing complete, position: {current_pos:.3f} mm")

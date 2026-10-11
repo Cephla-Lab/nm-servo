@@ -652,7 +652,5 @@ class ErrorCode(IntEnum):
 
 # Register address index
 REGISTER_MAP: Dict[int, RegisterDef] = {
-    reg.address: reg
-    for name, reg in Registers.__dict__.items()
-    if isinstance(reg, RegisterDef)
+    reg.address: reg for name, reg in Registers.__dict__.items() if isinstance(reg, RegisterDef)
 }

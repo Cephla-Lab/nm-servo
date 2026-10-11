@@ -60,8 +60,13 @@ class ModbusExceptionResponse(ModbusError):
             slave_id: Slave address
         """
         original_fc = function_code & 0x7F
-        exception_name = self.EXCEPTION_CODES.get(exception_code, f"Unknown exception (0x{exception_code:02X})")
-        message = f"Modbus exception response: FC=0x{original_fc:02X}, exception code=0x{exception_code:02X} ({exception_name})"
+        exception_name = self.EXCEPTION_CODES.get(
+            exception_code, f"Unknown exception (0x{exception_code:02X})"
+        )
+        message = (
+            f"Modbus exception response: FC=0x{original_fc:02X}, "
+            f"exception code=0x{exception_code:02X} ({exception_name})"
+        )
 
         super().__init__(message, slave_id)
         self.function_code = function_code

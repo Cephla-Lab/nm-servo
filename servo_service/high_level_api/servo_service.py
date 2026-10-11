@@ -6,19 +6,12 @@ Provides a unified high-level API for controlling the servo motor system.
 
 import logging
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Union
+from typing import Dict, List, Optional
 
 from ..modbus_rtu import ModbusClient
-from ..motor_control import (
-    DriveState,
-    HomingMethod,
-    Motor,
-    MotorError,
-    MotorStatus,
-    OperationMode,
-)
+from ..motor_control import DriveState, HomingMethod, Motor, MotorError
 from ..serial_comm import PortInfo, PortScanner, SerialPort
-from .axis_config import AxisConfig, AxisName, DEFAULT_AXIS_CONFIGS, get_axis_config
+from .axis_config import DEFAULT_AXIS_CONFIGS, AxisConfig, AxisName
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +134,7 @@ class ServoService:
         self._current_axis = axis
         logger.info(f"Switched to axis {axis.value}")
 
-        # If already connected and the axis changed, automatically initialize the new axis parameters
+        # If connected and the axis changed, write the new axis's parameters
         if self.is_connected and axis != old_axis:
             try:
                 self.initialize_motor_parameters(axis=axis, verbose=True)
@@ -182,7 +175,8 @@ class ServoService:
             return True
         except Exception as e:
             logger.warning(
-                f"Axis {axis.value} communication failed: slave address={config.slave_id}, error={e}"
+                f"Axis {axis.value} communication failed: "
+                f"slave address={config.slave_id}, error={e}"
             )
             return False
 
@@ -222,7 +216,6 @@ class ServoService:
             return False
 
         # Communication is fine, perform the switch
-        old_axis = self._current_axis
         self._current_axis = axis
         logger.info(f"Switched to axis {axis.value}")
 
@@ -231,7 +224,7 @@ class ServoService:
             self.initialize_motor_parameters(axis=axis, verbose=True)
         except Exception as e:
             logger.warning(f"Failed to initialize axis {axis.value} parameters: {e}")
-            # Do not roll back on initialization failure, since communication was verified successfully
+            # No rollback: communication with the axis was verified above
 
         return True
 
@@ -332,7 +325,8 @@ class ServoService:
 
             raise RuntimeError(
                 f"Unable to communicate with the motor: axis={self._current_axis.value}, "
-                f"slave address={config.slave_id}. Please check that the slave address is correct.\n"
+                f"slave address={config.slave_id}. "
+                f"Please check that the slave address is correct.\n"
                 f"Original error: {e}"
             )
 
@@ -393,8 +387,7 @@ class ServoService:
 
         # 1. Set encoder resolution (608Fh)
         motor.set_encoder_resolution(
-            config.encoder_resolution,
-            config.encoder_resolution_denominator
+            config.encoder_resolution, config.encoder_resolution_denominator
         )
         if verbose:
             logger.info(
@@ -403,14 +396,10 @@ class ServoService:
             )
 
         # 2. Set gear ratio (6091h)
-        motor.set_gear_ratio(
-            config.gear_ratio_numerator,
-            config.gear_ratio_denominator
-        )
+        motor.set_gear_ratio(config.gear_ratio_numerator, config.gear_ratio_denominator)
         if verbose:
             logger.info(
-                f"  Gear ratio: {config.gear_ratio_numerator}/"
-                f"{config.gear_ratio_denominator}"
+                f"  Gear ratio: {config.gear_ratio_numerator}/" f"{config.gear_ratio_denominator}"
             )
 
         # 3. Set homing timeout
@@ -456,25 +445,24 @@ class ServoService:
             if config.brake_auto_control:
                 # Set to driver automatic control mode
                 motor.set_brake_auto_control(
-                    do_number=config.brake_do_number,
-                    logic=config.brake_do_logic
+                    do_number=config.brake_do_number, logic=config.brake_do_logic
                 )
                 if verbose:
                     logger.info(
                         f"  Brake: DO{config.brake_do_number} automatic control "
-                        f"(logic={'release on high level' if config.brake_do_logic else 'release on low level'})"
+                        f"(release on {'high' if config.brake_do_logic else 'low'} level)"
                     )
             else:
                 # Set to manual control mode via communication
                 motor.set_do_config(
                     do_number=config.brake_do_number,
                     function=1,  # general-purpose output
-                    logic=config.brake_do_logic
+                    logic=config.brake_do_logic,
                 )
                 if verbose:
                     logger.info(
                         f"  Brake: DO{config.brake_do_number} manual control "
-                        f"(logic={'release on high level' if config.brake_do_logic else 'release on low level'})"
+                        f"(release on {'high' if config.brake_do_logic else 'low'} level)"
                     )
 
         if verbose:
@@ -734,8 +722,7 @@ class ServoService:
 
         motor = self.get_motor(axis)
         motor.release_brake(
-            do_number=config.brake_do_number,
-            logic_high_release=(config.brake_do_logic == 1)
+            do_number=config.brake_do_number, logic_high_release=(config.brake_do_logic == 1)
         )
         logger.info(f"Axis {axis.value} brake released")
 
@@ -759,8 +746,7 @@ class ServoService:
 
         motor = self.get_motor(axis)
         motor.engage_brake(
-            do_number=config.brake_do_number,
-            logic_high_release=(config.brake_do_logic == 1)
+            do_number=config.brake_do_number, logic_high_release=(config.brake_do_logic == 1)
         )
         logger.info(f"Axis {axis.value} brake engaged")
 
@@ -792,9 +778,7 @@ class ServoService:
             return do_bit == 0  # release on low level
 
     def wait_for_brake_release(
-        self,
-        axis: Optional[AxisName] = None,
-        delay_ms: Optional[int] = None
+        self, axis: Optional[AxisName] = None, delay_ms: Optional[int] = None
     ) -> None:
         """
         Wait for the brake to release

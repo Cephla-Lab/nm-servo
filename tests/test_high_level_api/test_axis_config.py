@@ -2,12 +2,10 @@
 Axis configuration module tests
 """
 
-import pytest
-
 from servo_service.high_level_api.axis_config import (
+    DEFAULT_AXIS_CONFIGS,
     AxisConfig,
     AxisName,
-    DEFAULT_AXIS_CONFIGS,
     get_all_axis_configs,
     get_axis_config,
 )

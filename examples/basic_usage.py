@@ -12,13 +12,7 @@ import time
 # Add the project path
 sys.path.insert(0, "..")
 
-from servo_service import (
-    AxisName,
-    DriveState,
-    HomingMethod,
-    ServoService,
-    get_axis_config,
-)
+from servo_service import AxisName, DriveState, HomingMethod, ServoService, get_axis_config
 
 # Configure logging
 logging.basicConfig(
@@ -87,7 +81,9 @@ def example_unit_conversion():
     velocity_pulses_s = config.velocity_mm_to_pulses(velocity_mm_s)
     back_to_mm_s = config.velocity_pulses_to_mm(velocity_pulses_s)
 
-    print(f"Velocity conversion: {velocity_mm_s}mm/s -> {velocity_pulses_s} pulses/s -> {back_to_mm_s}mm/s")
+    print(
+        f"Velocity conversion: {velocity_mm_s}mm/s -> {velocity_pulses_s} pulses/s -> {back_to_mm_s}mm/s"
+    )
 
     # Displacement per pulse
     print(f"Displacement per pulse: {config.mm_per_pulse * 1000:.4f}um")
@@ -98,10 +94,12 @@ def example_simulated_motion():
     """Simulated motion control example (no hardware required)"""
     print("\n=== Simulated motion control example ===\n")
 
-    print("Note: the following code shows API usage; running it for real requires connected hardware")
+    print(
+        "Note: the following code shows API usage; running it for real requires connected hardware"
+    )
     print()
 
-    code_example = '''
+    code_example = """
     # Create the service and connect
     service = ServoService(port="/dev/ttyUSB0")
     service.connect()
@@ -136,7 +134,7 @@ def example_simulated_motion():
 
     # Disconnect
     service.disconnect()
-    '''
+    """
 
     print(code_example)
 
@@ -145,13 +143,13 @@ def example_context_manager():
     """Context manager example"""
     print("\n=== Context manager example ===\n")
 
-    code_example = '''
+    code_example = """
     # Use the with statement to manage the connection automatically
     with ServoService(port="/dev/ttyUSB0") as service:
         service.enable()
         service.move_to(50.0)
         # Disconnects automatically on exit
-    '''
+    """
 
     print("Use the with statement to manage the connection automatically:")
     print(code_example)
@@ -161,7 +159,7 @@ def example_multi_axis():
     """Multi-axis control example"""
     print("\n=== Multi-axis control example ===\n")
 
-    code_example = '''
+    code_example = """
     service = ServoService(port="/dev/ttyUSB0")
     service.connect()
 
@@ -188,7 +186,7 @@ def example_multi_axis():
     service.disable_all()
 
     service.disconnect()
-    '''
+    """
 
     print("Multi-axis control example:")
     print(code_example)

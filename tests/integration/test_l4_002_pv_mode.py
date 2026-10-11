@@ -53,12 +53,13 @@ class TestConfig:
     Unit conversion (assuming encoder_resolution = 10000):
     - target_velocity = 50000 user units/s ≈ 300 RPM
     """
+
     port: str = "/dev/ttyUSB0"
     baudrate: int = 115200
     slave_id: int = 0x03  # Z axis
 
     # Velocity parameters (user units/s)
-    target_velocity_forward: int = 50000   # Forward velocity ≈ 300 RPM
+    target_velocity_forward: int = 50000  # Forward velocity ≈ 300 RPM
     target_velocity_reverse: int = -50000  # Reverse velocity ≈ -300 RPM
 
     # Acceleration/deceleration parameters (user units/s²)
@@ -76,6 +77,7 @@ class TestConfig:
 
 class Reg:
     """Register addresses (verified)"""
+
     # Control registers
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
@@ -86,19 +88,20 @@ class Reg:
     MODES_OF_OPERATION_DISPLAY = 0x03C3
 
     # PV mode registers
-    TARGET_VELOCITY = 0x0448      # 60FFh - target velocity (32-bit, user units/s)
-    VELOCITY_ACTUAL = 0x03D5      # 606Ch - actual velocity (32-bit, RPM)
-    VELOCITY_DEMAND = 0x03D3      # 606Bh - velocity command (32-bit)
+    TARGET_VELOCITY = 0x0448  # 60FFh - target velocity (32-bit, user units/s)
+    VELOCITY_ACTUAL = 0x03D5  # 606Ch - actual velocity (32-bit, RPM)
+    VELOCITY_DEMAND = 0x03D3  # 606Bh - velocity command (32-bit)
 
     # Profile parameters
     PROFILE_ACCELERATION = 0x03FC  # 6083h
     PROFILE_DECELERATION = 0x03FE  # 6084h
     MAX_PROFILE_VELOCITY = 0x03F4  # 607Fh
-    MAX_MOTOR_SPEED = 0x03F6       # 6080h
+    MAX_MOTOR_SPEED = 0x03F6  # 6080h
 
 
 class ControlWord:
     """Control word commands"""
+
     SHUTDOWN = 0x0006
     SWITCH_ON = 0x0007
     ENABLE_OPERATION = 0x000F
@@ -109,6 +112,7 @@ class ControlWord:
 
 class StatusMask:
     """Status word masks"""
+
     READY_TO_SWITCH_ON = 0x0001
     SWITCHED_ON = 0x0002
     OPERATION_ENABLED = 0x0004
@@ -199,9 +203,7 @@ class PVModeTester:
             value += 0x100000000
         high = (value >> 16) & 0xFFFF
         low = value & 0xFFFF
-        self.client.write_multiple_registers(
-            self.config.slave_id, address, [high, low]
-        )
+        self.client.write_multiple_registers(self.config.slave_id, address, [high, low])
 
     def _read_status(self) -> int:
         return self._read_register(Reg.STATUS_WORD)
@@ -236,7 +238,9 @@ class PVModeTester:
         try:
             velocity = abs(self._read_velocity())
             if velocity > self.config.max_velocity_rpm:
-                logger.error(f"Abnormal velocity! {velocity} rpm > {self.config.max_velocity_rpm} rpm")
+                logger.error(
+                    f"Abnormal velocity! {velocity} rpm > {self.config.max_velocity_rpm} rpm"
+                )
                 self.emergency_stop()
                 return False
             return True
@@ -298,7 +302,9 @@ class PVModeTester:
             self._write_register_32bit(Reg.PROFILE_ACCELERATION, self.config.profile_acceleration)
             time.sleep(0.05)
             acc_read = self._read_register_32bit(Reg.PROFILE_ACCELERATION, signed=False)
-            result["profile_acceleration"] = f"wrote {self.config.profile_acceleration}, read back {acc_read}"
+            result["profile_acceleration"] = (
+                f"wrote {self.config.profile_acceleration}, read back {acc_read}"
+            )
             if acc_read != self.config.profile_acceleration:
                 errors.append("Acceleration read-back mismatch")
         except Exception as e:
@@ -310,7 +316,9 @@ class PVModeTester:
             self._write_register_32bit(Reg.PROFILE_DECELERATION, self.config.profile_deceleration)
             time.sleep(0.05)
             dec_read = self._read_register_32bit(Reg.PROFILE_DECELERATION, signed=False)
-            result["profile_deceleration"] = f"wrote {self.config.profile_deceleration}, read back {dec_read}"
+            result["profile_deceleration"] = (
+                f"wrote {self.config.profile_deceleration}, read back {dec_read}"
+            )
             if dec_read != self.config.profile_deceleration:
                 errors.append("Deceleration read-back mismatch")
         except Exception as e:
@@ -597,10 +605,18 @@ def main():
     parser = argparse.ArgumentParser(description="TC-L4-002 PV mode velocity motion test")
     parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
     parser.add_argument("--slave-id", type=int, default=0x03, help="Slave address")
-    parser.add_argument("--velocity", type=int, default=50000,
-                        help="Target velocity (user units/s, default 50000 ≈ 300 RPM)")
-    parser.add_argument("--auto", action="store_true", help="Skip confirmation prompt, run automatically")
-    parser.add_argument("--dry-run", action="store_true", help="Dry run mode, do not perform actual motion")
+    parser.add_argument(
+        "--velocity",
+        type=int,
+        default=50000,
+        help="Target velocity (user units/s, default 50000 ≈ 300 RPM)",
+    )
+    parser.add_argument(
+        "--auto", action="store_true", help="Skip confirmation prompt, run automatically"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Dry run mode, do not perform actual motion"
+    )
     args = parser.parse_args()
 
     config = TestConfig(
@@ -630,8 +646,12 @@ def main():
     print(f"\nTest parameters (PV mode uses user units/s):")
     print(f"  Serial port: {config.port}")
     print(f"  Slave address: 0x{config.slave_id:02X}")
-    print(f"  Forward velocity: {config.target_velocity_forward} user units/s (≈{config.target_velocity_forward * 60 / config.encoder_resolution:.0f} RPM)")
-    print(f"  Reverse velocity: {config.target_velocity_reverse} user units/s (≈{config.target_velocity_reverse * 60 / config.encoder_resolution:.0f} RPM)")
+    print(
+        f"  Forward velocity: {config.target_velocity_forward} user units/s (≈{config.target_velocity_forward * 60 / config.encoder_resolution:.0f} RPM)"
+    )
+    print(
+        f"  Reverse velocity: {config.target_velocity_reverse} user units/s (≈{config.target_velocity_reverse * 60 / config.encoder_resolution:.0f} RPM)"
+    )
     print(f"  Run time: {config.velocity_run_time} s/direction")
     print(f"  Max allowed velocity: {config.max_velocity_rpm} RPM")
     print(f"  Dry run mode: {args.dry_run}")
@@ -658,7 +678,9 @@ def main():
         velocity = tester._read_velocity()
         mode = tester._read_register(Reg.MODES_OF_OPERATION_DISPLAY)
 
-        logger.info(f"Initial state: {{'status word': '0x{status:04X}', 'driver state': '{tester._get_state_name(status)}', 'current speed': '{velocity} RPM', 'current mode': '{mode}'}}")
+        logger.info(
+            f"Initial state: {{'status word': '0x{status:04X}', 'driver state': '{tester._get_state_name(status)}', 'current speed': '{velocity} RPM', 'current mode': '{mode}'}}"
+        )
 
         # Safety check
         if not tester._monitor_velocity():

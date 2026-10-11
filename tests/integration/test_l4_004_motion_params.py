@@ -35,38 +35,39 @@ logger = logging.getLogger(__name__)
 
 class Reg:
     """Register addresses (verified)"""
+
     # Control registers
-    CONTROL_WORD = 0x0380      # 6040h
-    STATUS_WORD = 0x0381       # 6041h
-    OPERATION_MODE = 0x03C2    # 6060h
+    CONTROL_WORD = 0x0380  # 6040h
+    STATUS_WORD = 0x0381  # 6041h
+    OPERATION_MODE = 0x03C2  # 6060h
 
     # Position registers
-    TARGET_POSITION = 0x03E7   # 607Ah (32-bit)
-    ACTUAL_POSITION = 0x03C8   # 6064h (32-bit)
+    TARGET_POSITION = 0x03E7  # 607Ah (32-bit)
+    ACTUAL_POSITION = 0x03C8  # 6064h (32-bit)
 
     # Velocity registers
     PROFILE_VELOCITY = 0x03F8  # 6081h (32-bit) user units/s
-    ACTUAL_VELOCITY = 0x03D5   # 606Ch (32-bit) rpm
+    ACTUAL_VELOCITY = 0x03D5  # 606Ch (32-bit) rpm
 
     # Acceleration/deceleration registers
-    PROFILE_ACCEL = 0x03FC     # 6083h (32-bit) user units/s²
-    PROFILE_DECEL = 0x03FE     # 6084h (32-bit) user units/s²
+    PROFILE_ACCEL = 0x03FC  # 6083h (32-bit) user units/s²
+    PROFILE_DECEL = 0x03FE  # 6084h (32-bit) user units/s²
     QUICK_STOP_DECEL = 0x0400  # 6085h (32-bit) user units/s²
 
     # Motion profile
     MOTION_PROFILE_TYPE = 0x0402  # 6086h (0=trapezoidal, 3=S-curve)
 
     # Software limits
-    SW_LIMIT_MIN = 0x03EF      # 607Dh:01 (32-bit)
-    SW_LIMIT_MAX = 0x03F1      # 607Dh:02 (32-bit)
+    SW_LIMIT_MIN = 0x03EF  # 607Dh:01 (32-bit)
+    SW_LIMIT_MAX = 0x03F1  # 607Dh:02 (32-bit)
 
     # Position window
-    POSITION_WINDOW = 0x03CD   # 6067h
+    POSITION_WINDOW = 0x03CD  # 6067h
     POSITION_WINDOW_TIME = 0x03CF  # 6068h
 
     # Maximum value limits
     MAX_PROFILE_VELOCITY = 0x03F4  # 607Fh (32-bit)
-    MAX_MOTOR_SPEED = 0x03F6   # 6080h (32-bit) rpm
+    MAX_MOTOR_SPEED = 0x03F6  # 6080h (32-bit) rpm
 
 
 class MotionParamsTest:
@@ -189,11 +190,7 @@ class MotionParamsTest:
 
     def record_result(self, test_name: str, passed: bool, details: str = ""):
         """Record a test result"""
-        result = {
-            "name": test_name,
-            "passed": passed,
-            "details": details
-        }
+        result = {"name": test_name, "passed": passed, "details": details}
         self.test_results.append(result)
         status = "PASS" if passed else "FAIL"
         logger.info(f"[{status}] {test_name}: {details}")
@@ -271,8 +268,11 @@ class MotionParamsTest:
                 print(f"Read-back velocity: {read_vel}")
 
                 if abs(read_vel - vel) > 1:
-                    self.record_result("Profile velocity configuration", False,
-                                      f"Velocity write verification failed: wrote {vel}, read back {read_vel}")
+                    self.record_result(
+                        "Profile velocity configuration",
+                        False,
+                        f"Velocity write verification failed: wrote {vel}, read back {read_vel}",
+                    )
                     return False
 
                 # Perform a short move to test velocity
@@ -294,7 +294,9 @@ class MotionParamsTest:
             self.write_reg32(Reg.PROFILE_VELOCITY, orig_vel)
 
             self.disable_motor()
-            self.record_result("Profile velocity configuration", True, "Different velocity settings verified")
+            self.record_result(
+                "Profile velocity configuration", True, "Different velocity settings verified"
+            )
             return True
 
         except Exception as e:
@@ -311,7 +313,9 @@ class MotionParamsTest:
         try:
             self.set_pp_mode()
             if not self.enable_motor():
-                self.record_result("Acceleration/deceleration configuration", False, "Motor enable failed")
+                self.record_result(
+                    "Acceleration/deceleration configuration", False, "Motor enable failed"
+                )
                 return False
 
             # Save original values
@@ -339,7 +343,11 @@ class MotionParamsTest:
                 print(f"Read-back acceleration: {read_accel}, read-back deceleration: {read_decel}")
 
                 if abs(read_accel - accel) > 1 or abs(read_decel - accel) > 1:
-                    self.record_result("Acceleration/deceleration configuration", False, "Accel/decel write verification failed")
+                    self.record_result(
+                        "Acceleration/deceleration configuration",
+                        False,
+                        "Accel/decel write verification failed",
+                    )
                     return False
 
                 # Perform motion
@@ -358,7 +366,11 @@ class MotionParamsTest:
             self.write_reg32(Reg.PROFILE_DECEL, orig_decel)
 
             self.disable_motor()
-            self.record_result("Acceleration/deceleration configuration", True, "Different accel/decel settings verified")
+            self.record_result(
+                "Acceleration/deceleration configuration",
+                True,
+                "Different accel/decel settings verified",
+            )
             return True
 
         except Exception as e:
@@ -390,8 +402,11 @@ class MotionParamsTest:
                 print(f"Read-back value: {read_val}")
 
                 if abs(read_val - val) > 1:
-                    self.record_result("Quick stop deceleration", False,
-                                      f"Write verification failed: wrote {val}, read back {read_val}")
+                    self.record_result(
+                        "Quick stop deceleration",
+                        False,
+                        f"Write verification failed: wrote {val}, read back {read_val}",
+                    )
                     return False
 
             # Restore original value
@@ -467,8 +482,11 @@ class MotionParamsTest:
             self.disable_motor()
 
             print(f"\nTime comparison: trapezoidal={trap_time:.3f}s, S-curve={scurve_time:.3f}s")
-            self.record_result("Motion profile type", True,
-                             f"trapezoidal={trap_time:.3f}s, S-curve={scurve_time:.3f}s")
+            self.record_result(
+                "Motion profile type",
+                True,
+                f"trapezoidal={trap_time:.3f}s, S-curve={scurve_time:.3f}s",
+            )
             return True
 
         except Exception as e:
@@ -490,7 +508,7 @@ class MotionParamsTest:
 
             # Test writing software limits
             test_min = -50000  # -50mm
-            test_max = 50000   # +50mm
+            test_max = 50000  # +50mm
 
             print(f"\nWriting test limits: min={test_min}, max={test_max}")
             self.write_reg32(Reg.SW_LIMIT_MIN, test_min)
@@ -503,14 +521,18 @@ class MotionParamsTest:
             print(f"Read-back limits: min={read_min}, max={read_max}")
 
             if abs(read_min - test_min) > 1 or abs(read_max - test_max) > 1:
-                self.record_result("Software position limits", False, "Software limit write verification failed")
+                self.record_result(
+                    "Software position limits", False, "Software limit write verification failed"
+                )
                 return False
 
             # Restore original limits
             self.write_reg32(Reg.SW_LIMIT_MIN, sw_min)
             self.write_reg32(Reg.SW_LIMIT_MAX, sw_max)
 
-            self.record_result("Software position limits", True, "Software limit read/write verified")
+            self.record_result(
+                "Software position limits", True, "Software limit read/write verified"
+            )
             return True
 
         except Exception as e:
@@ -544,14 +566,20 @@ class MotionParamsTest:
             print(f"Read-back values: window={read_window}, time={read_time}ms")
 
             if read_window != test_window or read_time != test_time:
-                self.record_result("Position window configuration", False, "Position window write verification failed")
+                self.record_result(
+                    "Position window configuration",
+                    False,
+                    "Position window write verification failed",
+                )
                 return False
 
             # Restore original values
             self.write_reg(Reg.POSITION_WINDOW, pos_window)
             self.write_reg(Reg.POSITION_WINDOW_TIME, pos_window_time)
 
-            self.record_result("Position window configuration", True, "Position window read/write verified")
+            self.record_result(
+                "Position window configuration", True, "Position window read/write verified"
+            )
             return True
 
         except Exception as e:
@@ -590,7 +618,7 @@ class MotionParamsTest:
 
                 for name, test_func in tests:
                     resp = input(f"\nRun the '{name}' test? (y/n): ")
-                    if resp.lower() == 'y':
+                    if resp.lower() == "y":
                         test_func()
                     else:
                         self.record_result(name, False, "Skipped")

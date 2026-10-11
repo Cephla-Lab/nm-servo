@@ -27,22 +27,9 @@ Usage example:
     service.disconnect()
 """
 
-from .high_level_api import (
-    AxisConfig,
-    AxisName,
-    AxisStatus,
-    ServoService,
-    get_axis_config,
-)
+from .high_level_api import AxisConfig, AxisName, AxisStatus, ServoService, get_axis_config
 from .modbus_rtu import ModbusClient, ModbusError
-from .motor_control import (
-    DriveState,
-    HomingMethod,
-    Motor,
-    MotorError,
-    MotorStatus,
-    OperationMode,
-)
+from .motor_control import DriveState, HomingMethod, Motor, MotorError, MotorStatus, OperationMode
 from .serial_comm import PortInfo, PortScanner, SerialCommError, SerialPort
 
 __version__ = "0.1.0"

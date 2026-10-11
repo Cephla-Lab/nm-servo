@@ -2,9 +2,7 @@
 CiA402 state machine tests
 """
 
-import pytest
-
-from servo_service.motor_control.registers import ControlWordBits, StatusWordBits
+from servo_service.motor_control.registers import StatusWordBits
 from servo_service.motor_control.state_machine import (
     DriveCommand,
     DriveState,

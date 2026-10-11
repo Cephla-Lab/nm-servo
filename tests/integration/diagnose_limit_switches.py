@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 class Reg:
     """Register addresses"""
+
     # Status registers
     STATUS_WORD = 0x0381
     ERROR_CODE = 0x0382
@@ -45,18 +46,18 @@ class Reg:
     DI3_LOGIC = 0x00DA
 
     # Digital input state
-    DIGITAL_INPUTS = 0x0447   # 60FDh
+    DIGITAL_INPUTS = 0x0447  # 60FDh
 
     # Homing parameters
-    HOMING_METHOD = 0x0416    # 6098h
+    HOMING_METHOD = 0x0416  # 6098h
     HOMING_SPEED_FAST = 0x0417  # 6099h:01
     HOMING_SPEED_SLOW = 0x0419  # 6099h:02
     HOMING_ACCELERATION = 0x041B  # 609Ah
-    HOME_OFFSET = 0x03ED      # 607Ch
+    HOME_OFFSET = 0x03ED  # 607Ch
 
     # Blocking homing parameters
     BLOCKING_TORQUE = 0x0170  # 2007h:13h
-    BLOCKING_TIME = 0x0172    # 2007h:15h
+    BLOCKING_TIME = 0x0172  # 2007h:15h
 
     # Position
     POSITION_ACTUAL = 0x03C8  # 6064h
@@ -166,11 +167,14 @@ class LimitSwitchDiagnostics:
         di_configs = []
         limit_switches = {"positive": None, "negative": None, "home": None}
 
-        for i, (func_reg, logic_reg) in enumerate([
-            (Reg.DI1_FUNCTION, Reg.DI1_LOGIC),
-            (Reg.DI2_FUNCTION, Reg.DI2_LOGIC),
-            (Reg.DI3_FUNCTION, Reg.DI3_LOGIC),
-        ], start=1):
+        for i, (func_reg, logic_reg) in enumerate(
+            [
+                (Reg.DI1_FUNCTION, Reg.DI1_LOGIC),
+                (Reg.DI2_FUNCTION, Reg.DI2_LOGIC),
+                (Reg.DI3_FUNCTION, Reg.DI3_LOGIC),
+            ],
+            start=1,
+        ):
             try:
                 func = self._read_register(func_reg)
                 logic = self._read_register(logic_reg)
@@ -178,13 +182,15 @@ class LimitSwitchDiagnostics:
                 func_name = DI_FUNCTIONS.get(func, f"Unknown({func})")
                 logic_name = DI_LOGIC.get(logic, f"Unknown({logic})")
 
-                di_configs.append({
-                    "di": f"DI{i}",
-                    "function": func,
-                    "function_name": func_name,
-                    "logic": logic,
-                    "logic_name": logic_name,
-                })
+                di_configs.append(
+                    {
+                        "di": f"DI{i}",
+                        "function": func,
+                        "function_name": func_name,
+                        "logic": logic,
+                        "logic_name": logic_name,
+                    }
+                )
 
                 print(f"  DI{i}: function={func} ({func_name}), logic={logic} ({logic_name})")
 
@@ -303,7 +309,9 @@ class LimitSwitchDiagnostics:
         try:
             position = self._read_register_32bit(Reg.POSITION_ACTUAL, signed=True)
             print(f"  Actual position (6064h): {position} user units")
-            print(f"  Approximately: {position / 10000:.2f} revolutions (assuming 10000 pulses/rev)")
+            print(
+                f"  Approximately: {position / 10000:.2f} revolutions (assuming 10000 pulses/rev)"
+            )
             return {"position": position}
         except Exception as e:
             print(f"  Read failed: {e}")
@@ -323,11 +331,15 @@ class LimitSwitchDiagnostics:
         # Check limit switch configuration
         if method in [17, 27, 28, 29, 30]:  # requires negative limit
             if not limit_switches.get("negative"):
-                warnings.append("Homing method requires a negative limit switch, but none is configured!")
+                warnings.append(
+                    "Homing method requires a negative limit switch, but none is configured!"
+                )
 
         if method in [18, 23, 24, 25, 26]:  # requires positive limit
             if not limit_switches.get("positive"):
-                warnings.append("Homing method requires a positive limit switch, but none is configured!")
+                warnings.append(
+                    "Homing method requires a positive limit switch, but none is configured!"
+                )
 
         if method in [19, 20, 21, 22]:  # requires home switch
             if not limit_switches.get("home"):
@@ -340,13 +352,19 @@ class LimitSwitchDiagnostics:
         # Check speed
         speed_fast = homing_config.get("speed_fast", 0)
         if speed_fast > 100000:  # > 600 RPM
-            warnings.append(f"Homing high speed too fast ({speed_fast} user units/s), consider reducing it")
+            warnings.append(
+                f"Homing high speed too fast ({speed_fast} user units/s), consider reducing it"
+            )
 
         # Blocking homing check
         if method in [37, 38]:
             if not homing_config.get("blocking_torque"):
-                warnings.append("Using blocking homing, but the blocking torque parameter was not read")
-            warnings.append("Note: blocking homing may cause motor overheating or mechanical damage")
+                warnings.append(
+                    "Using blocking homing, but the blocking torque parameter was not read"
+                )
+            warnings.append(
+                "Note: blocking homing may cause motor overheating or mechanical damage"
+            )
 
         # Print results
         if warnings:
@@ -380,7 +398,9 @@ class LimitSwitchDiagnostics:
                         pos_limit = "Triggered" if di_state & 0x0002 else "---"
                         home_sw = "Triggered" if di_state & 0x0004 else "---"
 
-                        print(f"  [{elapsed:6.2f}s] 0x{di_state:08X} | Neg limit:{neg_limit} | Pos limit:{pos_limit} | Home:{home_sw}")
+                        print(
+                            f"  [{elapsed:6.2f}s] 0x{di_state:08X} | Neg limit:{neg_limit} | Pos limit:{pos_limit} | Home:{home_sw}"
+                        )
                         last_state = di_state
 
                     time.sleep(0.05)
@@ -425,7 +445,9 @@ class LimitSwitchDiagnostics:
                 print("     - Home: write 31 to the DI function register")
 
             if warnings:
-                print(f"  2. Found {len(warnings)} safety hazards; please resolve them before running the homing test")
+                print(
+                    f"  2. Found {len(warnings)} safety hazards; please resolve them before running the homing test"
+                )
             else:
                 print("  2. Homing test can proceed, but please ensure:")
                 print("     - Manually verify the limit switches trigger correctly")

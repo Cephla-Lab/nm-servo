@@ -2,8 +2,6 @@
 Serial port exception class tests
 """
 
-import pytest
-
 from servo_service.serial_comm.exceptions import (
     PortAccessError,
     PortConfigError,

@@ -15,12 +15,16 @@ class TestConnect:
 
     def test_port_closed_when_parameter_init_fails(self) -> None:
         serial_port = MagicMock()
-        with patch(
-            "servo_service.high_level_api.servo_service.SerialPort", return_value=serial_port
-        ), patch.object(ServoService, "_verify_motor_communication"), patch.object(
-            ServoService,
-            "initialize_motor_parameters",
-            side_effect=RuntimeError("write failed"),
+        with (
+            patch(
+                "servo_service.high_level_api.servo_service.SerialPort", return_value=serial_port
+            ),
+            patch.object(ServoService, "_verify_motor_communication"),
+            patch.object(
+                ServoService,
+                "initialize_motor_parameters",
+                side_effect=RuntimeError("write failed"),
+            ),
         ):
             service = ServoService(port="COM_TEST")
             with pytest.raises(RuntimeError, match="write failed"):
@@ -36,9 +40,12 @@ class TestInitializeMotorParameters:
     def _initialize(self, axis: AxisName) -> MagicMock:
         motor = MagicMock()
         service = ServoService()
-        with patch.object(
-            ServoService, "is_connected", new_callable=lambda: property(lambda self: True)
-        ), patch.object(service, "get_motor", return_value=motor):
+        with (
+            patch.object(
+                ServoService, "is_connected", new_callable=lambda: property(lambda self: True)
+            ),
+            patch.object(service, "get_motor", return_value=motor),
+        ):
             service.initialize_motor_parameters(axis=axis, verbose=False)
         return motor
 

@@ -4,12 +4,12 @@ Axis Configuration Module
 Defines the axis configuration and parameters for the XYG321-A 3-axis platform.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Dict, Optional
 
 if TYPE_CHECKING:
-    from servo_service.motor_control import HomingMethod
+    pass
 
 
 class AxisName(Enum):
@@ -244,7 +244,8 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         ball_screw_lead=10.0,
         max_velocity=500.0,
         stroke_min=0.0,
-        stroke_max=65.0,  # z_down needs 65mm (originally measured 61mm; the lower limit switch serves as physical protection)
+        # ISS z_down needs 65 mm (61 mm measured); the lower limit switch is the physical protection
+        stroke_max=65.0,
         positioning_accuracy=0.01,
         repeat_accuracy=0.005,
         max_payload_horizontal=20.0,
@@ -256,10 +257,12 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_velocity_high=20.0,
         homing_velocity_low=4.0,
         homing_acceleration=100.0,
-        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home to positive limit (upper limit) — homing moves up to the top
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: homes upward to the upper limit
         homing_timeout=60000,
         velocity_polarity=-1,  # velocity direction reversed (jog direction correction)
-        driver_polarity=0x80,  # only position polarity reversed (velocity normal) — top=0, position increases downward; homing still moves up
+        # Position polarity reversed, velocity normal: top = 0, position increases
+        # downward; homing still moves up
+        driver_polarity=0x80,
         # DI configuration
         di2_function=15,  # DI2 = negative limit switch
         di2_logic=0,  # active low

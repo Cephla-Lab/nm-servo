@@ -14,7 +14,7 @@ import time
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QAction, QMenu, QMenuBar
+from PyQt5.QtWidgets import QAction, QApplication, QMenu, QMenuBar
 
 # Add project path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
@@ -120,7 +120,9 @@ def run_test():
             actions_found.append(f"Disconnect ({disconnect_action.shortcut().toString()})")
 
         print(f"  Actions: {actions_found}")
-        test_results.append(("Connection menu", connect_action is not None and disconnect_action is not None))
+        test_results.append(
+            ("Connection menu", connect_action is not None and disconnect_action is not None)
+        )
     else:
         print(f"  ✗ Connection menu does not exist")
         test_results.append(("Connection menu", False))
@@ -261,11 +263,14 @@ def run_test():
     print("\n[Test 9] Panel existence check...")
 
     panels = {
-        "Connection panel": hasattr(window, '_connection_panel') and window._connection_panel is not None,
-        "Axis selection panel": hasattr(window, '_axis_panel') and window._axis_panel is not None,
-        "Status panel": hasattr(window, '_status_panel') and window._status_panel is not None,
-        "Motion control panel": hasattr(window, '_motion_panel') and window._motion_panel is not None,
-        "Parameter panel": hasattr(window, '_parameter_panel') and window._parameter_panel is not None,
+        "Connection panel": hasattr(window, "_connection_panel")
+        and window._connection_panel is not None,
+        "Axis selection panel": hasattr(window, "_axis_panel") and window._axis_panel is not None,
+        "Status panel": hasattr(window, "_status_panel") and window._status_panel is not None,
+        "Motion control panel": hasattr(window, "_motion_panel")
+        and window._motion_panel is not None,
+        "Parameter panel": hasattr(window, "_parameter_panel")
+        and window._parameter_panel is not None,
     }
 
     all_panels_exist = True

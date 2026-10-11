@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class Language(Enum):
     """Supported languages"""
+
     CHINESE = "zh"
     ENGLISH = "en"
 
@@ -90,7 +91,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "版本",
         Language.ENGLISH: "Version",
     },
-
     # Menus
     "menu.file": {
         Language.CHINESE: "文件(&F)",
@@ -172,7 +172,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "英文(&E)",
         Language.ENGLISH: "&English",
     },
-
     # Status bar
     "status.ready": {
         Language.CHINESE: "就绪",
@@ -198,7 +197,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "寄存器配置视图",
         Language.ENGLISH: "Register Config View",
     },
-
     # About dialog
     "about.title": {
         Language.CHINESE: "关于",
@@ -218,7 +216,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
             "<p>Supports XYG321-A 3-Axis Platform</p>"
         ),
     },
-
     # ==================== Connection Panel ====================
     "connection.title": {
         Language.CHINESE: "连接设置",
@@ -280,7 +277,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "断开连接时出错:",
         Language.ENGLISH: "Error disconnecting:",
     },
-
     # ==================== Axis Selection Panel ====================
     "axis.title": {
         Language.CHINESE: "轴选择",
@@ -330,7 +326,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "无法切换到 {axis} 轴：电机无响应\n从站地址: {slave_id}\n\n请检查:\n• 电机是否上电\n• 从站地址是否正确\n• RS-485 连接是否正常",
         Language.ENGLISH: "Cannot switch to axis {axis}: Motor not responding\nSlave ID: {slave_id}\n\nPlease check:\n• Motor power supply\n• Slave address configuration\n• RS-485 connection",
     },
-
     # ==================== Status Panel ====================
     "status_panel.title": {
         Language.CHINESE: "状态监控",
@@ -408,7 +403,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "请先连接电机",
         Language.ENGLISH: "Please connect to motor first",
     },
-
     # ==================== Motion Panel ====================
     "motion.title": {
         Language.CHINESE: "运动控制",
@@ -562,7 +556,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "运动失败",
         Language.ENGLISH: "Motion Failed",
     },
-
     # ==================== Parameter Panel ====================
     "param.title": {
         Language.CHINESE: "运动参数",
@@ -616,7 +609,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "已读取当前参数:\n速度: {vel:.1f} mm/s\n加速度: {accel:.1f} mm/s²\n减速度: {decel:.1f} mm/s²",
         Language.ENGLISH: "Current parameters read:\nVelocity: {vel:.1f} mm/s\nAcceleration: {accel:.1f} mm/s²\nDeceleration: {decel:.1f} mm/s²",
     },
-
     # ==================== Modbus Debug Panel ====================
     "modbus.title": {
         Language.CHINESE: "Modbus 调试",
@@ -758,7 +750,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "切换抱闸",
         Language.ENGLISH: "Toggle Brake",
     },
-
     # Register names
     "reg.status_word": {
         Language.CHINESE: "状态字",
@@ -784,7 +775,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "模式",
         Language.ENGLISH: "Mode",
     },
-
     # Function codes
     "fc.read_holding": {
         Language.CHINESE: "0x03 读保持寄存器",
@@ -802,7 +792,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "0x10 写多个寄存器",
         Language.ENGLISH: "0x10 Write Multiple Registers",
     },
-
     # ==================== Common ====================
     "common.confirm": {
         Language.CHINESE: "确认",
@@ -840,7 +829,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "切换到",
         Language.ENGLISH: "Switch to",
     },
-
     # ==================== Register Configuration Panel ====================
     "regconfig.title": {
         Language.CHINESE: "寄存器配置",
@@ -862,7 +850,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "保存到 EEPROM",
         Language.ENGLISH: "Save to EEPROM",
     },
-
     # Category labels
     "regconfig.cat.control": {
         Language.CHINESE: "核心控制",
@@ -888,7 +875,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "编码器配置",
         Language.ENGLISH: "Encoder Config",
     },
-
     # Table columns
     "regconfig.col.name": {
         Language.CHINESE: "名称",
@@ -918,7 +904,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "关键",
         Language.ENGLISH: "Critical",
     },
-
     # Detail panel
     "regconfig.detail": {
         Language.CHINESE: "详细信息",
@@ -940,7 +925,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "默认值:",
         Language.ENGLISH: "Default:",
     },
-
     # Edit panel
     "regconfig.edit": {
         Language.CHINESE: "编辑",
@@ -982,7 +966,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "二进制",
         Language.ENGLISH: "Binary",
     },
-
     # Warnings and messages
     "regconfig.critical_warning": {
         Language.CHINESE: "⚠ 这是关键寄存器，修改可能影响电机正常运行！外部软件可能会修改此值。",
@@ -1024,7 +1007,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "确定要写入寄存器 {name} = {value} 吗?",
         Language.ENGLISH: "Are you sure you want to write {name} = {value}?",
     },
-
     # Verification-related
     "regconfig.verify_issues": {
         Language.CHINESE: "发现以下配置问题:",
@@ -1050,7 +1032,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "实际",
         Language.ENGLISH: "actual",
     },
-
     # EEPROM-related
     "regconfig.confirm_save_eeprom": {
         Language.CHINESE: "确定要将当前参数保存到驱动器 EEPROM 吗?\n\n保存后断电重启也会保持这些设置。",
@@ -1064,7 +1045,6 @@ TRANSLATIONS: Dict[str, Dict[Language, str]] = {
         Language.CHINESE: "保存到 EEPROM 失败",
         Language.ENGLISH: "Failed to save to EEPROM",
     },
-
     # Arbitrary register read/write
     "regconfig.arbitrary.title": {
         Language.CHINESE: "任意寄存器读写",

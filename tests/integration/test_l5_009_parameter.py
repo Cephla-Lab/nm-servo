@@ -48,12 +48,12 @@ def run_test():
     print("\n[Test 1] Checking parameter settings widgets...")
 
     # Find widgets
-    velocity_spin = panel._velocity_spin if hasattr(panel, '_velocity_spin') else None
-    accel_spin = panel._accel_spin if hasattr(panel, '_accel_spin') else None
-    decel_spin = panel._decel_spin if hasattr(panel, '_decel_spin') else None
-    apply_btn = panel._apply_btn if hasattr(panel, '_apply_btn') else None
-    read_btn = panel._read_btn if hasattr(panel, '_read_btn') else None
-    load_default_btn = panel._load_default_btn if hasattr(panel, '_load_default_btn') else None
+    velocity_spin = panel._velocity_spin if hasattr(panel, "_velocity_spin") else None
+    accel_spin = panel._accel_spin if hasattr(panel, "_accel_spin") else None
+    decel_spin = panel._decel_spin if hasattr(panel, "_decel_spin") else None
+    apply_btn = panel._apply_btn if hasattr(panel, "_apply_btn") else None
+    read_btn = panel._read_btn if hasattr(panel, "_read_btn") else None
+    load_default_btn = panel._load_default_btn if hasattr(panel, "_load_default_btn") else None
 
     components = {
         "Velocity input box": velocity_spin,
@@ -230,7 +230,9 @@ def run_test():
             decel_spin.setValue(999.0)
             QApplication.processEvents()
 
-            print(f"  Before: velocity={velocity_spin.value()}, acceleration={accel_spin.value()}, deceleration={decel_spin.value()}")
+            print(
+                f"  Before: velocity={velocity_spin.value()}, acceleration={accel_spin.value()}, deceleration={decel_spin.value()}"
+            )
 
             # Click the load defaults button
             QTest.mouseClick(load_default_btn, Qt.LeftButton)
@@ -239,17 +241,23 @@ def run_test():
 
             # Get default values
             config = service.get_axis_config()
-            print(f"  Config defaults: velocity={config.default_velocity}, acceleration={config.default_acceleration}, deceleration={config.default_deceleration}")
+            print(
+                f"  Config defaults: velocity={config.default_velocity}, acceleration={config.default_acceleration}, deceleration={config.default_deceleration}"
+            )
 
             # Check whether default values were restored
             current_velocity = velocity_spin.value()
             current_accel = accel_spin.value()
             current_decel = decel_spin.value()
-            print(f"  After: velocity={current_velocity}, acceleration={current_accel}, deceleration={current_decel}")
+            print(
+                f"  After: velocity={current_velocity}, acceleration={current_accel}, deceleration={current_decel}"
+            )
 
-            if (abs(current_velocity - config.default_velocity) < 0.01 and
-                abs(current_accel - config.default_acceleration) < 0.01 and
-                abs(current_decel - config.default_deceleration) < 0.01):
+            if (
+                abs(current_velocity - config.default_velocity) < 0.01
+                and abs(current_accel - config.default_acceleration) < 0.01
+                and abs(current_decel - config.default_deceleration) < 0.01
+            ):
                 print(f"  ✓ Load defaults succeeded")
                 test_results.append(("Load defaults button", True))
             else:

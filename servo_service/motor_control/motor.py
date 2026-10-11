@@ -7,24 +7,11 @@ Provides a high-level control interface for the servo motor.
 import logging
 import time
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional
 
 from ..modbus_rtu import ModbusClient
-from .registers import (
-    ControlWordBits,
-    ErrorCode,
-    HomingMethod,
-    OperationMode,
-    Registers,
-    StatusWordBits,
-)
-from .state_machine import (
-    DriveCommand,
-    DriveState,
-    StateMachine,
-    decode_status_word,
-    get_transition_path,
-)
+from .registers import ControlWordBits, HomingMethod, OperationMode, Registers, StatusWordBits
+from .state_machine import DriveState, StateMachine, get_transition_path
 
 logger = logging.getLogger(__name__)
 
@@ -37,19 +24,13 @@ def _to_signed16(value: int) -> int:
 class MotorError(Exception):
     """Motor control error"""
 
-    pass
-
 
 class MotorStateError(MotorError):
     """Motor state error"""
 
-    pass
-
 
 class MotorTimeoutError(MotorError):
     """Motor operation timeout"""
-
-    pass
 
 
 @dataclass
@@ -203,9 +184,7 @@ class Motor:
         """
         # INT8 register: NiMotion's own modes are negative (-1 .. -5)
         return _to_signed16(
-            self._client.read_register(
-                self._slave_id, Registers.MODES_OF_OPERATION_DISPLAY.address
-            )
+            self._client.read_register(self._slave_id, Registers.MODES_OF_OPERATION_DISPLAY.address)
         )
 
     def read_error_code(self) -> int:
@@ -282,7 +261,9 @@ class Motor:
         # Get the transition path
         path = get_transition_path(current_state, DriveState.OPERATION_ENABLED)
         if not path:
-            raise MotorStateError(f"Cannot transition from {current_state.value} to the enabled state")
+            raise MotorStateError(
+                f"Cannot transition from {current_state.value} to the enabled state"
+            )
 
         # Execute the state transition
         for command, control_word in path:
@@ -295,7 +276,7 @@ class Motor:
         logger.info("Motor enabled successfully")
 
         # Wait for the brake to release (if a brake release delay is configured)
-        if hasattr(self, '_brake_release_delay_ms') and self._brake_release_delay_ms > 0:
+        if hasattr(self, "_brake_release_delay_ms") and self._brake_release_delay_ms > 0:
             delay_s = self._brake_release_delay_ms / 1000.0
             logger.info(f"Waiting for brake release ({self._brake_release_delay_ms}ms)...")
             time.sleep(delay_s)
@@ -442,9 +423,7 @@ class Motor:
         Returns:
             Velocity value (user units/s)
         """
-        return self._client.read_register_32bit(
-            self._slave_id, Registers.PROFILE_VELOCITY.address
-        )
+        return self._client.read_register_32bit(self._slave_id, Registers.PROFILE_VELOCITY.address)
 
     def set_profile_acceleration(self, acceleration: int) -> None:
         """
@@ -597,7 +576,9 @@ class Motor:
             # Check for a fault
             if status_word & StatusWordBits.FAULT:
                 error_code = self.read_error_code()
-                raise MotorStateError(f"Fault occurred during motion: error code 0x{error_code:04X}")
+                raise MotorStateError(
+                    f"Fault occurred during motion: error code 0x{error_code:04X}"
+                )
 
             # Check for target reached
             if status_word & StatusWordBits.TARGET_REACHED:
@@ -697,9 +678,7 @@ class Motor:
         Args:
             method: Homing method
         """
-        self._client.write_register(
-            self._slave_id, Registers.HOMING_METHOD.address, method.value
-        )
+        self._client.write_register(self._slave_id, Registers.HOMING_METHOD.address, method.value)
 
     def set_homing_speeds(
         self,
@@ -800,12 +779,14 @@ class Motor:
             # Check for a fault
             if status_word & StatusWordBits.FAULT:
                 error_code = self.read_error_code()
-                raise MotorStateError(f"Fault occurred during homing: error code 0x{error_code:04X}")
+                raise MotorStateError(
+                    f"Fault occurred during homing: error code 0x{error_code:04X}"
+                )
 
             attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
 
             if not motion_started:
-                # Stage 1: wait for bit 12 to clear, confirming the drive has entered a new homing move
+                # Stage 1: wait for bit 12 to clear: the drive has started a new homing move
                 if not attained:
                     motion_started = True
             else:
@@ -816,7 +797,7 @@ class Motor:
                     error_code = self.read_error_code()
                     raise MotorStateError(f"Homing error: error code 0x{error_code:04X}")
 
-                # Stage 2: bit 12 is set again; also confirm the operation mode is still HOMING before treating it as truly complete
+                # Stage 2: bit 12 set again, and the mode is still HOMING: homing complete
                 if attained and self.read_operation_mode() == OperationMode.HOMING:
                     logger.info("Homing complete")
                     return
@@ -834,9 +815,7 @@ class Motor:
         Returns:
             Digital input state (32-bit)
         """
-        return self._client.read_register_32bit(
-            self._slave_id, Registers.DIGITAL_INPUTS.address
-        )
+        return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_INPUTS.address)
 
     def read_digital_outputs(self) -> int:
         """
@@ -845,9 +824,7 @@ class Motor:
         Returns:
             Digital output state (32-bit)
         """
-        return self._client.read_register_32bit(
-            self._slave_id, Registers.DIGITAL_OUTPUTS.address
-        )
+        return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address)
 
     def write_digital_outputs(self, value: int) -> None:
         """
@@ -856,9 +833,7 @@ class Motor:
         Args:
             value: Output value (32-bit)
         """
-        self._client.write_register_32bit(
-            self._slave_id, Registers.DIGITAL_OUTPUTS.address, value
-        )
+        self._client.write_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address, value)
 
     # ==================== Parameter initialization ====================
 
@@ -873,9 +848,7 @@ class Motor:
             A default value of 0ms causes homing to time out immediately;
             60000ms (60 seconds) is recommended.
         """
-        self._client.write_register(
-            self._slave_id, Registers.HOMING_TIMEOUT.address, timeout_ms
-        )
+        self._client.write_register(self._slave_id, Registers.HOMING_TIMEOUT.address, timeout_ms)
         logger.debug(f"Set homing timeout: {timeout_ms}ms")
 
     def set_blocking_parameters(self, torque: int, time_ms: int) -> None:
@@ -886,13 +859,11 @@ class Motor:
             torque: Torque threshold (0.1% units, 300 = 30%)
             time_ms: Detection time (milliseconds)
         """
-        self._client.write_register(
-            self._slave_id, Registers.BLOCKING_TORQUE.address, torque
+        self._client.write_register(self._slave_id, Registers.BLOCKING_TORQUE.address, torque)
+        self._client.write_register(self._slave_id, Registers.BLOCKING_TIME.address, time_ms)
+        logger.debug(
+            f"Set blocking parameters: torque threshold={torque/10}%, detection time={time_ms}ms"
         )
-        self._client.write_register(
-            self._slave_id, Registers.BLOCKING_TIME.address, time_ms
-        )
-        logger.debug(f"Set blocking parameters: torque threshold={torque/10}%, detection time={time_ms}ms")
 
     def set_di_config(
         self,
@@ -905,7 +876,8 @@ class Motor:
 
         Args:
             di_number: DI number (1, 2, or 3)
-            function: Function number (0=undefined, 14=positive limit, 15=negative limit, 31=home, etc.)
+            function: Function number (0=undefined, 14=positive limit,
+                15=negative limit, 31=home, ...)
             logic: Logic (0=active low, 1=active high, 2=rising edge, 3=falling edge)
 
         Note:
@@ -993,9 +965,7 @@ class Motor:
             Bit7: position polarity (0=forward, 1=reverse)
             Bit6: velocity polarity (0=forward, 1=reverse)
         """
-        self._client.write_register(
-            self._slave_id, Registers.POLARITY.address, polarity
-        )
+        self._client.write_register(self._slave_id, Registers.POLARITY.address, polarity)
         logger.debug(f"Set polarity: 0x{polarity:02X}")
 
     def read_di_physical_state(self) -> int:
@@ -1005,9 +975,7 @@ class Motor:
         Returns:
             DI state (bit0=DI1, bit1=DI2, bit2=DI3)
         """
-        return self._client.read_register(
-            self._slave_id, Registers.DI_PHYSICAL_STATE.address
-        )
+        return self._client.read_register(self._slave_id, Registers.DI_PHYSICAL_STATE.address)
 
     # ==================== DO control ====================
 
@@ -1037,12 +1005,8 @@ class Motor:
         if do_number != 1:
             raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
 
-        self._client.write_register(
-            self._slave_id, Registers.DO1_FUNCTION.address, function
-        )
-        self._client.write_register(
-            self._slave_id, Registers.DO1_LOGIC.address, logic
-        )
+        self._client.write_register(self._slave_id, Registers.DO1_FUNCTION.address, function)
+        self._client.write_register(self._slave_id, Registers.DO1_LOGIC.address, logic)
         logger.debug(f"Configured DO{do_number}: function={function}, logic={logic}")
 
     def set_do_output(self, do_number: int, state: bool) -> None:
@@ -1061,18 +1025,14 @@ class Motor:
             raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
 
         # Read the current state and modify only the specified bit
-        current = self._client.read_register(
-            self._slave_id, Registers.DO_CONTROL.address
-        )
+        current = self._client.read_register(self._slave_id, Registers.DO_CONTROL.address)
 
         if state:
             new_value = current | (1 << (do_number - 1))
         else:
             new_value = current & ~(1 << (do_number - 1))
 
-        self._client.write_register(
-            self._slave_id, Registers.DO_CONTROL.address, new_value
-        )
+        self._client.write_register(self._slave_id, Registers.DO_CONTROL.address, new_value)
         logger.debug(f"Set DO{do_number} = {state}")
 
     def read_do_physical_state(self) -> int:
@@ -1082,9 +1042,7 @@ class Motor:
         Returns:
             DO state (bit0=DO1)
         """
-        return self._client.read_register(
-            self._slave_id, Registers.DO_PHYSICAL_STATE.address
-        )
+        return self._client.read_register(self._slave_id, Registers.DO_PHYSICAL_STATE.address)
 
     def release_brake(self, do_number: int = 1, logic_high_release: bool = True) -> None:
         """
@@ -1106,7 +1064,8 @@ class Motor:
 
         Args:
             do_number: DO number that controls the brake
-            logic_high_release: True=release on high level (so engage on low level), False=release on low level (so engage on high level)
+            logic_high_release: True = high level releases (low engages),
+                False = low level releases (high engages)
         """
         # Output the engage signal (opposite of the release signal)
         self.set_do_output(do_number, not logic_high_release)
@@ -1130,9 +1089,7 @@ class Motor:
         self._client.write_register(
             self._slave_id, Registers.DO1_FUNCTION.address, 5  # 5=brake function
         )
-        self._client.write_register(
-            self._slave_id, Registers.DO1_LOGIC.address, logic
-        )
+        self._client.write_register(self._slave_id, Registers.DO1_LOGIC.address, logic)
         logger.info(f"Brake set to automatic control mode (DO{do_number}, logic={logic})")
 
     def set_brake_release_delay(self, delay_ms: int) -> None:

@@ -5,13 +5,13 @@ Maximum average speed test
 Tests the maximum average speed in both forward and reverse directions.
 """
 
-import sys
 import os
+import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from servo_service import ServoService, AxisName
+from servo_service import AxisName, ServoService
 
 # Test configuration
 PORT = "/dev/ttyUSB0"
@@ -19,14 +19,15 @@ BAUDRATE = 115200
 AXIS = AxisName.Z3
 
 # Travel configuration (Z axis actual travel 0-61mm)
-START_POS = 5.0      # start position (mm)
-END_POS = 55.0       # end position (mm)
+START_POS = 5.0  # start position (mm)
+END_POS = 55.0  # end position (mm)
 DISTANCE = END_POS - START_POS  # 50mm
 
 # Speed configuration
 MAX_VELOCITY = 500.0  # Z axis maximum speed (mm/s)
 ACCELERATION = 3000.0  # acceleration (mm/s²) - maximum stable value verified by testing
 DECELERATION = 3000.0  # deceleration (mm/s²)
+
 
 def measure_move_time(service, start, end, velocity):
     """
@@ -60,6 +61,7 @@ def measure_move_time(service, start, end, velocity):
     average_speed = actual_distance / elapsed_time if elapsed_time > 0 else 0
 
     return actual_distance, elapsed_time, average_speed
+
 
 def main():
     print("=" * 60)
@@ -122,7 +124,9 @@ def main():
         for i in range(NUM_TESTS):
             dist, t, speed = measure_move_time(service, START_POS, END_POS, MAX_VELOCITY)
             forward_speeds.append(speed)
-            print(f"  Test {i+1}: distance={dist:.2f}mm, time={t:.3f}s, average speed={speed:.1f}mm/s")
+            print(
+                f"  Test {i+1}: distance={dist:.2f}mm, time={t:.3f}s, average speed={speed:.1f}mm/s"
+            )
             time.sleep(0.3)
 
         avg_forward = sum(forward_speeds) / len(forward_speeds)
@@ -137,7 +141,9 @@ def main():
         for i in range(NUM_TESTS):
             dist, t, speed = measure_move_time(service, END_POS, START_POS, MAX_VELOCITY)
             reverse_speeds.append(speed)
-            print(f"  Test {i+1}: distance={dist:.2f}mm, time={t:.3f}s, average speed={speed:.1f}mm/s")
+            print(
+                f"  Test {i+1}: distance={dist:.2f}mm, time={t:.3f}s, average speed={speed:.1f}mm/s"
+            )
             time.sleep(0.3)
 
         avg_reverse = sum(reverse_speeds) / len(reverse_speeds)
@@ -149,9 +155,15 @@ def main():
         print(f" Test summary")
         print(f"{'='*60}")
         print(f"  Set speed:              {MAX_VELOCITY:.1f} mm/s")
-        print(f"  Forward average speed:  {avg_forward:.1f} mm/s ({avg_forward/MAX_VELOCITY*100:.1f}%)")
-        print(f"  Reverse average speed:  {avg_reverse:.1f} mm/s ({avg_reverse/MAX_VELOCITY*100:.1f}%)")
-        print(f"  Forward/reverse diff:   {abs(avg_forward - avg_reverse):.1f} mm/s ({abs(avg_forward - avg_reverse)/max(avg_forward, avg_reverse)*100:.1f}%)")
+        print(
+            f"  Forward average speed:  {avg_forward:.1f} mm/s ({avg_forward/MAX_VELOCITY*100:.1f}%)"
+        )
+        print(
+            f"  Reverse average speed:  {avg_reverse:.1f} mm/s ({avg_reverse/MAX_VELOCITY*100:.1f}%)"
+        )
+        print(
+            f"  Forward/reverse diff:   {abs(avg_forward - avg_reverse):.1f} mm/s ({abs(avg_forward - avg_reverse)/max(avg_forward, avg_reverse)*100:.1f}%)"
+        )
         print(f"{'='*60}")
 
         # Theoretical analysis
@@ -180,6 +192,7 @@ def main():
     except Exception as e:
         print(f"\nError: {e}")
         import traceback
+
         traceback.print_exc()
     finally:
         try:
@@ -188,6 +201,7 @@ def main():
             pass
         service.disconnect()
         print("\nDisconnected")
+
 
 if __name__ == "__main__":
     main()

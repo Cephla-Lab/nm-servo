@@ -6,21 +6,18 @@ Provides Modbus RTU communication debugging functionality.
 
 import logging
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
-from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QTextCharFormat
+from PyQt5.QtCore import pyqtSignal
+from PyQt5.QtGui import QColor, QFont
 from PyQt5.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QFormLayout,
     QFrame,
-    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QSpinBox,
     QTextEdit,
@@ -30,6 +27,7 @@ from PyQt5.QtWidgets import (
 
 from servo_service import ServoService
 from servo_service.modbus_rtu.crc import append_crc
+
 from ..i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -360,7 +358,10 @@ class ModbusDebugPanel(QGroupBox):
             do1_func = client.read_register(slave_id, 0x00F8)
             do1_logic = client.read_register(slave_id, 0x00F9)
 
-            self._log_info(f"DO1: function={do1_func}, logic={do1_logic}, state={'High' if do1_high else 'Low'}")
+            self._log_info(
+                f"DO1: function={do1_func}, logic={do1_logic}, "
+                f"state={'High' if do1_high else 'Low'}"
+            )
 
             # If in automatic mode (function=5), switch to manual mode
             if do1_func == 5:
@@ -502,11 +503,14 @@ class ModbusDebugPanel(QGroupBox):
         try:
             # Build and log the request frame
             fc = 0x04 if input_reg else 0x03
-            frame = bytes([slave_id, fc, (addr >> 8) & 0xFF, addr & 0xFF,
-                          (count >> 8) & 0xFF, count & 0xFF])
+            frame = bytes(
+                [slave_id, fc, (addr >> 8) & 0xFF, addr & 0xFF, (count >> 8) & 0xFF, count & 0xFF]
+            )
             frame_with_crc = append_crc(frame)
             reg_type = tr("modbus.read_input") if input_reg else tr("modbus.read_holding")
-            self._log_tx(frame_with_crc, f"{reg_type} 0x{addr:04X}, {tr('modbus.count').rstrip(':')}:{count}")
+            self._log_tx(
+                frame_with_crc, f"{reg_type} 0x{addr:04X}, {tr('modbus.count').rstrip(':')}:{count}"
+            )
 
             # Execute read
             if count == 1:
@@ -540,10 +544,13 @@ class ModbusDebugPanel(QGroupBox):
 
         try:
             # Build and log the request frame
-            frame = bytes([slave_id, 0x06, (addr >> 8) & 0xFF, addr & 0xFF,
-                          (value >> 8) & 0xFF, value & 0xFF])
+            frame = bytes(
+                [slave_id, 0x06, (addr >> 8) & 0xFF, addr & 0xFF, (value >> 8) & 0xFF, value & 0xFF]
+            )
             frame_with_crc = append_crc(frame)
-            self._log_tx(frame_with_crc, f"{tr('modbus.write_single')} 0x{addr:04X} = 0x{value:04X}")
+            self._log_tx(
+                frame_with_crc, f"{tr('modbus.write_single')} 0x{addr:04X} = 0x{value:04X}"
+            )
 
             # Execute write
             client.write_register(slave_id, addr, value)
@@ -558,9 +565,7 @@ class ModbusDebugPanel(QGroupBox):
             self.request_resume_timer.emit()
             self._update_stats()
 
-    def _write_multiple_registers(
-        self, slave_id: int, addr: int, values: List[int]
-    ) -> None:
+    def _write_multiple_registers(self, slave_id: int, addr: int, values: List[int]) -> None:
         """Write multiple registers"""
         client = self._service.get_modbus_client()
         if client is None:
@@ -574,7 +579,9 @@ class ModbusDebugPanel(QGroupBox):
             values_hex = " ".join(f"0x{v:04X}" for v in values)
             self._log_tx(
                 bytes([slave_id, 0x10]),
-                f"{tr('fc.write_multi')} 0x{addr:04X}, {tr('modbus.count').rstrip(':')}:{len(values)}, {tr('modbus.data').rstrip(':')}: [{values_hex}]",
+                f"{tr('fc.write_multi')} 0x{addr:04X}, "
+                f"{tr('modbus.count').rstrip(':')}:{len(values)}, "
+                f"{tr('modbus.data').rstrip(':')}: [{values_hex}]",
             )
 
             # Execute write
@@ -635,35 +642,48 @@ class ModbusDebugPanel(QGroupBox):
         parts = text.replace(",", " ").split()
         return [self._parse_value(p) for p in parts]
 
-    def _build_frame(
-        self, fc: int, slave_id: int, addr: int, data_text: str
-    ) -> Optional[bytes]:
+    def _build_frame(self, fc: int, slave_id: int, addr: int, data_text: str) -> Optional[bytes]:
         """Build request frame (without CRC)"""
         try:
             if fc == 0x03 or fc == 0x04:
                 count = int(data_text) if data_text else 1
-                return bytes([
-                    slave_id, fc,
-                    (addr >> 8) & 0xFF, addr & 0xFF,
-                    (count >> 8) & 0xFF, count & 0xFF,
-                ])
+                return bytes(
+                    [
+                        slave_id,
+                        fc,
+                        (addr >> 8) & 0xFF,
+                        addr & 0xFF,
+                        (count >> 8) & 0xFF,
+                        count & 0xFF,
+                    ]
+                )
             elif fc == 0x06:
                 value = self._parse_value(data_text)
-                return bytes([
-                    slave_id, fc,
-                    (addr >> 8) & 0xFF, addr & 0xFF,
-                    (value >> 8) & 0xFF, value & 0xFF,
-                ])
+                return bytes(
+                    [
+                        slave_id,
+                        fc,
+                        (addr >> 8) & 0xFF,
+                        addr & 0xFF,
+                        (value >> 8) & 0xFF,
+                        value & 0xFF,
+                    ]
+                )
             elif fc == 0x10:
                 values = self._parse_values(data_text)
                 count = len(values)
                 byte_count = count * 2
-                frame = bytes([
-                    slave_id, fc,
-                    (addr >> 8) & 0xFF, addr & 0xFF,
-                    (count >> 8) & 0xFF, count & 0xFF,
-                    byte_count,
-                ])
+                frame = bytes(
+                    [
+                        slave_id,
+                        fc,
+                        (addr >> 8) & 0xFF,
+                        addr & 0xFF,
+                        (count >> 8) & 0xFF,
+                        count & 0xFF,
+                        byte_count,
+                    ]
+                )
                 for v in values:
                     frame += bytes([(v >> 8) & 0xFF, v & 0xFF])
                 return frame
@@ -738,8 +758,13 @@ class ModbusDebugPanel(QGroupBox):
             rate_str = "--"
 
         self._stats_label.setText(
-            tr("modbus.stats", tx=self._tx_count, rx=self._rx_count,
-               err=self._err_count, rate=rate_str)
+            tr(
+                "modbus.stats",
+                tx=self._tx_count,
+                rx=self._rx_count,
+                err=self._err_count,
+                rate=rate_str,
+            )
         )
 
     def refresh_texts(self) -> None:

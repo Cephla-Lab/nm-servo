@@ -17,6 +17,7 @@ from servo_service.serial_comm import SerialPort
 
 class Reg:
     """Register addresses"""
+
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     OP_MODE = 0x03C2
@@ -56,11 +57,11 @@ class Reg:
 
 
 # Homing methods
-HM_NEG_LIMIT = 17      # Homing to negative limit switch
-HM_POS_LIMIT = 18      # Homing to positive limit switch
-HM_CURRENT_POS = 35    # Set current position as origin
-HM_BLOCK_POS = 37      # Forward blocking (stall) homing
-HM_BLOCK_NEG = 38      # Reverse blocking (stall) homing
+HM_NEG_LIMIT = 17  # Homing to negative limit switch
+HM_POS_LIMIT = 18  # Homing to positive limit switch
+HM_CURRENT_POS = 35  # Set current position as origin
+HM_BLOCK_POS = 37  # Forward blocking (stall) homing
+HM_BLOCK_NEG = 38  # Reverse blocking (stall) homing
 
 
 def main():
@@ -215,13 +216,13 @@ def main():
 
         # Homing speed (unit: user units/s, 1000 = 1mm/s)
         write_reg32(Reg.HOMING_SPEED_HIGH, 10000)  # Fast: 10mm/s
-        write_reg32(Reg.HOMING_SPEED_LOW, 2000)    # Slow: 2mm/s
-        write_reg32(Reg.HOMING_ACCEL, 50000)       # Acceleration: 50mm/s²
+        write_reg32(Reg.HOMING_SPEED_LOW, 2000)  # Slow: 2mm/s
+        write_reg32(Reg.HOMING_ACCEL, 50000)  # Acceleration: 50mm/s²
 
         # Blocking (stall) parameters (used for methods 37/38)
         if method in [37, 38]:
-            write_reg(Reg.BLOCKING_TORQUE, 300)    # 30% blocking torque
-            write_reg(Reg.BLOCKING_TIME, 500)     # 500ms blocking time
+            write_reg(Reg.BLOCKING_TORQUE, 300)  # 30% blocking torque
+            write_reg(Reg.BLOCKING_TIME, 500)  # 500ms blocking time
 
         print(f"  Homing method: {method}")
         print(f"  Fast speed: 10000 (10mm/s)")
@@ -276,8 +277,10 @@ def main():
 
             # Print status
             if elapsed - last_print >= 0.5:
-                print(f"  t={elapsed:5.1f}s | pos:{pos:10d} | moved:{moved_mm:+8.2f}mm | "
-                      f"neg lim:{neg_limit} pos lim:{pos_limit} | status:0x{status:04X}")
+                print(
+                    f"  t={elapsed:5.1f}s | pos:{pos:10d} | moved:{moved_mm:+8.2f}mm | "
+                    f"neg lim:{neg_limit} pos lim:{pos_limit} | status:0x{status:04X}"
+                )
                 last_print = elapsed
 
             # Check for completion
@@ -331,17 +334,20 @@ def main():
             print("Result: homing successful!")
         else:
             print("Result: homing failed")
-            print("""
+            print(
+                """
 Suggestions:
   1. If using limit switch homing (methods 17/18), make sure the limit switch wiring is correct
   2. If using blocking (stall) homing (methods 37/38), try adjusting the blocking torque and time
   3. You can try method 35 (set current position as origin) as a temporary workaround
-""")
+"""
+            )
         print("=" * 60)
 
     except Exception as e:
         print(f"Error: {e}")
         import traceback
+
         traceback.print_exc()
     finally:
         try:

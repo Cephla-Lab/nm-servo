@@ -7,7 +7,7 @@ Provides Z4/Y/Z axis selection functionality.
 import logging
 from typing import Optional
 
-from PyQt5.QtCore import pyqtSignal, Qt
+from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtWidgets import (
     QButtonGroup,
     QGroupBox,
@@ -20,6 +20,7 @@ from PyQt5.QtWidgets import (
 )
 
 from servo_service import AxisName, ServoService, get_axis_config
+
 from ..i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -148,9 +149,8 @@ class AxisPanel(QGroupBox):
                     self,
                     tr("axis.switch_failed_title"),
                     tr("axis.switch_failed_message").format(
-                        axis=axis.value,
-                        slave_id=config.slave_id
-                    )
+                        axis=axis.value, slave_id=config.slave_id
+                    ),
                 )
                 logger.warning(f"Axis switch failed: {axis.value} not responding")
                 return

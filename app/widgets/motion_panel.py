@@ -7,7 +7,7 @@ Provides motion control functions such as jogging, position moves, and homing.
 import logging
 from typing import Optional
 
-from PyQt5.QtCore import Qt, QThread, pyqtSignal
+from PyQt5.QtCore import QThread, pyqtSignal
 from PyQt5.QtWidgets import (
     QDoubleSpinBox,
     QFormLayout,
@@ -22,7 +22,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from servo_service import HomingMethod, ServoService
+from servo_service import ServoService
+
 from ..i18n import tr
 
 logger = logging.getLogger(__name__)

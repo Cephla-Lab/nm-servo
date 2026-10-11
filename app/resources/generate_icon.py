@@ -4,33 +4,39 @@ Generate a motor/gear icon for the application.
 """
 
 import math
+
 from PIL import Image, ImageDraw
 
 
 def create_motor_icon(size=256):
     """Create a motor/gear icon with industrial yellow-black theme."""
     # Create image with transparent background
-    img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
     center = size // 2
 
     # Colors (industrial theme)
-    yellow = (255, 193, 7, 255)      # #ffc107
-    dark = (26, 26, 26, 255)         # #1a1a1a
-    gray = (45, 45, 45, 255)         # #2d2d2d
+    yellow = (255, 193, 7, 255)  # #ffc107
+    dark = (26, 26, 26, 255)  # #1a1a1a
+    gray = (45, 45, 45, 255)  # #2d2d2d
 
     # Draw outer gear
     outer_radius = int(size * 0.45)
-    inner_radius = int(size * 0.32)
     teeth = 12
     tooth_height = int(size * 0.08)
 
     # Draw gear body (dark circle)
     draw.ellipse(
-        [center - outer_radius, center - outer_radius,
-         center + outer_radius, center + outer_radius],
-        fill=dark, outline=yellow, width=3
+        [
+            center - outer_radius,
+            center - outer_radius,
+            center + outer_radius,
+            center + outer_radius,
+        ],
+        fill=dark,
+        outline=yellow,
+        width=3,
     )
 
     # Draw gear teeth
@@ -56,17 +62,22 @@ def create_motor_icon(size=256):
     # Draw inner circle (motor shaft area)
     shaft_radius = int(size * 0.15)
     draw.ellipse(
-        [center - shaft_radius, center - shaft_radius,
-         center + shaft_radius, center + shaft_radius],
-        fill=gray, outline=yellow, width=3
+        [
+            center - shaft_radius,
+            center - shaft_radius,
+            center + shaft_radius,
+            center + shaft_radius,
+        ],
+        fill=gray,
+        outline=yellow,
+        width=3,
     )
 
     # Draw center dot (shaft)
     dot_radius = int(size * 0.05)
     draw.ellipse(
-        [center - dot_radius, center - dot_radius,
-         center + dot_radius, center + dot_radius],
-        fill=yellow
+        [center - dot_radius, center - dot_radius, center + dot_radius, center + dot_radius],
+        fill=yellow,
     )
 
     # Draw rotation arrow indicator
@@ -93,11 +104,14 @@ def create_motor_icon(size=256):
     ay = center + int(arrow_radius * math.sin(arrow_angle))
 
     arrow_size = int(size * 0.08)
-    draw.polygon([
-        (ax, ay),
-        (ax - arrow_size, ay - arrow_size // 2),
-        (ax - arrow_size // 2, ay + arrow_size // 2)
-    ], fill=yellow)
+    draw.polygon(
+        [
+            (ax, ay),
+            (ax - arrow_size, ay - arrow_size // 2),
+            (ax - arrow_size // 2, ay + arrow_size // 2),
+        ],
+        fill=yellow,
+    )
 
     return img
 
@@ -113,12 +127,12 @@ def main():
 
     for size in sizes:
         icon = create_motor_icon(size)
-        icon.save(os.path.join(script_dir, f'motor_{size}.png'))
+        icon.save(os.path.join(script_dir, f"motor_{size}.png"))
         print(f"Generated motor_{size}.png")
 
     # Generate main icon
     icon_256 = create_motor_icon(256)
-    icon_256.save(os.path.join(script_dir, 'motor_icon.png'))
+    icon_256.save(os.path.join(script_dir, "motor_icon.png"))
     print("Generated motor_icon.png")
 
     # Generate ICO file (Windows)
@@ -129,13 +143,13 @@ def main():
     # Save as ICO with all sizes embedded
     icon_256 = create_motor_icon(256)
     icon_256.save(
-        os.path.join(script_dir, 'motor_icon.ico'),
-        format='ICO',
+        os.path.join(script_dir, "motor_icon.ico"),
+        format="ICO",
         append_images=[create_motor_icon(s) for s in [128, 64, 48, 32, 16]],
-        sizes=[(s, s) for s in [256, 128, 64, 48, 32, 16]]
+        sizes=[(s, s) for s in [256, 128, 64, 48, 32, 16]],
     )
     print("Generated motor_icon.ico")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

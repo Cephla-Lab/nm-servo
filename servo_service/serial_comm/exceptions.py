@@ -116,11 +116,14 @@ class ReadTimeoutError(SerialCommError):
         msg = f"Read timeout ({timeout}s)"
         if expected_bytes > 0:
             msg += f", expected {expected_bytes} bytes, received {received_bytes} bytes"
-        super().__init__(msg, details={
-            "timeout": timeout,
-            "expected_bytes": expected_bytes,
-            "received_bytes": received_bytes
-        })
+        super().__init__(
+            msg,
+            details={
+                "timeout": timeout,
+                "expected_bytes": expected_bytes,
+                "received_bytes": received_bytes,
+            },
+        )
         self.timeout = timeout
         self.expected_bytes = expected_bytes
         self.received_bytes = received_bytes

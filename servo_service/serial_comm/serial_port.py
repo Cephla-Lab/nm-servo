@@ -194,7 +194,7 @@ class SerialPort:
                 bytes_written = self._serial.write(data)  # type: ignore
                 self._serial.flush()  # type: ignore
                 logger.debug(f"Wrote {bytes_written} bytes: {data.hex()}")
-                return bytes_written
+                return bytes_written or 0
 
             except SerialException as e:
                 raise WriteError(str(e), len(data)) from e

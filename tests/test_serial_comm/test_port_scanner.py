@@ -4,8 +4,6 @@ Serial port scanner tests
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from servo_service.serial_comm.port_scanner import PortInfo, PortScanner
 
 

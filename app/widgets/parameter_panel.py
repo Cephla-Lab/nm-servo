@@ -20,6 +20,7 @@ from PyQt5.QtWidgets import (
 )
 
 from servo_service import ServoService
+
 from ..i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -124,7 +125,10 @@ class ParameterPanel(QGroupBox):
             self.parameters_applied.emit(velocity, accel, decel)
 
             QMessageBox.information(self, tr("common.success"), tr("param.applied"))
-            logger.info(f"Parameters applied: velocity={velocity}, acceleration={accel}, deceleration={decel}")
+            logger.info(
+                f"Parameters applied: velocity={velocity}, "
+                f"acceleration={accel}, deceleration={decel}"
+            )
 
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('param.apply_failed')}: {e}")
@@ -145,10 +149,14 @@ class ParameterPanel(QGroupBox):
             self._accel_spin.setValue(accel)
             self._decel_spin.setValue(decel)
 
-            logger.info(f"Parameters read: velocity={velocity:.1f}, acceleration={accel:.1f}, deceleration={decel:.1f}")
+            logger.info(
+                f"Parameters read: velocity={velocity:.1f}, "
+                f"acceleration={accel:.1f}, deceleration={decel:.1f}"
+            )
             QMessageBox.information(
-                self, tr("common.success"),
-                tr("param.read_success_detail", vel=velocity, accel=accel, decel=decel)
+                self,
+                tr("common.success"),
+                tr("param.read_success_detail", vel=velocity, accel=accel, decel=decel),
             )
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('param.read_failed')}: {e}")
