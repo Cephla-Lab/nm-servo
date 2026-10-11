@@ -1,12 +1,12 @@
 """
-Modbus CRC-16 校验模块
+Modbus CRC-16 checksum module
 
-实现 Modbus RTU 协议使用的 CRC-16 校验算法。
+Implements the CRC-16 checksum algorithm used by the Modbus RTU protocol.
 """
 
 from typing import Union
 
-# CRC-16 Modbus 查找表 (多项式: 0xA001, 初始值: 0xFFFF)
+# CRC-16 Modbus lookup table (polynomial: 0xA001, initial value: 0xFFFF)
 CRC16_TABLE = [
     0x0000, 0xC0C1, 0xC181, 0x0140, 0xC301, 0x03C0, 0x0280, 0xC241,
     0xC601, 0x06C0, 0x0780, 0xC741, 0x0500, 0xC5C1, 0xC481, 0x0440,
@@ -45,15 +45,15 @@ CRC16_TABLE = [
 
 def calculate_crc(data: Union[bytes, bytearray]) -> int:
     """
-    计算 Modbus CRC-16 校验值
+    Calculate the Modbus CRC-16 checksum value
 
-    使用查表法计算 CRC-16，多项式为 0xA001 (反转的 0x8005)。
+    Computes CRC-16 using a lookup table; the polynomial is 0xA001 (the reversed 0x8005).
 
     Args:
-        data: 要计算校验的数据
+        data: Data to compute the checksum over
 
     Returns:
-        16 位 CRC 值
+        16-bit CRC value
     """
     crc = 0xFFFF
 
@@ -65,13 +65,13 @@ def calculate_crc(data: Union[bytes, bytearray]) -> int:
 
 def calculate_crc_bytes(data: Union[bytes, bytearray]) -> bytes:
     """
-    计算 Modbus CRC-16 校验值并返回字节序列
+    Calculate the Modbus CRC-16 checksum value and return it as a byte sequence
 
     Args:
-        data: 要计算校验的数据
+        data: Data to compute the checksum over
 
     Returns:
-        2 字节的 CRC 值 (低字节在前)
+        2-byte CRC value (low byte first)
     """
     crc = calculate_crc(data)
     return bytes([crc & 0xFF, (crc >> 8) & 0xFF])
@@ -79,24 +79,24 @@ def calculate_crc_bytes(data: Union[bytes, bytearray]) -> bytes:
 
 def verify_crc(data: Union[bytes, bytearray]) -> bool:
     """
-    验证带 CRC 的数据
+    Verify data that includes a CRC
 
-    假设 CRC 在数据末尾 2 字节 (低字节在前)。
+    Assumes the CRC is the last 2 bytes of the data (low byte first).
 
     Args:
-        data: 包含 CRC 的完整数据
+        data: Complete data including the CRC
 
     Returns:
-        CRC 是否正确
+        Whether the CRC is correct
     """
     if len(data) < 3:
         return False
 
-    # 提取数据部分和 CRC
+    # Extract the payload and the CRC
     payload = data[:-2]
     received_crc = data[-2] | (data[-1] << 8)
 
-    # 计算并比较
+    # Calculate and compare
     calculated_crc = calculate_crc(payload)
 
     return calculated_crc == received_crc
@@ -104,13 +104,13 @@ def verify_crc(data: Union[bytes, bytearray]) -> bool:
 
 def append_crc(data: Union[bytes, bytearray]) -> bytes:
     """
-    在数据末尾追加 CRC
+    Append a CRC to the end of the data
 
     Args:
-        data: 原始数据
+        data: Original data
 
     Returns:
-        追加了 CRC 的数据
+        Data with the CRC appended
     """
     crc_bytes = calculate_crc_bytes(data)
     return bytes(data) + crc_bytes
@@ -118,19 +118,19 @@ def append_crc(data: Union[bytes, bytearray]) -> bytes:
 
 def extract_crc(data: Union[bytes, bytearray]) -> tuple[bytes, int]:
     """
-    从数据中提取 CRC
+    Extract the CRC from the data
 
     Args:
-        data: 包含 CRC 的数据
+        data: Data including the CRC
 
     Returns:
-        (不含 CRC 的数据, CRC 值)
+        (data without the CRC, CRC value)
 
     Raises:
-        ValueError: 数据长度不足
+        ValueError: Data length is insufficient
     """
     if len(data) < 3:
-        raise ValueError(f"数据长度不足: 需要至少 3 字节, 实际 {len(data)} 字节")
+        raise ValueError(f"Data length insufficient: need at least 3 bytes, got {len(data)} bytes")
 
     payload = bytes(data[:-2])
     crc = data[-2] | (data[-1] << 8)

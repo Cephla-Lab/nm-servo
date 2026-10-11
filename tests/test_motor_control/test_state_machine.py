@@ -1,5 +1,5 @@
 """
-CiA402 状态机测试
+CiA402 state machine tests
 """
 
 import pytest
@@ -20,51 +20,51 @@ from servo_service.motor_control.state_machine import (
 
 
 class TestDecodeStatusWord:
-    """测试状态字解码"""
+    """Test status word decoding"""
 
     def test_switch_on_disabled(self) -> None:
-        """测试 Switch on disabled 状态"""
+        """Test Switch on disabled state"""
         status_word = 0x0040  # Bit 6 set
         state = decode_status_word(status_word)
         assert state == DriveState.SWITCH_ON_DISABLED
 
     def test_ready_to_switch_on(self) -> None:
-        """测试 Ready to switch on 状态"""
+        """Test Ready to switch on state"""
         status_word = 0x0021  # Bits 0, 5 set
         state = decode_status_word(status_word)
         assert state == DriveState.READY_TO_SWITCH_ON
 
     def test_switched_on(self) -> None:
-        """测试 Switched on 状态"""
+        """Test Switched on state"""
         status_word = 0x0023  # Bits 0, 1, 5 set
         state = decode_status_word(status_word)
         assert state == DriveState.SWITCHED_ON
 
     def test_operation_enabled(self) -> None:
-        """测试 Operation enabled 状态"""
+        """Test Operation enabled state"""
         status_word = 0x0027  # Bits 0, 1, 2, 5 set
         state = decode_status_word(status_word)
         assert state == DriveState.OPERATION_ENABLED
 
     def test_fault(self) -> None:
-        """测试 Fault 状态"""
+        """Test Fault state"""
         status_word = 0x0008  # Bit 3 (fault) set
         state = decode_status_word(status_word)
         assert state == DriveState.FAULT
 
     def test_quick_stop_active(self) -> None:
-        """测试 Quick stop active 状态"""
+        """Test Quick stop active state"""
         status_word = 0x0007  # Bits 0, 1, 2 set (no quick stop bit)
         state = decode_status_word(status_word)
         assert state == DriveState.QUICK_STOP_ACTIVE
 
 
 class TestDecodeStatusWordFlags:
-    """测试状态字标志位解码"""
+    """Test status word flag decoding"""
 
     def test_all_flags(self) -> None:
-        """测试所有标志位"""
-        # 设置多个标志位
+        """Test all flags"""
+        # Set multiple flags
         status_word = (
             StatusWordBits.READY_TO_SWITCH_ON
             | StatusWordBits.SWITCHED_ON
@@ -82,46 +82,46 @@ class TestDecodeStatusWordFlags:
         assert flags["warning"] is False
 
     def test_fault_flag(self) -> None:
-        """测试故障标志"""
+        """Test fault flag"""
         status_word = StatusWordBits.FAULT
         flags = decode_status_word_flags(status_word)
         assert flags["fault"] is True
 
 
 class TestStatusHelpers:
-    """测试状态辅助函数"""
+    """Test status helper functions"""
 
     def test_is_target_reached(self) -> None:
-        """测试目标到达检测"""
+        """Test target reached detection"""
         assert is_target_reached(StatusWordBits.TARGET_REACHED) is True
         assert is_target_reached(0x0000) is False
 
     def test_is_fault(self) -> None:
-        """测试故障检测"""
+        """Test fault detection"""
         assert is_fault(StatusWordBits.FAULT) is True
         assert is_fault(0x0000) is False
 
     def test_is_warning(self) -> None:
-        """测试警告检测"""
+        """Test warning detection"""
         assert is_warning(StatusWordBits.WARNING) is True
         assert is_warning(0x0000) is False
 
     def test_is_operation_enabled(self) -> None:
-        """测试操作使能检测"""
+        """Test operation enable detection"""
         assert is_operation_enabled(StatusWordBits.OPERATION_ENABLED) is True
         assert is_operation_enabled(0x0000) is False
 
 
 class TestGetTransitionPath:
-    """测试状态转换路径"""
+    """Test state transition path"""
 
     def test_same_state(self) -> None:
-        """测试相同状态"""
+        """Test same state"""
         path = get_transition_path(DriveState.OPERATION_ENABLED, DriveState.OPERATION_ENABLED)
         assert path == []
 
     def test_disabled_to_enabled(self) -> None:
-        """测试从禁用到使能"""
+        """Test from disabled to enabled"""
         path = get_transition_path(DriveState.SWITCH_ON_DISABLED, DriveState.OPERATION_ENABLED)
 
         assert len(path) == 3
@@ -131,35 +131,35 @@ class TestGetTransitionPath:
         assert DriveCommand.ENABLE_OPERATION in commands
 
     def test_enabled_to_switched_on(self) -> None:
-        """测试从使能到开机"""
+        """Test from enabled to switched on"""
         path = get_transition_path(DriveState.OPERATION_ENABLED, DriveState.SWITCHED_ON)
 
         assert len(path) == 1
         assert path[0][0] == DriveCommand.DISABLE_OPERATION
 
     def test_fault_to_enabled(self) -> None:
-        """测试从故障到使能"""
+        """Test from fault to enabled"""
         path = get_transition_path(DriveState.FAULT, DriveState.OPERATION_ENABLED)
 
-        # 应该先故障复位，然后正常使能流程
+        # Should reset the fault first, then run the normal enable sequence
         assert len(path) >= 4
         assert path[0][0] == DriveCommand.FAULT_RESET
 
 
 class TestStateMachine:
-    """测试状态机类"""
+    """Test state machine class"""
 
     def test_initial_state(self) -> None:
-        """测试初始状态"""
+        """Test initial state"""
         sm = StateMachine()
         assert sm.current_state == DriveState.UNKNOWN
         assert sm.status_word == 0
 
     def test_update(self) -> None:
-        """测试状态更新"""
+        """Test state update"""
         sm = StateMachine()
 
-        # 更新到 Operation Enabled
+        # Update to Operation Enabled
         state = sm.update(0x0027)
 
         assert state == DriveState.OPERATION_ENABLED
@@ -167,7 +167,7 @@ class TestStateMachine:
         assert sm.status_word == 0x0027
 
     def test_properties(self) -> None:
-        """测试属性"""
+        """Test properties"""
         sm = StateMachine()
         sm.update(0x0027 | StatusWordBits.TARGET_REACHED)
 
@@ -176,7 +176,7 @@ class TestStateMachine:
         assert sm.is_fault is False
 
     def test_get_path_to(self) -> None:
-        """测试获取转换路径"""
+        """Test getting transition path"""
         sm = StateMachine()
         sm.update(0x0040)  # Switch on disabled
 
@@ -184,7 +184,7 @@ class TestStateMachine:
         assert len(path) == 3
 
     def test_flags(self) -> None:
-        """测试标志位"""
+        """Test flags"""
         sm = StateMachine()
         sm.update(StatusWordBits.OPERATION_ENABLED | StatusWordBits.TARGET_REACHED)
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-综合性自动化测试脚本
+Comprehensive automated test script
 
-测试所有主要功能，自动判断预期行为并记录异常。
+Tests all major functions, automatically evaluating expected behavior and recording anomalies.
 """
 
 import sys
@@ -13,16 +13,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from servo_service import ServoService, AxisName, HomingMethod
 
-# 测试配置
+# Test configuration
 PORT = "/dev/ttyUSB0"
 BAUDRATE = 115200
 AXIS = AxisName.Z3
 
-# 测试结果
+# Test results
 test_results = []
 
 def log_test(name, passed, details=""):
-    """记录测试结果"""
+    """Record a test result"""
     status = "✓ PASS" if passed else "✗ FAIL"
     test_results.append({
         "name": name,
@@ -34,13 +34,13 @@ def log_test(name, passed, details=""):
         print(f"         {details}")
 
 def log_section(title):
-    """打印测试章节"""
+    """Print a test section header"""
     print(f"\n{'='*60}")
     print(f" {title}")
     print(f"{'='*60}")
 
 def wait_and_check_position(service, expected_pos, tolerance=0.5, timeout=10):
-    """等待并检查位置"""
+    """Wait for and check position"""
     start = time.time()
     while time.time() - start < timeout:
         pos = service.get_position()
@@ -50,61 +50,61 @@ def wait_and_check_position(service, expected_pos, tolerance=0.5, timeout=10):
     return False, service.get_position()
 
 def test_connection(service):
-    """测试连接"""
-    log_section("1. 连接测试")
+    """Test connection"""
+    log_section("1. Connection test")
 
     try:
         service.connect()
         connected = service.is_connected
-        log_test("连接到伺服系统", connected)
+        log_test("Connect to servo system", connected)
         return connected
     except Exception as e:
-        log_test("连接到伺服系统", False, str(e))
+        log_test("Connect to servo system", False, str(e))
         return False
 
 def test_status_read(service):
-    """测试状态读取"""
-    log_section("2. 状态读取测试")
+    """Test status read"""
+    log_section("2. Status read test")
 
     try:
         pos = service.get_position()
-        log_test("读取位置", True, f"位置: {pos:.3f} mm")
+        log_test("Read position", True, f"Position: {pos:.3f} mm")
     except Exception as e:
-        log_test("读取位置", False, str(e))
+        log_test("Read position", False, str(e))
 
     try:
         vel = service.get_velocity()
-        log_test("读取速度", True, f"速度: {vel:.3f} mm/s")
+        log_test("Read velocity", True, f"Velocity: {vel:.3f} mm/s")
     except Exception as e:
-        log_test("读取速度", False, str(e))
+        log_test("Read velocity", False, str(e))
 
     try:
         status = service.get_axis_status()
-        log_test("读取轴状态", True, f"状态: {status}")
+        log_test("Read axis status", True, f"Status: {status}")
     except Exception as e:
-        log_test("读取轴状态", False, str(e))
+        log_test("Read axis status", False, str(e))
 
 def test_parameter_read_write(service):
-    """测试参数读写"""
-    log_section("3. 参数读写测试")
+    """Test parameter read/write"""
+    log_section("3. Parameter read/write test")
 
-    # 测试速度参数
+    # Test velocity parameter
     try:
-        # 写入速度
+        # Write velocity
         test_velocity = 50.0
         service.set_velocity(test_velocity)
         time.sleep(0.1)
 
-        # 读取速度
+        # Read velocity
         read_velocity = service.get_profile_velocity()
-        tolerance = 1.0  # 允许1mm/s误差
+        tolerance = 1.0  # allow 1mm/s error
         passed = abs(read_velocity - test_velocity) <= tolerance
-        log_test("速度参数读写", passed,
-                f"写入: {test_velocity}, 读取: {read_velocity:.1f}")
+        log_test("Velocity parameter read/write", passed,
+                f"Written: {test_velocity}, Read: {read_velocity:.1f}")
     except Exception as e:
-        log_test("速度参数读写", False, str(e))
+        log_test("Velocity parameter read/write", False, str(e))
 
-    # 测试加速度参数
+    # Test acceleration parameter
     try:
         test_accel = 200.0
         service.set_acceleration(test_accel)
@@ -113,12 +113,12 @@ def test_parameter_read_write(service):
         read_accel = service.get_profile_acceleration()
         tolerance = 10.0
         passed = abs(read_accel - test_accel) <= tolerance
-        log_test("加速度参数读写", passed,
-                f"写入: {test_accel}, 读取: {read_accel:.1f}")
+        log_test("Acceleration parameter read/write", passed,
+                f"Written: {test_accel}, Read: {read_accel:.1f}")
     except Exception as e:
-        log_test("加速度参数读写", False, str(e))
+        log_test("Acceleration parameter read/write", False, str(e))
 
-    # 测试减速度参数
+    # Test deceleration parameter
     try:
         test_decel = 200.0
         service.set_deceleration(test_decel)
@@ -127,14 +127,14 @@ def test_parameter_read_write(service):
         read_decel = service.get_profile_deceleration()
         tolerance = 10.0
         passed = abs(read_decel - test_decel) <= tolerance
-        log_test("减速度参数读写", passed,
-                f"写入: {test_decel}, 读取: {read_decel:.1f}")
+        log_test("Deceleration parameter read/write", passed,
+                f"Written: {test_decel}, Read: {read_decel:.1f}")
     except Exception as e:
-        log_test("减速度参数读写", False, str(e))
+        log_test("Deceleration parameter read/write", False, str(e))
 
 def test_enable_disable(service):
-    """测试使能/禁用"""
-    log_section("4. 使能/禁用测试")
+    """Test enable/disable"""
+    log_section("4. Enable/disable test")
 
     try:
         service.enable()
@@ -142,9 +142,9 @@ def test_enable_disable(service):
         status = service.get_axis_status()
         state_str = str(status.state).lower()
         enabled = "enabled" in state_str or "operation" in state_str
-        log_test("使能电机", enabled, f"状态: {status.state}")
+        log_test("Enable motor", enabled, f"Status: {status.state}")
     except Exception as e:
-        log_test("使能电机", False, str(e))
+        log_test("Enable motor", False, str(e))
 
     try:
         service.disable()
@@ -152,11 +152,11 @@ def test_enable_disable(service):
         status = service.get_axis_status()
         state_str = str(status.state).lower()
         disabled = "disabled" in state_str or "switch" in state_str
-        log_test("禁用电机", disabled, f"状态: {status.state}")
+        log_test("Disable motor", disabled, f"Status: {status.state}")
     except Exception as e:
-        log_test("禁用电机", False, str(e))
+        log_test("Disable motor", False, str(e))
 
-    # 重新使能以便后续测试
+    # Re-enable for subsequent tests
     try:
         service.enable()
         time.sleep(0.5)
@@ -164,32 +164,32 @@ def test_enable_disable(service):
         pass
 
 def test_jog(service):
-    """测试点动"""
-    log_section("5. 点动测试")
+    """Test jog"""
+    log_section("5. Jog test")
 
     try:
-        # 记录初始位置
+        # Record initial position
         start_pos = service.get_position()
 
-        # 正向点动 0.5 秒
+        # Forward jog for 0.5 seconds
         service.jog(20.0)  # 20 mm/s
         time.sleep(0.5)
         service.stop(wait=False)
         time.sleep(0.3)
 
         pos_after_jog = service.get_position()
-        moved = abs(pos_after_jog - start_pos) > 1.0  # 至少移动 1mm
+        moved = abs(pos_after_jog - start_pos) > 1.0  # moved at least 1mm
 
-        log_test("正向点动", moved,
-                f"起始: {start_pos:.2f}, 结束: {pos_after_jog:.2f}, 移动: {pos_after_jog-start_pos:.2f} mm")
+        log_test("Forward jog", moved,
+                f"Start: {start_pos:.2f}, End: {pos_after_jog:.2f}, Moved: {pos_after_jog-start_pos:.2f} mm")
     except Exception as e:
-        log_test("正向点动", False, str(e))
+        log_test("Forward jog", False, str(e))
 
     try:
-        # 记录当前位置
+        # Record current position
         start_pos = service.get_position()
 
-        # 负向点动 0.5 秒
+        # Reverse jog for 0.5 seconds
         service.jog(-20.0)  # -20 mm/s
         time.sleep(0.5)
         service.stop(wait=False)
@@ -198,78 +198,78 @@ def test_jog(service):
         pos_after_jog = service.get_position()
         moved = abs(pos_after_jog - start_pos) > 1.0
 
-        log_test("负向点动", moved,
-                f"起始: {start_pos:.2f}, 结束: {pos_after_jog:.2f}, 移动: {pos_after_jog-start_pos:.2f} mm")
+        log_test("Reverse jog", moved,
+                f"Start: {start_pos:.2f}, End: {pos_after_jog:.2f}, Moved: {pos_after_jog-start_pos:.2f} mm")
     except Exception as e:
-        log_test("负向点动", False, str(e))
+        log_test("Reverse jog", False, str(e))
 
 def test_jog_stop(service):
-    """测试点动停止"""
-    log_section("6. 点动停止测试")
+    """Test jog stop"""
+    log_section("6. Jog stop test")
 
     try:
-        # 开始点动
+        # Start jogging
         service.jog(30.0)
         time.sleep(0.3)
 
-        # 停止
+        # Stop
         service.stop(wait=False)
         time.sleep(0.1)
 
-        # 记录停止后位置
+        # Record position after stop
         pos_at_stop = service.get_position()
         time.sleep(0.5)
         pos_after_wait = service.get_position()
 
-        # 检查是否真的停止了（位置不再变化）
+        # Check whether it really stopped (position no longer changing)
         stopped = abs(pos_after_wait - pos_at_stop) < 0.5
-        log_test("点动停止", stopped,
-                f"停止时: {pos_at_stop:.2f}, 0.5秒后: {pos_after_wait:.2f}")
+        log_test("Jog stop", stopped,
+                f"At stop: {pos_at_stop:.2f}, After 0.5s: {pos_after_wait:.2f}")
     except Exception as e:
-        log_test("点动停止", False, str(e))
+        log_test("Jog stop", False, str(e))
 
 def test_step_move(service):
-    """测试步进移动"""
-    log_section("7. 步进移动测试")
+    """Test step move"""
+    log_section("7. Step move test")
 
     try:
         start_pos = service.get_position()
         step_distance = 2.0  # 2mm
 
-        # 正向步进
+        # Forward step
         service.move_by(step_distance, velocity_mm_s=30.0)
 
         end_pos = service.get_position()
         error = abs((end_pos - start_pos) - step_distance)
-        passed = error < 0.1  # 允许 0.1mm 误差
+        passed = error < 0.1  # allow 0.1mm error
 
-        log_test("正向步进移动", passed,
-                f"目标: {step_distance}mm, 实际: {end_pos-start_pos:.3f}mm, 误差: {error:.3f}mm")
+        log_test("Forward step move", passed,
+                f"Target: {step_distance}mm, Actual: {end_pos-start_pos:.3f}mm, Error: {error:.3f}mm")
     except Exception as e:
-        log_test("正向步进移动", False, str(e))
+        log_test("Forward step move", False, str(e))
 
     try:
         start_pos = service.get_position()
         step_distance = -2.0  # -2mm
 
-        # 负向步进
+        # Reverse step
         service.move_by(step_distance, velocity_mm_s=30.0)
 
         end_pos = service.get_position()
         error = abs((end_pos - start_pos) - step_distance)
         passed = error < 0.1
 
-        log_test("负向步进移动", passed,
-                f"目标: {step_distance}mm, 实际: {end_pos-start_pos:.3f}mm, 误差: {error:.3f}mm")
+        log_test("Reverse step move", passed,
+                f"Target: {step_distance}mm, Actual: {end_pos-start_pos:.3f}mm, Error: {error:.3f}mm")
     except Exception as e:
-        log_test("负向步进移动", False, str(e))
+        log_test("Reverse step move", False, str(e))
 
 def test_absolute_move(service):
-    """测试绝对位置移动"""
-    log_section("8. 绝对位置移动测试")
+    """Test absolute position move"""
+    log_section("8. Absolute position move test")
 
     try:
-        # 移动到 10mm
+        # Move to 10mm
         target_pos = 10.0
         service.move_to(target_pos, velocity_mm_s=50.0)
 
@@ -277,13 +277,13 @@ def test_absolute_move(service):
         error = abs(actual_pos - target_pos)
         passed = error < 0.1
 
-        log_test("绝对移动到 10mm", passed,
-                f"目标: {target_pos}mm, 实际: {actual_pos:.3f}mm, 误差: {error:.3f}mm")
+        log_test("Absolute move to 10mm", passed,
+                f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm, Error: {error:.3f}mm")
     except Exception as e:
-        log_test("绝对移动到 10mm", False, str(e))
+        log_test("Absolute move to 10mm", False, str(e))
 
     try:
-        # 移动到 20mm
+        # Move to 20mm
         target_pos = 20.0
         service.move_to(target_pos, velocity_mm_s=50.0)
 
@@ -291,51 +291,51 @@ def test_absolute_move(service):
         error = abs(actual_pos - target_pos)
         passed = error < 0.1
 
-        log_test("绝对移动到 20mm", passed,
-                f"目标: {target_pos}mm, 实际: {actual_pos:.3f}mm, 误差: {error:.3f}mm")
+        log_test("Absolute move to 20mm", passed,
+                f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm, Error: {error:.3f}mm")
     except Exception as e:
-        log_test("绝对移动到 20mm", False, str(e))
+        log_test("Absolute move to 20mm", False, str(e))
 
 def test_stop_during_motion(service):
-    """测试运动中停止"""
-    log_section("9. 运动中停止测试")
+    """Test stop during motion"""
+    log_section("9. Stop during motion test")
 
     try:
         start_pos = service.get_position()
 
-        # 开始长距离移动（不等待）
+        # Start a long-distance move (without waiting)
         service.move_to(start_pos + 50.0, velocity_mm_s=30.0, wait=False)
-        time.sleep(0.5)  # 移动一段时间
+        time.sleep(0.5)  # move for a while
 
-        # 停止
+        # Stop
         service.stop(wait=True)
 
-        # 检查是否停在中途
+        # Check whether it stopped partway
         final_pos = service.get_position()
         moved = abs(final_pos - start_pos) > 5.0
         not_reached_target = abs(final_pos - (start_pos + 50.0)) > 5.0
 
         passed = moved and not_reached_target
-        log_test("运动中停止", passed,
-                f"起始: {start_pos:.2f}, 停止位置: {final_pos:.2f}")
+        log_test("Stop during motion", passed,
+                f"Start: {start_pos:.2f}, Stop position: {final_pos:.2f}")
     except Exception as e:
-        log_test("运动中停止", False, str(e))
+        log_test("Stop during motion", False, str(e))
 
 def test_sequence_jog_then_step(service):
-    """测试点动后步进"""
-    log_section("10. 点动后步进测试 (验证 Halt 清除)")
+    """Test step move after jog"""
+    log_section("10. Step move after jog test (verify Halt clear)")
 
     try:
-        # 先点动
+        # Jog first
         service.jog(20.0)
         time.sleep(0.3)
         service.stop(wait=False)
         time.sleep(0.2)
 
-        # 记录位置
+        # Record position
         pos_before_step = service.get_position()
 
-        # 然后步进
+        # Then step
         step_distance = 3.0
         service.move_by(step_distance, velocity_mm_s=30.0)
 
@@ -344,23 +344,23 @@ def test_sequence_jog_then_step(service):
         error = abs(actual_move - step_distance)
         passed = error < 0.2
 
-        log_test("点动后步进移动", passed,
-                f"步进目标: {step_distance}mm, 实际移动: {actual_move:.3f}mm")
+        log_test("Step move after jog", passed,
+                f"Step target: {step_distance}mm, Actual move: {actual_move:.3f}mm")
     except Exception as e:
-        log_test("点动后步进移动", False, str(e))
+        log_test("Step move after jog", False, str(e))
 
 def test_sequence_jog_then_absolute(service):
-    """测试点动后绝对移动"""
-    log_section("11. 点动后绝对移动测试")
+    """Test absolute move after jog"""
+    log_section("11. Absolute move after jog test")
 
     try:
-        # 先点动
+        # Jog first
         service.jog(-20.0)
         time.sleep(0.3)
         service.stop(wait=False)
         time.sleep(0.2)
 
-        # 然后绝对移动
+        # Then absolute move
         target_pos = 15.0
         service.move_to(target_pos, velocity_mm_s=50.0)
 
@@ -368,14 +368,14 @@ def test_sequence_jog_then_absolute(service):
         error = abs(actual_pos - target_pos)
         passed = error < 0.1
 
-        log_test("点动后绝对移动", passed,
-                f"目标: {target_pos}mm, 实际: {actual_pos:.3f}mm")
+        log_test("Absolute move after jog", passed,
+                f"Target: {target_pos}mm, Actual: {actual_pos:.3f}mm")
     except Exception as e:
-        log_test("点动后绝对移动", False, str(e))
+        log_test("Absolute move after jog", False, str(e))
 
 def test_fault_reset(service):
-    """测试故障复位"""
-    log_section("12. 故障复位测试")
+    """Test fault reset"""
+    log_section("12. Fault reset test")
 
     try:
         service.fault_reset()
@@ -383,27 +383,27 @@ def test_fault_reset(service):
         status = service.get_axis_status()
         state_str = str(status.state).lower()
         no_fault = "fault" not in state_str
-        log_test("故障复位", no_fault, f"状态: {status.state}")
+        log_test("Fault reset", no_fault, f"Status: {status.state}")
     except Exception as e:
-        log_test("故障复位", False, str(e))
+        log_test("Fault reset", False, str(e))
 
 def print_summary():
-    """打印测试总结"""
+    """Print test summary"""
     print(f"\n{'='*60}")
-    print(" 测试总结")
+    print(" Test Summary")
     print(f"{'='*60}")
 
     passed = sum(1 for t in test_results if t["passed"])
     failed = sum(1 for t in test_results if not t["passed"])
     total = len(test_results)
 
-    print(f"\n总计: {total} 项测试")
-    print(f"通过: {passed} 项")
-    print(f"失败: {failed} 项")
-    print(f"通过率: {passed/total*100:.1f}%")
+    print(f"\nTotal: {total} tests")
+    print(f"Passed: {passed}")
+    print(f"Failed: {failed}")
+    print(f"Pass rate: {passed/total*100:.1f}%")
 
     if failed > 0:
-        print(f"\n失败的测试:")
+        print(f"\nFailed tests:")
         for t in test_results:
             if not t["passed"]:
                 print(f"  - {t['name']}: {t['details']}")
@@ -413,59 +413,59 @@ def print_summary():
 
 def main():
     print("=" * 60)
-    print(" 伺服电机综合性自动化测试")
+    print(" Servo motor comprehensive automated test")
     print("=" * 60)
-    print(f"端口: {PORT}")
-    print(f"轴: {AXIS.value}")
-    print(f"时间: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"Port: {PORT}")
+    print(f"Axis: {AXIS.value}")
+    print(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
     service = ServoService(port=PORT, baudrate=BAUDRATE)
     service.current_axis = AXIS
 
     try:
-        # 1. 连接测试
+        # 1. Connection test
         if not test_connection(service):
-            print("\n无法连接，测试终止")
+            print("\nUnable to connect, test aborted")
             return False
 
-        # 2. 状态读取测试
+        # 2. Status read test
         test_status_read(service)
 
-        # 3. 参数读写测试
+        # 3. Parameter read/write test
         test_parameter_read_write(service)
 
-        # 4. 使能/禁用测试
+        # 4. Enable/disable test
         test_enable_disable(service)
 
-        # 5. 点动测试
+        # 5. Jog test
         test_jog(service)
 
-        # 6. 点动停止测试
+        # 6. Jog stop test
         test_jog_stop(service)
 
-        # 7. 步进移动测试
+        # 7. Step move test
         test_step_move(service)
 
-        # 8. 绝对位置移动测试
+        # 8. Absolute position move test
         test_absolute_move(service)
 
-        # 9. 运动中停止测试
+        # 9. Stop during motion test
         test_stop_during_motion(service)
 
-        # 10. 点动后步进测试
+        # 10. Step move after jog test
         test_sequence_jog_then_step(service)
 
-        # 11. 点动后绝对移动测试
+        # 11. Absolute move after jog test
         test_sequence_jog_then_absolute(service)
 
-        # 12. 故障复位测试
+        # 12. Fault reset test
         test_fault_reset(service)
 
-        # 打印总结
+        # Print summary
         return print_summary()
 
     except KeyboardInterrupt:
-        print("\n\n测试被用户中断")
+        print("\n\nTest interrupted by user")
         return False
     finally:
         try:
@@ -473,7 +473,7 @@ def main():
         except:
             pass
         service.disconnect()
-        print("\n已断开连接")
+        print("\nDisconnected")
 
 if __name__ == "__main__":
     success = main()

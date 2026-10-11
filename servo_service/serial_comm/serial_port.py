@@ -1,7 +1,7 @@
 """
-串口通信核心模块
+Core serial communication module
 
-提供线程安全的串口读写操作。
+Provides thread-safe serial port read/write operations.
 """
 
 import logging
@@ -27,12 +27,13 @@ logger = logging.getLogger(__name__)
 
 class SerialPort:
     """
-    串口通信类
+    Serial communication class
 
-    提供线程安全的串口操作，包括打开/关闭、读写、配置等功能。
+    Provides thread-safe serial port operations, including open/close,
+    read/write, and configuration.
     """
 
-    # 默认配置
+    # Default configuration
     DEFAULT_BAUDRATE = 115200
     DEFAULT_BYTESIZE = serial.EIGHTBITS
     DEFAULT_PARITY = serial.PARITY_NONE
@@ -51,16 +52,16 @@ class SerialPort:
         write_timeout: float = DEFAULT_WRITE_TIMEOUT,
     ) -> None:
         """
-        初始化串口
+        Initialize the serial port
 
         Args:
-            port: 串口名称 (如 /dev/ttyUSB0 或 COM1)
-            baudrate: 波特率
-            bytesize: 数据位
-            parity: 校验位
-            stopbits: 停止位
-            timeout: 读取超时 (秒)
-            write_timeout: 写入超时 (秒)
+            port: Serial port name (e.g. /dev/ttyUSB0 or COM1)
+            baudrate: Baud rate
+            bytesize: Data bits
+            parity: Parity
+            stopbits: Stop bits
+            timeout: Read timeout (seconds)
+            write_timeout: Write timeout (seconds)
         """
         self._port_name = port
         self._baudrate = baudrate
@@ -76,28 +77,28 @@ class SerialPort:
 
     @property
     def port_name(self) -> Optional[str]:
-        """获取串口名称"""
+        """Get the serial port name"""
         return self._port_name
 
     @property
     def baudrate(self) -> int:
-        """获取波特率"""
+        """Get the baud rate"""
         return self._baudrate
 
     @property
     def is_open(self) -> bool:
-        """检查串口是否已打开"""
+        """Check whether the serial port is open"""
         with self._lock:
             return self._is_open and self._serial is not None and self._serial.is_open
 
     @property
     def timeout(self) -> float:
-        """获取读取超时"""
+        """Get the read timeout"""
         return self._timeout
 
     @timeout.setter
     def timeout(self, value: float) -> None:
-        """设置读取超时"""
+        """Set the read timeout"""
         self._timeout = value
         with self._lock:
             if self._serial is not None and self._serial.is_open:
@@ -105,25 +106,25 @@ class SerialPort:
 
     def open(self, port: Optional[str] = None) -> None:
         """
-        打开串口
+        Open the serial port
 
         Args:
-            port: 串口名称 (如果不指定则使用构造函数中的设置)
+            port: Serial port name (if not specified, uses the setting from the constructor)
 
         Raises:
-            PortNotFoundError: 串口不存在
-            PortAccessError: 无权限访问
-            PortOpenError: 打开失败
+            PortNotFoundError: Serial port does not exist
+            PortAccessError: No permission to access
+            PortOpenError: Failed to open
         """
         if port is not None:
             self._port_name = port
 
         if not self._port_name:
-            raise PortOpenError("", "未指定串口名称")
+            raise PortOpenError("", "No serial port name specified")
 
         with self._lock:
             if self._is_open:
-                logger.warning(f"串口 {self._port_name} 已经打开")
+                logger.warning(f"Serial port {self._port_name} is already open")
                 return
 
             try:
@@ -138,8 +139,8 @@ class SerialPort:
                 )
                 self._is_open = True
                 logger.info(
-                    f"串口 {self._port_name} 已打开 "
-                    f"(波特率: {self._baudrate}, 超时: {self._timeout}s)"
+                    f"Serial port {self._port_name} opened "
+                    f"(baud rate: {self._baudrate}, timeout: {self._timeout}s)"
                 )
 
             except SerialException as e:
@@ -158,32 +159,32 @@ class SerialPort:
                 raise PortOpenError(self._port_name, str(e)) from e
 
     def close(self) -> None:
-        """关闭串口"""
+        """Close the serial port"""
         with self._lock:
             if self._serial is not None:
                 try:
                     if self._serial.is_open:
                         self._serial.close()
-                        logger.info(f"串口 {self._port_name} 已关闭")
+                        logger.info(f"Serial port {self._port_name} closed")
                 except Exception as e:
-                    logger.error(f"关闭串口时出错: {e}")
+                    logger.error(f"Error closing serial port: {e}")
                 finally:
                     self._serial = None
                     self._is_open = False
 
     def write(self, data: bytes) -> int:
         """
-        写入数据
+        Write data
 
         Args:
-            data: 要写入的数据
+            data: Data to write
 
         Returns:
-            实际写入的字节数
+            Number of bytes actually written
 
         Raises:
-            PortNotOpenError: 串口未打开
-            WriteError: 写入失败
+            PortNotOpenError: Serial port not open
+            WriteError: Write failed
         """
         with self._lock:
             if not self.is_open:
@@ -192,7 +193,7 @@ class SerialPort:
             try:
                 bytes_written = self._serial.write(data)  # type: ignore
                 self._serial.flush()  # type: ignore
-                logger.debug(f"写入 {bytes_written} 字节: {data.hex()}")
+                logger.debug(f"Wrote {bytes_written} bytes: {data.hex()}")
                 return bytes_written
 
             except SerialException as e:
@@ -202,16 +203,16 @@ class SerialPort:
 
     def read(self, size: int = 1) -> bytes:
         """
-        读取指定字节数的数据
+        Read the specified number of bytes
 
         Args:
-            size: 要读取的字节数
+            size: Number of bytes to read
 
         Returns:
-            读取到的数据
+            Data read
 
         Raises:
-            PortNotOpenError: 串口未打开
+            PortNotOpenError: Serial port not open
         """
         with self._lock:
             if not self.is_open:
@@ -220,39 +221,39 @@ class SerialPort:
             try:
                 data = self._serial.read(size)  # type: ignore
                 if data:
-                    logger.debug(f"读取 {len(data)} 字节: {data.hex()}")
+                    logger.debug(f"Read {len(data)} bytes: {data.hex()}")
                 return data
 
             except Exception as e:
-                logger.error(f"读取数据时出错: {e}")
+                logger.error(f"Error reading data: {e}")
                 return b""
 
     def read_all(self) -> bytes:
         """
-        读取所有可用数据
+        Read all available data
 
         Returns:
-            读取到的数据
+            Data read
 
         Raises:
-            PortNotOpenError: 串口未打开
+            PortNotOpenError: Serial port not open
         """
         with self._lock:
             if not self.is_open:
                 raise PortNotOpenError(self._port_name)
 
             try:
-                # 先等待一小段时间让数据到达
+                # Wait a short moment for data to arrive
                 time.sleep(0.01)
                 in_waiting = self._serial.in_waiting  # type: ignore
                 if in_waiting > 0:
                     data = self._serial.read(in_waiting)  # type: ignore
-                    logger.debug(f"读取全部 {len(data)} 字节: {data.hex()}")
+                    logger.debug(f"Read all {len(data)} bytes: {data.hex()}")
                     return data
                 return b""
 
             except Exception as e:
-                logger.error(f"读取数据时出错: {e}")
+                logger.error(f"Error reading data: {e}")
                 return b""
 
     def read_until(
@@ -261,18 +262,18 @@ class SerialPort:
         timeout: Optional[float] = None,
     ) -> bytes:
         """
-        读取数据直到达到指定长度或超时
+        Read data until the specified length is reached or timeout occurs
 
         Args:
-            expected_length: 期望读取的字节数
-            timeout: 超时时间 (秒), None 则使用默认超时
+            expected_length: Number of bytes expected to read
+            timeout: Timeout duration (seconds); None uses the default timeout
 
         Returns:
-            读取到的数据
+            Data read
 
         Raises:
-            PortNotOpenError: 串口未打开
-            ReadTimeoutError: 读取超时
+            PortNotOpenError: Serial port not open
+            ReadTimeoutError: Read timeout
         """
         with self._lock:
             if not self.is_open:
@@ -294,7 +295,7 @@ class SerialPort:
                     )
 
                 remaining = expected_length - len(data)
-                # 设置剩余超时
+                # Set the remaining timeout
                 self._serial.timeout = max(0.001, timeout - elapsed)  # type: ignore
 
                 try:
@@ -302,39 +303,39 @@ class SerialPort:
                     if chunk:
                         data += chunk
                 except Exception as e:
-                    logger.error(f"读取数据时出错: {e}")
+                    logger.error(f"Error reading data: {e}")
                     break
 
-            # 恢复原始超时
+            # Restore the original timeout
             self._serial.timeout = self._timeout  # type: ignore
 
             if data:
-                logger.debug(f"读取 {len(data)} 字节: {data.hex()}")
+                logger.debug(f"Read {len(data)} bytes: {data.hex()}")
 
             return data
 
     def flush_input(self) -> None:
-        """清空输入缓冲区"""
+        """Clear the input buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
                 self._serial.reset_input_buffer()
-                logger.debug("输入缓冲区已清空")
+                logger.debug("Input buffer cleared")
 
     def flush_output(self) -> None:
-        """清空输出缓冲区"""
+        """Clear the output buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
                 self._serial.reset_output_buffer()
-                logger.debug("输出缓冲区已清空")
+                logger.debug("Output buffer cleared")
 
     def flush(self) -> None:
-        """清空所有缓冲区"""
+        """Clear all buffers"""
         self.flush_input()
         self.flush_output()
 
     @property
     def in_waiting(self) -> int:
-        """获取输入缓冲区中等待的字节数"""
+        """Get the number of bytes waiting in the input buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
                 return self._serial.in_waiting
@@ -342,7 +343,7 @@ class SerialPort:
 
     @property
     def out_waiting(self) -> int:
-        """获取输出缓冲区中等待的字节数"""
+        """Get the number of bytes waiting in the output buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
                 return self._serial.out_waiting
@@ -350,18 +351,18 @@ class SerialPort:
 
     def set_baudrate(self, baudrate: int) -> None:
         """
-        设置波特率
+        Set the baud rate
 
         Args:
-            baudrate: 波特率
+            baudrate: Baud rate
 
         Raises:
-            PortConfigError: 配置失败
+            PortConfigError: Configuration failed
         """
         valid_baudrates = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
         if baudrate not in valid_baudrates:
             raise PortConfigError(
-                f"不支持的波特率: {baudrate}",
+                f"Unsupported baud rate: {baudrate}",
                 parameter="baudrate",
                 value=str(baudrate),
             )
@@ -370,7 +371,7 @@ class SerialPort:
         with self._lock:
             if self._serial is not None and self._serial.is_open:
                 self._serial.baudrate = baudrate
-                logger.info(f"波特率已设置为 {baudrate}")
+                logger.info(f"Baud rate set to {baudrate}")
 
     def configure(
         self,
@@ -381,17 +382,17 @@ class SerialPort:
         timeout: Optional[float] = None,
     ) -> None:
         """
-        配置串口参数
+        Configure serial port parameters
 
         Args:
-            baudrate: 波特率
-            bytesize: 数据位
-            parity: 校验位
-            stopbits: 停止位
-            timeout: 超时时间
+            baudrate: Baud rate
+            bytesize: Data bits
+            parity: Parity
+            stopbits: Stop bits
+            timeout: Timeout duration
 
         Raises:
-            PortConfigError: 配置失败
+            PortConfigError: Configuration failed
         """
         with self._lock:
             if baudrate is not None:
@@ -420,30 +421,30 @@ class SerialPort:
                     self._serial.timeout = timeout
 
             logger.info(
-                f"串口配置已更新: baudrate={self._baudrate}, "
+                f"Serial port configuration updated: baudrate={self._baudrate}, "
                 f"bytesize={self._bytesize}, parity={self._parity}, "
                 f"stopbits={self._stopbits}, timeout={self._timeout}"
             )
 
     def send_break(self, duration: float = 0.25) -> None:
         """
-        发送 Break 信号
+        Send a Break signal
 
         Args:
-            duration: 持续时间 (秒)
+            duration: Duration (seconds)
         """
         with self._lock:
             if self._serial is not None and self._serial.is_open:
                 self._serial.send_break(duration)
-                logger.debug(f"已发送 Break 信号 ({duration}s)")
+                logger.debug(f"Break signal sent ({duration}s)")
 
     def __enter__(self) -> "SerialPort":
-        """上下文管理器入口"""
+        """Context manager entry"""
         self.open()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:  # type: ignore
-        """上下文管理器出口"""
+        """Context manager exit"""
         self.close()
 
     def __repr__(self) -> str:

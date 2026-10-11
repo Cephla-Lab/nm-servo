@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Z4 轴电机连接和初始化测试
+Z4 axis motor connection and initialization test
 
-测试内容:
-1. 串口连接
-2. Modbus 通信
-3. 电机状态读取
-4. 参数初始化
+Test contents:
+1. Serial port connection
+2. Modbus communication
+3. Motor status readout
+4. Parameter initialization
 """
 
 import sys
 import time
 
-# 添加项目根目录到路径
+# Add the project root directory to the path
 sys.path.insert(0, "/home/hds/github.com/ServoMotor")
 
 from servo_service import ServoService, AxisName
@@ -20,26 +20,26 @@ from servo_service.motor_control.registers import Registers
 from servo_service.serial_comm.port_scanner import PortScanner
 
 
-# 测试配置
+# Test configuration
 BAUDRATE = 115200
 Z4_SLAVE_ID = 4
 
 
 def find_serial_port():
-    """查找可用串口"""
-    print("正在扫描串口...")
+    """Find an available serial port"""
+    print("Scanning serial ports...")
     scanner = PortScanner()
     ports = scanner.scan_ports()
 
     if not ports:
-        print("未找到可用串口!")
+        print("No available serial port found!")
         return None
 
-    print(f"找到 {len(ports)} 个串口:")
+    print(f"Found {len(ports)} serial port(s):")
     for port in ports:
         print(f"  - {port.device}: {port.description}")
 
-    # 优先选择 USB 串口
+    # Prefer USB serial ports
     for port in ports:
         if "USB" in port.device or "ttyUSB" in port.device:
             return port.device
@@ -48,32 +48,32 @@ def find_serial_port():
 
 
 def test_connection(port: str) -> bool:
-    """测试 Z4 电机连接"""
+    """Test the Z4 motor connection"""
     print("\n" + "=" * 60)
-    print(" Z4 轴电机连接测试")
+    print(" Z4 axis motor connection test")
     print("=" * 60)
-    print(f"\n串口: {port}")
-    print(f"波特率: {BAUDRATE}")
-    print(f"从站地址: {Z4_SLAVE_ID}")
+    print(f"\nSerial port: {port}")
+    print(f"Baud rate: {BAUDRATE}")
+    print(f"Slave address: {Z4_SLAVE_ID}")
 
     try:
-        # 直接使用 Modbus 客户端测试
+        # Test directly using the Modbus client
         from servo_service.modbus_rtu import ModbusClient
         from servo_service.serial_comm import SerialPort
 
         serial_port = SerialPort(port, BAUDRATE)
         serial_port.open()
-        print("\n[PASS] 串口连接成功")
+        print("\n[PASS] Serial port connected successfully")
 
         modbus = ModbusClient(serial_port)
 
-        # 测试 1: 读取状态字
-        print("\n--- 测试 1: 读取状态字 (6041h) ---")
+        # Test 1: Read status word
+        print("\n--- Test 1: Read status word (6041h) ---")
         try:
             status_word = modbus.read_register(Z4_SLAVE_ID, Registers.STATUS_WORD.address)
-            print(f"[PASS] 状态字: 0x{status_word:04X}")
+            print(f"[PASS] Status word: 0x{status_word:04X}")
 
-            # 解析状态
+            # Parse status
             states = []
             if status_word & 0x0001:
                 states.append("Ready to switch on")
@@ -89,27 +89,27 @@ def test_connection(port: str) -> bool:
                 states.append("Switch on disabled")
             if status_word & 0x0400:
                 states.append("Target reached")
-            print(f"       状态: {', '.join(states) if states else 'Unknown'}")
+            print(f"       Status: {', '.join(states) if states else 'Unknown'}")
         except Exception as e:
-            print(f"[FAIL] 读取状态字失败: {e}")
+            print(f"[FAIL] Failed to read status word: {e}")
             return False
 
-        # 测试 2: 读取实际位置
-        print("\n--- 测试 2: 读取实际位置 (6064h) ---")
+        # Test 2: Read actual position
+        print("\n--- Test 2: Read actual position (6064h) ---")
         try:
             pos_high = modbus.read_register(Z4_SLAVE_ID, Registers.POSITION_ACTUAL_VALUE.address)
             pos_low = modbus.read_register(Z4_SLAVE_ID, Registers.POSITION_ACTUAL_VALUE.address + 1)
             position = (pos_high << 16) | pos_low
-            # 处理负数
+            # Handle negative values
             if position > 0x7FFFFFFF:
                 position -= 0x100000000
-            print(f"[PASS] 实际位置: {position} pulses ({position / 1000:.3f} mm)")
+            print(f"[PASS] Actual position: {position} pulses ({position / 1000:.3f} mm)")
         except Exception as e:
-            print(f"[FAIL] 读取位置失败: {e}")
+            print(f"[FAIL] Failed to read position: {e}")
             return False
 
-        # 测试 3: 读取编码器分辨率
-        print("\n--- 测试 3: 读取编码器分辨率 (608Fh) ---")
+        # Test 3: Read encoder resolution
+        print("\n--- Test 3: Read encoder resolution (608Fh) ---")
         try:
             enc_num_h = modbus.read_register(Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_NUM.address)
             enc_num_l = modbus.read_register(Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_NUM.address + 1)
@@ -119,32 +119,32 @@ def test_connection(port: str) -> bool:
             enc_den_l = modbus.read_register(Z4_SLAVE_ID, Registers.ENCODER_RESOLUTION_DEN.address + 1)
             enc_den = (enc_den_h << 16) | enc_den_l
 
-            print(f"[PASS] 编码器分辨率: {enc_num}/{enc_den} (pulses/rev)")
+            print(f"[PASS] Encoder resolution: {enc_num}/{enc_den} (pulses/rev)")
         except Exception as e:
-            print(f"[FAIL] 读取编码器分辨率失败: {e}")
+            print(f"[FAIL] Failed to read encoder resolution: {e}")
             return False
 
-        # 测试 4: 读取输入电压
-        print("\n--- 测试 4: 读取输入电压 (200Bh:15h) ---")
+        # Test 4: Read input voltage
+        print("\n--- Test 4: Read input voltage (200Bh:15h) ---")
         try:
-            voltage = modbus.read_register(Z4_SLAVE_ID, 0x01F7)  # 输入电压
-            print(f"[PASS] 输入电压: {voltage / 10:.1f} V")
+            voltage = modbus.read_register(Z4_SLAVE_ID, 0x01F7)  # Input voltage
+            print(f"[PASS] Input voltage: {voltage / 10:.1f} V")
         except Exception as e:
-            print(f"[WARN] 读取电压失败: {e}")
+            print(f"[WARN] Failed to read voltage: {e}")
 
-        # 测试 5: 读取 DI 状态
-        print("\n--- 测试 5: 读取 DI 状态 (200Bh:05h) ---")
+        # Test 5: Read DI status
+        print("\n--- Test 5: Read DI status (200Bh:05h) ---")
         try:
             di_state = modbus.read_register(Z4_SLAVE_ID, Registers.DI_PHYSICAL_STATE.address)
-            print(f"[PASS] DI 状态: 0x{di_state:04X}")
-            print(f"       DI1: {'高' if di_state & 0x01 else '低'}")
-            print(f"       DI2: {'高' if di_state & 0x02 else '低'}")
-            print(f"       DI3: {'高' if di_state & 0x04 else '低'}")
+            print(f"[PASS] DI status: 0x{di_state:04X}")
+            print(f"       DI1: {'High' if di_state & 0x01 else 'Low'}")
+            print(f"       DI2: {'High' if di_state & 0x02 else 'Low'}")
+            print(f"       DI3: {'High' if di_state & 0x04 else 'Low'}")
         except Exception as e:
-            print(f"[WARN] 读取 DI 状态失败: {e}")
+            print(f"[WARN] Failed to read DI status: {e}")
 
-        # 测试 6: 读取电机驱动状态
-        print("\n--- 测试 6: 读取驱动状态 (200Bh:01h) ---")
+        # Test 6: Read motor driver status
+        print("\n--- Test 6: Read driver status (200Bh:01h) ---")
         try:
             driver_status = modbus.read_register(Z4_SLAVE_ID, 0x01DE)
             status_names = {
@@ -157,24 +157,24 @@ def test_connection(port: str) -> bool:
                 12: "Error"
             }
             status_name = status_names.get(driver_status, f"Unknown ({driver_status})")
-            print(f"[PASS] 驱动状态: {status_name}")
+            print(f"[PASS] Driver status: {status_name}")
         except Exception as e:
-            print(f"[WARN] 读取驱动状态失败: {e}")
+            print(f"[WARN] Failed to read driver status: {e}")
 
         serial_port.close()
         return True
 
     except Exception as e:
-        print(f"\n[FAIL] 连接失败: {e}")
+        print(f"\n[FAIL] Connection failed: {e}")
         import traceback
         traceback.print_exc()
         return False
 
 
 def test_initialization(port: str) -> bool:
-    """测试 Z4 电机初始化"""
+    """Test the Z4 motor initialization"""
     print("\n" + "=" * 60)
-    print(" Z4 轴参数初始化测试")
+    print(" Z4 axis parameter initialization test")
     print("=" * 60)
 
     try:
@@ -187,78 +187,78 @@ def test_initialization(port: str) -> bool:
 
         modbus = ModbusClient(serial_port)
 
-        # 获取 Z4 配置
+        # Get the Z4 configuration
         config = DEFAULT_AXIS_CONFIGS[AxisName.Z4]
 
-        print(f"\nZ4 轴配置:")
-        print(f"  从站地址: {config.slave_id}")
-        print(f"  电机型号: {config.model}")
-        print(f"  电机功率: {config.motor_power}W")
-        print(f"  抱闸: {'有' if config.has_brake else '无'}")
-        print(f"  丝杠导程: {config.ball_screw_lead}mm")
-        print(f"  最大速度: {config.max_velocity}mm/s")
-        print(f"  编码器分辨率: {config.encoder_resolution}")
+        print(f"\nZ4 axis configuration:")
+        print(f"  Slave address: {config.slave_id}")
+        print(f"  Motor model: {config.model}")
+        print(f"  Motor power: {config.motor_power}W")
+        print(f"  Brake: {'Yes' if config.has_brake else 'No'}")
+        print(f"  Ball screw lead: {config.ball_screw_lead}mm")
+        print(f"  Max speed: {config.max_velocity}mm/s")
+        print(f"  Encoder resolution: {config.encoder_resolution}")
 
-        # 初始化电机参数
-        print("\n正在初始化电机参数...")
+        # Initialize motor parameters
+        print("\nInitializing motor parameters...")
 
-        # 写入回零超时
+        # Write homing timeout
         modbus.write_register(Z4_SLAVE_ID, Registers.HOMING_TIMEOUT.address, config.homing_timeout)
-        print(f"  写入回零超时: {config.homing_timeout}ms")
+        print(f"  Write homing timeout: {config.homing_timeout}ms")
 
-        # 写入堵转参数
+        # Write blocking parameters
         modbus.write_register(Z4_SLAVE_ID, Registers.BLOCKING_TORQUE.address, config.blocking_torque)
-        print(f"  写入堵转扭矩: {config.blocking_torque}")
+        print(f"  Write blocking torque: {config.blocking_torque}")
 
         modbus.write_register(Z4_SLAVE_ID, Registers.BLOCKING_TIME.address, config.blocking_time)
-        print(f"  写入堵转时间: {config.blocking_time}ms")
+        print(f"  Write blocking time: {config.blocking_time}ms")
 
-        # 写入 DI 配置
+        # Write DI configuration
         if config.di2_function is not None:
             modbus.write_register(Z4_SLAVE_ID, Registers.DI2_FUNCTION.address, config.di2_function)
             modbus.write_register(Z4_SLAVE_ID, Registers.DI2_LOGIC.address, config.di2_logic)
-            print(f"  写入 DI2: 功能={config.di2_function}, 逻辑={config.di2_logic}")
+            print(f"  Write DI2: function={config.di2_function}, logic={config.di2_logic}")
 
         if config.di3_function is not None:
             modbus.write_register(Z4_SLAVE_ID, Registers.DI3_FUNCTION.address, config.di3_function)
             modbus.write_register(Z4_SLAVE_ID, Registers.DI3_LOGIC.address, config.di3_logic)
-            print(f"  写入 DI3: 功能={config.di3_function}, 逻辑={config.di3_logic}")
+            print(f"  Write DI3: function={config.di3_function}, logic={config.di3_logic}")
 
         time.sleep(0.2)
-        print("[PASS] 参数写入完成")
+        print("[PASS] Parameter writing complete")
 
-        # 验证关键参数
-        print("\n验证已写入参数:")
+        # Verify key parameters
+        print("\nVerifying written parameters:")
 
-        # 回零超时
+        # Homing timeout
         homing_timeout = modbus.read_register(Z4_SLAVE_ID, Registers.HOMING_TIMEOUT.address)
         expected = config.homing_timeout
         status = "[PASS]" if homing_timeout == expected else "[FAIL]"
-        print(f"  {status} 回零超时: {homing_timeout}ms (期望: {expected}ms)")
+        print(f"  {status} Homing timeout: {homing_timeout}ms (expected: {expected}ms)")
 
-        # 堵转扭矩
+        # Blocking torque
         blocking_torque = modbus.read_register(Z4_SLAVE_ID, Registers.BLOCKING_TORQUE.address)
         expected = config.blocking_torque
         status = "[PASS]" if blocking_torque == expected else "[FAIL]"
-        print(f"  {status} 堵转扭矩: {blocking_torque} (期望: {expected})")
+        print(f"  {status} Blocking torque: {blocking_torque} (expected: {expected})")
 
-        # DI2 功能
+        # DI2 function
         di2_func = modbus.read_register(Z4_SLAVE_ID, Registers.DI2_FUNCTION.address)
         expected = config.di2_function
         status = "[PASS]" if di2_func == expected else "[FAIL]"
-        print(f"  {status} DI2 功能: {di2_func} (期望: {expected})")
+        print(f"  {status} DI2 function: {di2_func} (expected: {expected})")
 
-        # DI3 功能
+        # DI3 function
         di3_func = modbus.read_register(Z4_SLAVE_ID, Registers.DI3_FUNCTION.address)
         expected = config.di3_function
         status = "[PASS]" if di3_func == expected else "[FAIL]"
-        print(f"  {status} DI3 功能: {di3_func} (期望: {expected})")
+        print(f"  {status} DI3 function: {di3_func} (expected: {expected})")
 
         serial_port.close()
         return True
 
     except Exception as e:
-        print(f"\n[FAIL] 初始化失败: {e}")
+        print(f"\n[FAIL] Initialization failed: {e}")
         import traceback
         traceback.print_exc()
         return False
@@ -266,26 +266,26 @@ def test_initialization(port: str) -> bool:
 
 def main():
     print("=" * 60)
-    print(" Z4 轴电机连接和初始化测试")
+    print(" Z4 axis motor connection and initialization test")
     print("=" * 60)
 
-    # 查找串口
+    # Find the serial port
     port = find_serial_port()
     if not port:
         sys.exit(1)
 
-    # 测试连接
+    # Test the connection
     if not test_connection(port):
-        print("\n连接测试失败，终止后续测试")
+        print("\nConnection test failed, aborting subsequent tests")
         sys.exit(1)
 
-    # 测试初始化
+    # Test the initialization
     if not test_initialization(port):
-        print("\n初始化测试失败")
+        print("\nInitialization test failed")
         sys.exit(1)
 
     print("\n" + "=" * 60)
-    print(" 所有测试通过!")
+    print(" All tests passed!")
     print("=" * 60)
 
 

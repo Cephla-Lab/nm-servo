@@ -1,1 +1,1 @@
-"""串口通信模块测试"""
+"""Serial communication module tests"""

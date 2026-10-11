@@ -1,102 +1,102 @@
-# 测试报告: TC-L2-001 CRC-16 校验
+# Test Report: TC-L2-001 CRC-16 Checksum
 
-## 测试信息
+## Test Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试用例编号 | TC-L2-001 |
-| 测试名称 | CRC-16 校验 |
-| 测试层级 | Layer 2 - Modbus RTU 协议层 |
-| 测试日期 | 2026-01-09 |
-| 测试设备 | /dev/ttyUSB0 (FT232R USB UART) |
-| 波特率 | 115200 |
+| Test Case ID | TC-L2-001 |
+| Test Name | CRC-16 Checksum |
+| Test Layer | Layer 2 - Modbus RTU Protocol Layer |
+| Test Date | 2026-01-09 |
+| Test Device | /dev/ttyUSB0 (FT232R USB UART) |
+| Baud Rate | 115200 |
 
 ---
 
-## 测试目的
+## Test Objective
 
-验证 Modbus RTU 协议的 CRC-16 校验功能，包括：
-- CRC 计算正确性
-- CRC 验证功能
-- 已知向量验证
+Verify the CRC-16 checksum functionality of the Modbus RTU protocol, including:
+- CRC calculation correctness
+- CRC verification functionality
+- Known-vector validation
 
 ---
 
-## 测试执行结果
+## Test Execution Results
 
-### 测试 1: CRC 计算正确性
+### Test 1: CRC Calculation Correctness
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试数据** | `03 03 03 81 00 01` (读 Z 轴状态字请求) |
-| **预期 CRC** | `D5 84` |
-| **计算 CRC** | `D5 84` |
-| **测试状态** | **通过** |
+| **Test Data** | `03 03 03 81 00 01` (read Z-axis status word request) |
+| **Expected CRC** | `D5 84` |
+| **Calculated CRC** | `D5 84` |
+| **Test Status** | **Pass** |
 
 ```python
 from servo_service.modbus import ModbusRTU
 
 data = bytes([0x03, 0x03, 0x03, 0x81, 0x00, 0x01])
 crc = ModbusRTU.calculate_crc(data)
-# 计算结果: 0x84D5
-# 低字节在前: D5 84
+# Result: 0x84D5
+# Low byte first: D5 84
 ```
 
 ---
 
-### 测试 2: CRC 验证功能
+### Test 2: CRC Verification Functionality
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试数据** | `03 03 02 12 60 CD 0C` (Z 轴状态字响应) |
-| **验证结果** | CRC 校验通过 |
-| **测试状态** | **通过** |
+| **Test Data** | `03 03 02 12 60 CD 0C` (Z-axis status word response) |
+| **Verification Result** | CRC check passed |
+| **Test Status** | **Pass** |
 
 ```python
 frame = bytes([0x03, 0x03, 0x02, 0x12, 0x60, 0xCD, 0x0C])
 is_valid = ModbusRTU.verify_crc(frame)
-# 结果: True
+# Result: True
 ```
 
 ---
 
-### 测试 3: 已知向量验证
+### Test 3: Known-Vector Validation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 使用多个已知正确的 CRC 向量验证算法 |
-| **测试状态** | **通过** |
+| **Test Objective** | Validate the algorithm using multiple known-correct CRC vectors |
+| **Test Status** | **Pass** |
 
-| 数据 (HEX) | 预期 CRC | 计算 CRC | 结果 |
+| Data (HEX) | Expected CRC | Calculated CRC | Result |
 |------------|----------|----------|------|
-| 01 03 03 81 00 01 | D4 66 | D4 66 | 通过 |
-| 02 03 03 81 00 01 | D4 55 | D4 55 | 通过 |
-| 03 03 03 81 00 01 | D5 84 | D5 84 | 通过 |
-| 03 03 03 A7 00 02 | 74 4E | 74 4E | 通过 |
+| 01 03 03 81 00 01 | D4 66 | D4 66 | Pass |
+| 02 03 03 81 00 01 | D4 55 | D4 55 | Pass |
+| 03 03 03 81 00 01 | D5 84 | D5 84 | Pass |
+| 03 03 03 A7 00 02 | 74 4E | 74 4E | Pass |
 
 ---
 
-## 测试结果汇总
+## Test Results Summary
 
-| 序号 | 测试项 | 结果 | 备注 |
+| No. | Test Item | Result | Notes |
 |------|--------|------|------|
-| 1 | CRC 计算 | **通过** | 结果正确 |
-| 2 | CRC 验证 | **通过** | 验证通过 |
-| 3 | 已知向量 | **通过** | 4 个向量全部正确 |
+| 1 | CRC Calculation | **Pass** | Correct result |
+| 2 | CRC Verification | **Pass** | Verification passed |
+| 3 | Known Vectors | **Pass** | All 4 vectors correct |
 
-**总计: 3 项测试，全部通过**
+**Total: 3 tests, all passed**
 
 ---
 
-## CRC-16 算法说明
+## CRC-16 Algorithm Notes
 
-### Modbus CRC-16 特点
+### Modbus CRC-16 Characteristics
 
-- 多项式: 0xA001 (反转的 0x8005)
-- 初始值: 0xFFFF
-- 结果处理: 低字节在前，高字节在后
+- Polynomial: 0xA001 (reversed 0x8005)
+- Initial value: 0xFFFF
+- Result handling: low byte first, high byte last
 
-### 计算示例
+### Calculation Example
 
 ```python
 def calculate_crc(data: bytes) -> int:
@@ -113,16 +113,16 @@ def calculate_crc(data: bytes) -> int:
 
 ---
 
-## 结论
+## Conclusion
 
-**测试结果: 通过 (3/3)**
+**Test Result: Pass (3/3)**
 
-CRC-16 校验功能工作正常：
+The CRC-16 checksum functionality works correctly:
 
-1. **计算正确性**: CRC 计算结果与预期完全一致
-2. **验证功能**: 能正确验证接收帧的 CRC
-3. **算法标准**: 符合 Modbus RTU 标准 CRC-16 规范
+1. **Calculation correctness**: The CRC calculation result matches the expected value exactly
+2. **Verification functionality**: Correctly verifies the CRC of received frames
+3. **Algorithm standard**: Conforms to the Modbus RTU standard CRC-16 specification
 
 ---
 
-*测试报告结束*
+*End of test report*

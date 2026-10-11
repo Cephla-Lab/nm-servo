@@ -1,7 +1,8 @@
 """
-电机控制模块
+Motor control module
 
-提供伺服电机控制功能，包括状态机、寄存器定义、运动控制等。
+Provides servo motor control functionality, including the state machine,
+register definitions, motion control, and more.
 """
 
 from .motor import Motor, MotorError, MotorStateError, MotorStatus, MotorTimeoutError

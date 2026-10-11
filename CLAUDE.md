@@ -18,13 +18,13 @@ This repository contains documentation and resources for developing servo motor 
 
 | Axis | Slave ID | Model | Encoder | Lead | Stroke | Brake | Homing | Polarity |
 |------|----------|-------|---------|------|--------|-------|--------|----------|
-| **Z4** | **4** | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10mm | 0-61mm | Yes (DO1) | Method 17 | 0x00 |
+| **Z4** | **4** | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10mm | 0-61mm | Yes (DO1) | Method 18 | **0x80** |
 | Y2 | 2 | CFG5 | 10000 | 10mm | 0-102mm | No | Method 17 | **0xC0** |
 | Z3 | 3 | CFG4 | 10000 | 10mm | 0-61mm | Yes (DO1) | Method 17 | 0x00 |
 
 **Note:** Address 1 is reserved for future X axis.
 
-**Polarity (607Eh):** Y2轴需要设置极性0xC0（位置+速度都反向）以修正回零方向。
+**Polarity (607Eh):** The Y2 axis needs polarity 0xC0 (both position and velocity inverted) to correct the homing direction.
 
 ---
 
@@ -523,108 +523,108 @@ Motor_Accel(rpm/ms) = (Shaft_Accel × Gear_Ratio × 1000) / (Encoder_Resolution 
 
 ---
 
-## 重要: CiA402 对象索引到 Modbus 地址映射
+## Important: CiA402 Object Index to Modbus Address Mapping
 
-### 地址映射说明
+### About the Address Mapping
 
-NiMotion 驱动器的 CiA402 对象索引到 Modbus 地址的映射 **没有简单的计算公式**。每个寄存器的地址需要查阅 NiMotion 手册确认。
+The mapping from CiA402 object indexes to Modbus addresses in the NiMotion drive **has no simple calculation formula**. Each register address must be confirmed against the NiMotion manual.
 
-**常见错误**: 假设地址映射遵循线性规则 (如 `Modbus地址 = (对象索引 - 0x6000) * 0x10`)，这是错误的。
+**Common mistake**: Assuming the address mapping follows a linear rule (e.g., `Modbus address = (object index - 0x6000) * 0x10`). This is wrong.
 
-### 验证过的寄存器地址映射表
+### Verified Register Address Mapping Table
 
-以下地址已通过实际硬件测试验证:
+The following addresses have been verified through actual hardware testing:
 
-#### 控制与状态寄存器
+#### Control and Status Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 控制字 | 6040h | 0380h | UINT16 | RW |
-| 状态字 | 6041h | 0381h | UINT16 | RO |
-| 错误码 | 603Fh | 0382h | UINT16 | RO |
-| 操作模式设置 | 6060h | **03C2h** | INT8 | RW |
-| 操作模式显示 | 6061h | **03C3h** | INT8 | RO |
+| Control Word | 6040h | 0380h | UINT16 | RW |
+| Status Word | 6041h | 0381h | UINT16 | RO |
+| Error Code | 603Fh | 0382h | UINT16 | RO |
+| Operation Mode Set | 6060h | **03C2h** | INT8 | RW |
+| Operation Mode Display | 6061h | **03C3h** | INT8 | RO |
 
-#### 位置控制寄存器
+#### Position Control Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 实际位置 | 6064h | **03C8h** | INT32 | RO |
-| 目标位置 | 607Ah | **03E7h** | INT32 | RW |
-| 跟随误差 | 60F4h | **0440h** | INT32 | RO |
+| Actual Position | 6064h | **03C8h** | INT32 | RO |
+| Target Position | 607Ah | **03E7h** | INT32 | RW |
+| Following Error | 60F4h | **0440h** | INT32 | RO |
 
-#### 速度控制寄存器
+#### Velocity Control Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 实际速度 | 606Ch | **03D5h** | INT32 | RO |
-| 目标速度 | 60FFh | **0448h** | INT32 | RW |
-| 轮廓速度 | 6081h | **03F8h** | UINT32 | RW |
+| Actual Velocity | 606Ch | **03D5h** | INT32 | RO |
+| Target Velocity | 60FFh | **0448h** | INT32 | RW |
+| Profile Velocity | 6081h | **03F8h** | UINT32 | RW |
 
-#### 加减速寄存器
+#### Acceleration/Deceleration Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 轮廓加速度 | 6083h | **03FCh** | UINT32 | RW |
-| 轮廓减速度 | 6084h | **03FEh** | UINT32 | RW |
-| 快速停止减速度 | 6085h | **0400h** | UINT32 | RW |
+| Profile Acceleration | 6083h | **03FCh** | UINT32 | RW |
+| Profile Deceleration | 6084h | **03FEh** | UINT32 | RW |
+| Quick Stop Deceleration | 6085h | **0400h** | UINT32 | RW |
 
-#### 转矩控制寄存器
+#### Torque Control Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 目标转矩 | 6071h | **03DBh** | INT16 | RW |
-| 实际转矩 | 6077h | **03E3h** | INT16 | RO |
+| Target Torque | 6071h | **03DBh** | INT16 | RW |
+| Actual Torque | 6077h | **03E3h** | INT16 | RO |
 
-#### 回零控制寄存器
+#### Homing Control Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 回零方式 | 6098h | **0416h** | INT8 | RW |
-| 回零高速 | 6099h:01 | **0417h** | UINT32 | RW |
-| 回零低速 | 6099h:02 | **0419h** | UINT32 | RW |
-| 回零加速度 | 609Ah | **041Bh** | UINT32 | RW |
+| Homing Method | 6098h | **0416h** | INT8 | RW |
+| Homing High Speed | 6099h:01 | **0417h** | UINT32 | RW |
+| Homing Low Speed | 6099h:02 | **0419h** | UINT32 | RW |
+| Homing Acceleration | 609Ah | **041Bh** | UINT32 | RW |
 
-#### 数字 IO 寄存器
+#### Digital IO Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 数字输入 | 60FDh | **0447h** | UINT32 | RO |
-| 数字输出 | 60FEh | **0449h** | UINT32 | RW |
+| Digital Inputs | 60FDh | **0447h** | UINT32 | RO |
+| Digital Outputs | 60FEh | **0449h** | UINT32 | RW |
 
-#### 编码器/减速比寄存器
+#### Encoder / Gear Ratio Registers
 
-| 寄存器 | CiA402 索引 | Modbus 地址 | 类型 | 访问 |
+| Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| 编码器分辨率-分子 | 608Fh:01 | **0406h** | UINT32 | RW |
-| 编码器分辨率-分母 | 608Fh:02 | **0408h** | UINT32 | RW |
-| 减速比-分子 | 6091h:01 | **040Ch** | UINT32 | RW |
-| 减速比-分母 | 6091h:02 | **040Eh** | UINT32 | RW |
+| Encoder Resolution - Numerator | 608Fh:01 | **0406h** | UINT32 | RW |
+| Encoder Resolution - Denominator | 608Fh:02 | **0408h** | UINT32 | RW |
+| Gear Ratio - Numerator | 6091h:01 | **040Ch** | UINT32 | RW |
+| Gear Ratio - Denominator | 6091h:02 | **040Eh** | UINT32 | RW |
 
-### 32 位寄存器读写注意事项
+### Notes on Reading/Writing 32-bit Registers
 
-**重要**: 经实际硬件验证 (2026-01-10)，NiMotion 驱动器使用**大端序** (Big Endian):
-- 高字 (High Word): 基础地址 (低地址)
-- 低字 (Low Word): 基础地址 + 1 (高地址)
+**Important**: Verified on actual hardware (2026-01-10), the NiMotion drive uses **Big Endian**:
+- High Word: base address (lower address)
+- Low Word: base address + 1 (higher address)
 
-读取示例 (读取实际位置 6064h):
+Read example (reading actual position 6064h):
 ```python
-high = read_register(slave, 0x03C8)  # 高字在低地址
-low = read_register(slave, 0x03C9)   # 低字在高地址
+high = read_register(slave, 0x03C8)  # High word at lower address
+low = read_register(slave, 0x03C9)   # Low word at higher address
 value = (high << 16) | low
 ```
 
-写入示例 (写入目标位置 607Ah):
+Write example (writing target position 607Ah):
 ```python
-write_register(slave, 0x03E7, (target >> 16) & 0xFFFF)  # 高字在低地址
-write_register(slave, 0x03E8, target & 0xFFFF)          # 低字在高地址
+write_register(slave, 0x03E7, (target >> 16) & 0xFFFF)  # High word at lower address
+write_register(slave, 0x03E8, target & 0xFFFF)          # Low word at higher address
 ```
 
-使用 write_multiple_registers 写入:
+Writing with write_multiple_registers:
 ```python
 high = (value >> 16) & 0xFFFF
 low = value & 0xFFFF
-write_multiple_registers(slave, address, [high, low])  # 大端序: 高字在前
+write_multiple_registers(slave, address, [high, low])  # Big endian: high word first
 ```
 
 ---
@@ -2503,278 +2503,278 @@ Only available in asynchronous mode.
 
 ---
 
-## 实际测试经验总结 (2026-01-10)
+## Summary of Practical Testing Experience (2026-01-10)
 
-本章节记录通过实际硬件测试验证的重要发现，这些内容与官方手册可能存在差异。
+This section records important findings verified through actual hardware testing. These may differ from the official manual.
 
-### 1. 32位寄存器字节序
+### 1. 32-bit Register Byte Order
 
-**关键发现**: NiMotion 驱动器使用**大端序** (Big Endian)，而非手册中描述的小端序。
+**Key finding**: The NiMotion drive uses **Big Endian**, not the little endian described in the manual.
 
-| 地址 | 内容 |
+| Address | Content |
 |------|------|
-| 基础地址 | 高字 (High Word) |
-| 基础地址 + 1 | 低字 (Low Word) |
+| Base address | High Word |
+| Base address + 1 | Low Word |
 
 ```python
-# 正确的读取方式 (大端序)
+# Correct read approach (big endian)
 values = read_holding_registers(slave, address, 2)
 value = (values[0] << 16) | values[1]
 
-# 正确的写入方式 (大端序)
+# Correct write approach (big endian)
 high = (value >> 16) & 0xFFFF
 low = value & 0xFFFF
 write_multiple_registers(slave, address, [high, low])
 ```
 
-**错误示例** (会导致读取值异常):
+**Incorrect example** (causes abnormal read values):
 ```python
-# 错误的小端序读取
-value = (values[1] << 16) | values[0]  # 会得到错误的值!
+# Incorrect little-endian read
+value = (values[1] << 16) | values[0]  # Produces the wrong value!
 ```
 
-### 2. 运动模式单位说明
+### 2. Motion Mode Units
 
-#### PP 模式 (Profile Position)
+#### PP Mode (Profile Position)
 
-| 参数 | 寄存器 | 单位 | 说明 |
+| Parameter | Register | Unit | Notes |
 |------|--------|------|------|
-| 目标位置 | 607Ah (0x03E7) | user units | 编码器脉冲 |
-| 实际位置 | 6064h (0x03C8) | user units | 编码器脉冲 |
-| 轮廓速度 | 6081h (0x03F8) | user units/s | **不是 RPM!** |
-| 轮廓加速度 | 6083h (0x03FC) | user units/s² | |
-| 轮廓减速度 | 6084h (0x03FE) | user units/s² | |
+| Target Position | 607Ah (0x03E7) | user units | Encoder pulses |
+| Actual Position | 6064h (0x03C8) | user units | Encoder pulses |
+| Profile Velocity | 6081h (0x03F8) | user units/s | **Not RPM!** |
+| Profile Acceleration | 6083h (0x03FC) | user units/s² | |
+| Profile Deceleration | 6084h (0x03FE) | user units/s² | |
 
-#### PV 模式 (Profile Velocity)
+#### PV Mode (Profile Velocity)
 
-| 参数 | 寄存器 | 单位 | 说明 |
+| Parameter | Register | Unit | Notes |
 |------|--------|------|------|
-| 目标速度 | 60FFh (0x0448) | user units/s | **不是 RPM!** |
-| 实际速度 | 606Ch (0x03D5) | RPM | 实际速度用 RPM |
-| 轮廓加速度 | 6083h (0x03FC) | user units/s² | |
-| 轮廓减速度 | 6084h (0x03FE) | user units/s² | |
+| Target Velocity | 60FFh (0x0448) | user units/s | **Not RPM!** |
+| Actual Velocity | 606Ch (0x03D5) | RPM | Actual velocity is in RPM |
+| Profile Acceleration | 6083h (0x03FC) | user units/s² | |
+| Profile Deceleration | 6084h (0x03FE) | user units/s² | |
 
-### 3. 单位换算公式
+### 3. Unit Conversion Formulas
 
-假设 encoder_resolution = 10000 (脉冲/圈):
+Assuming encoder_resolution = 10000 (pulses/rev):
 
 ```
-# 速度换算
+# Velocity conversion
 RPM = velocity_user_units × 60 / encoder_resolution
 velocity_user_units = RPM × encoder_resolution / 60
 
-# 示例
+# Example
 50000 user units/s = 50000 × 60 / 10000 = 300 RPM
 300 RPM = 300 × 10000 / 60 = 50000 user units/s
 ```
 
-### 4. CiA402 状态机验证结果
+### 4. CiA402 State Machine Verification Results
 
-状态转换命令序列 (已验证):
+State transition command sequence (verified):
 
 ```python
-# 使能序列
+# Enable sequence
 SHUTDOWN = 0x0006       # → Ready to switch on
 SWITCH_ON = 0x0007      # → Switched on
 ENABLE_OPERATION = 0x000F  # → Operation enabled
 
-# PP 模式触发运动
-START_ABSOLUTE = 0x001F    # 绝对位置运动
-START_RELATIVE = 0x005F    # 相对位置运动
+# PP mode motion trigger
+START_ABSOLUTE = 0x001F    # Absolute position move
+START_RELATIVE = 0x005F    # Relative position move
 
-# PV 模式 Halt 停止
+# PV mode Halt stop
 HALT = 0x010F              # Enable + Halt bit
 ```
 
-### 5. 测试通过的功能
+### 5. Verified Features
 
-| 测试 | 结果 | 备注 |
+| Test | Result | Notes |
 |------|------|------|
-| PP 模式位置运动 | 7/7 通过 | 位置误差 ±4 脉冲 |
-| PV 模式速度运动 | 8/8 通过 | 速度精度 < 1% |
-| CiA402 状态机 | 通过 | 所有状态转换正确 |
-| Halt 停止功能 | 通过 | 0.69 秒内停止 |
-| 32位寄存器读写 | 通过 | 使用大端序 |
+| PP mode position motion | 7/7 passed | Position error ±4 pulses |
+| PV mode velocity motion | 8/8 passed | Velocity accuracy < 1% |
+| CiA402 state machine | Passed | All state transitions correct |
+| Halt stop function | Passed | Stops within 0.69 seconds |
+| 32-bit register read/write | Passed | Using big endian |
 
-### 6. 常见错误及解决方案
+### 6. Common Errors and Solutions
 
-| 问题 | 原因 | 解决方案 |
+| Issue | Cause | Solution |
 |------|------|---------|
-| 速度读取值异常大 (如 130000000) | 32位字节序错误 | 使用大端序读取 |
-| 位置值为负数且很大 | 32位字节序错误 | 使用大端序读取 |
-| 参数写入后读回不匹配 | 32位字节序错误 | 使用大端序写入 |
-| 电机不运动但状态正确 | 硬件未上电或编码器未配置 | 检查主电源和编码器 |
+| Abnormally large velocity read value (e.g., 130000000) | 32-bit byte order error | Read using big endian |
+| Position value negative and very large | 32-bit byte order error | Read using big endian |
+| Read-back does not match after writing parameter | 32-bit byte order error | Write using big endian |
+| Motor does not move but status is correct | Hardware not powered or encoder not configured | Check main power and encoder |
 
-### 7. 测试脚本位置
+### 7. Test Script Locations
 
 ```
 tests/integration/
-├── test_l4_001_pp_mode.py   # PP 模式位置运动测试
-└── test_l4_002_pv_mode.py   # PV 模式速度运动测试
+├── test_l4_001_pp_mode.py   # PP mode position motion test
+└── test_l4_002_pv_mode.py   # PV mode velocity motion test
 ```
 
-运行测试:
+Run tests:
 ```bash
 python3 tests/integration/test_l4_001_pp_mode.py --auto
 python3 tests/integration/test_l4_002_pv_mode.py --auto
 ```
 
-### 8. DI (数字输入) 配置经验
+### 8. DI (Digital Input) Configuration Experience
 
-#### 重要寄存器地址
+#### Important Register Addresses
 
-| 功能 | 寄存器 | Modbus 地址 | 说明 |
+| Function | Register | Modbus Address | Notes |
 |------|--------|-------------|------|
-| DI 物理状态监控 | 200Bh:05h | **0x01E2** | 位0=DI1, 位1=DI2, 位2=DI3 |
-| DO 物理状态监控 | 200Bh:06h | 0x01E3 | 位0=DO1 |
-| DI1 功能 | 2003h:03h | 0x00D5 | |
-| DI1 逻辑 | 2003h:04h | 0x00D6 | |
-| DI2 功能 | 2003h:05h | 0x00D7 | |
-| DI2 逻辑 | 2003h:06h | 0x00D8 | |
-| DI3 功能 | 2003h:07h | 0x00D9 | |
-| DI3 逻辑 | 2003h:08h | 0x00DA | |
+| DI physical state monitor | 200Bh:05h | **0x01E2** | bit0=DI1, bit1=DI2, bit2=DI3 |
+| DO physical state monitor | 200Bh:06h | 0x01E3 | bit0=DO1 |
+| DI1 function | 2003h:03h | 0x00D5 | |
+| DI1 logic | 2003h:04h | 0x00D6 | |
+| DI2 function | 2003h:05h | 0x00D7 | |
+| DI2 logic | 2003h:06h | 0x00D8 | |
+| DI3 function | 2003h:07h | 0x00D9 | |
+| DI3 logic | 2003h:08h | 0x00DA | |
 
-**注意**: DI 监控寄存器是 0x01E2，不是 0x01E3！
+**Note**: The DI monitor register is 0x01E2, not 0x01E3!
 
-#### DI 功能编号
+#### DI Function Numbers
 
-| 功能编号 | 说明 |
+| Function Number | Description |
 |----------|------|
-| 0 | 未定义 |
-| 1 | 电机使能 (NiMotion 模式) |
-| 2 | 报警复位 |
-| 14 | **正限位开关** |
-| 15 | **负限位开关** |
-| 31 | **原点开关** |
+| 0 | Undefined |
+| 1 | Motor enable (NiMotion mode) |
+| 2 | Alarm reset |
+| 14 | **Positive limit switch** |
+| 15 | **Negative limit switch** |
+| 31 | **Home switch** |
 
-#### DI 逻辑选项
+#### DI Logic Options
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| 0 | 低电平有效 (常用于 NO 型限位开关) |
-| 1 | 高电平有效 |
-| 2 | 上升沿触发 |
-| 3 | 下降沿触发 |
+| 0 | Active low (commonly used for NO-type limit switches) |
+| 1 | Active high |
+| 2 | Rising edge |
+| 3 | Falling edge |
 
-#### Z 轴限位开关配置 (2026-01-12 验证)
+#### Z Axis Limit Switch Configuration (verified 2026-01-12)
 
-**注意**: 实际硬件接线与预期不同，已通过软件配置修正。
+**Note**: The actual hardware wiring differs from what was expected; corrected via software configuration.
 
 ```python
-# DI2 配置为负限位 (下限位) - 实际硬件接线
-write_register(0x03, 0x00D7, 15)  # 功能 = 15 (负限位)
-write_register(0x03, 0x00D8, 0)   # 逻辑 = 0 (低电平有效)
+# DI2 configured as negative limit (lower limit) - actual hardware wiring
+write_register(0x03, 0x00D7, 15)  # function = 15 (negative limit)
+write_register(0x03, 0x00D8, 0)   # logic = 0 (active low)
 
-# DI3 配置为正限位 (上限位) - 实际硬件接线
-write_register(0x03, 0x00D9, 14)  # 功能 = 14 (正限位)
-write_register(0x03, 0x00DA, 0)   # 逻辑 = 0 (低电平有效)
+# DI3 configured as positive limit (upper limit) - actual hardware wiring
+write_register(0x03, 0x00D9, 14)  # function = 14 (positive limit)
+write_register(0x03, 0x00DA, 0)   # logic = 0 (active low)
 ```
 
-#### 限位开关状态判断
+#### Determining Limit Switch State
 
-限位开关为常开 (NO) 型:
-- **触发时**: 开关闭合 → DI 低电平 → 对应位 = 0
-- **未触发时**: 开关断开 → DI 高电平 → 对应位 = 1
+Limit switches are normally open (NO) type:
+- **When triggered**: switch closes → DI low → corresponding bit = 0
+- **When not triggered**: switch opens → DI high → corresponding bit = 1
 
 ```python
-# 读取 DI 状态
+# Read DI state
 di_state = read_register(0x03, 0x01E2)
-di1 = bool(di_state & 0x0001)  # DI1 状态
-di2 = bool(di_state & 0x0002)  # DI2 状态 (负限位)
-di3 = bool(di_state & 0x0004)  # DI3 状态 (正限位)
+di1 = bool(di_state & 0x0001)  # DI1 state
+di2 = bool(di_state & 0x0002)  # DI2 state (negative limit)
+di3 = bool(di_state & 0x0004)  # DI3 state (positive limit)
 
-# 判断限位状态 (低电平有效)
-at_negative_limit = not di2  # DI2=0 表示在负限位
-at_positive_limit = not di3  # DI3=0 表示在正限位
+# Determine limit state (active low)
+at_negative_limit = not di2  # DI2=0 means at negative limit
+at_positive_limit = not di3  # DI3=0 means at positive limit
 ```
 
-### 9. 测试脚本位置 (更新)
+### 9. Test Script Locations (Updated)
 
 ```
 tests/integration/
-├── test_l4_001_pp_mode.py          # PP 模式位置运动测试
-├── test_l4_002_pv_mode.py          # PV 模式速度运动测试
-├── test_l4_003_homing.py           # 回零操作测试
-├── test_max_average_speed.py       # 最大平均速度测试
-├── test_gui_comprehensive.py       # GUI 界面综合测试
-├── test_motor_initialization.py    # 电机参数初始化测试
-├── diagnose_limit_switches.py      # 限位开关诊断
-└── detect_limit_switch_wiring.py   # 限位开关接线检测
+├── test_l4_001_pp_mode.py          # PP mode position motion test
+├── test_l4_002_pv_mode.py          # PV mode velocity motion test
+├── test_l4_003_homing.py           # Homing operation test
+├── test_max_average_speed.py       # Maximum average speed test
+├── test_gui_comprehensive.py       # Comprehensive GUI test
+├── test_motor_initialization.py    # Motor parameter initialization test
+├── diagnose_limit_switches.py      # Limit switch diagnostics
+└── detect_limit_switch_wiring.py   # Limit switch wiring detection
 ```
 
-#### 电机参数初始化测试用法
+#### Motor Parameter Initialization Test Usage
 
 ```bash
-# 初始化并验证 Z 轴参数
+# Initialize and verify Z axis parameters
 python3 tests/integration/test_motor_initialization.py --axis Z
 
-# 仅验证参数 (不执行初始化)
+# Verify parameters only (do not perform initialization)
 python3 tests/integration/test_motor_initialization.py --axis Z --verify-only
 ```
 
-### 10. 回零 (Homing) 注意事项
+### 10. Homing Notes
 
-#### CiA402 数字输入寄存器 (60FDh)
+#### CiA402 Digital Input Register (60FDh)
 
-| 位 | 说明 |
+| Bit | Description |
 |----|------|
-| Bit 0 | 负限位开关 (1=触发) |
-| Bit 1 | 正限位开关 (1=触发) |
-| Bit 2 | 原点开关 (1=触发) |
+| Bit 0 | Negative limit switch (1=triggered) |
+| Bit 1 | Positive limit switch (1=triggered) |
+| Bit 2 | Home switch (1=triggered) |
 
-**重要**: 60FDh 显示驱动器识别的逻辑状态，需要与物理 DI 状态 (0x01E2) 对照验证。
+**Important**: 60FDh shows the logical state recognized by the drive and must be cross-checked against the physical DI state (0x01E2).
 
-#### 回零方式
+#### Homing Methods
 
-| 方式 | 说明 | 需要的开关 |
+| Method | Description | Required Switch |
 |------|------|-----------|
-| 17 | 负限位回零 | 负限位开关 (DI 功能 15) |
-| 18 | 正限位回零 | 正限位开关 (DI 功能 14) |
-| 37 | 正方向堵转 | 无 |
-| 38 | 负方向堵转 | 无 |
+| 17 | Negative limit homing | Negative limit switch (DI function 15) |
+| 18 | Positive limit homing | Positive limit switch (DI function 14) |
+| 37 | Positive-direction blocking | None |
+| 38 | Negative-direction blocking | None |
 
-#### 回零失败排查
+#### Troubleshooting Homing Failures
 
-1. **检查 60FDh 状态**: 如果显示限位已触发，回零操作会立即失败
-2. **验证 DI 逻辑**: 物理状态和逻辑配置需要匹配
-3. **告警码 0x8610**: 回零超时，检查限位开关是否正确连接
+1. **Check 60FDh state**: If it shows a limit already triggered, the homing operation fails immediately
+2. **Verify DI logic**: The physical state and logic configuration must match
+3. **Alarm code 0x8610**: Homing timeout; check that the limit switches are correctly connected
 
-### 11. Z 轴最大平均速度测试 (2026-01-12)
+### 11. Z Axis Maximum Average Speed Test (2026-01-12)
 
-#### 测试条件
+#### Test Conditions
 
-| 参数 | 值 |
+| Parameter | Value |
 |------|------|
-| 测试行程 | 50mm (5mm ↔ 55mm) |
-| 设定最大速度 | 500 mm/s |
-| 实际有效行程 | 61mm (0mm ~ 61mm) |
+| Test stroke | 50mm (5mm ↔ 55mm) |
+| Set maximum speed | 500 mm/s |
+| Actual effective stroke | 61mm (0mm ~ 61mm) |
 
-#### 测试结果
+#### Test Results
 
-| 加速度 | 正向平均速度 | 反向平均速度 | 状态 |
+| Acceleration | Forward Avg Speed | Reverse Avg Speed | Status |
 |--------|-------------|-------------|------|
-| 500 mm/s² | ~62 mm/s | ~67 mm/s | 稳定 |
-| 2000 mm/s² | 81.1 mm/s | 103.0 mm/s | 稳定 |
-| **3000 mm/s²** | **110.6 mm/s** | **113.1 mm/s** | **最佳** |
-| 4000 mm/s² | - | - | 故障 |
+| 500 mm/s² | ~62 mm/s | ~67 mm/s | Stable |
+| 2000 mm/s² | 81.1 mm/s | 103.0 mm/s | Stable |
+| **3000 mm/s²** | **110.6 mm/s** | **113.1 mm/s** | **Best** |
+| 4000 mm/s² | - | - | Fault |
 
-#### 结论
+#### Conclusions
 
-- Z轴在 50mm 行程下的**最大稳定平均速度约为 110-113 mm/s**
-- 推荐使用**加速度 3000 mm/s²** 获得最佳性能
-- 4000 mm/s² 超出电机稳定工作范围，会导致故障
-- 正反向速度差异约 2.2%，非常均衡
+- The **maximum stable average speed of the Z axis over a 50mm stroke is about 110-113 mm/s**
+- Using **acceleration 3000 mm/s²** is recommended for best performance
+- 4000 mm/s² exceeds the motor's stable operating range and causes a fault
+- The forward/reverse speed difference is about 2.2%, very balanced
 
-#### 理论分析
+#### Theoretical Analysis
 
-- 50mm 行程不足以让电机加速到 500 mm/s 的最大速度
-- 要达到 500 mm/s 需要至少 83.3mm 的行程:
-  - 加速距离 = v²/(2a) = 500²/(2×3000) = 41.67mm
-  - 减速距离 = 41.67mm
-  - 总计 = 83.3mm
-- 当前运动为三角速度曲线 (无匀速段)
+- The 50mm stroke is not enough for the motor to accelerate to the maximum speed of 500 mm/s
+- Reaching 500 mm/s requires a stroke of at least 83.3mm:
+  - Acceleration distance = v²/(2a) = 500²/(2×3000) = 41.67mm
+  - Deceleration distance = 41.67mm
+  - Total = 83.3mm
+- The current motion is a triangular velocity profile (no constant-speed segment)
 
-#### 测试脚本
+#### Test Script
 
 ```bash
 python3 tests/integration/test_max_average_speed.py
@@ -2782,49 +2782,49 @@ python3 tests/integration/test_max_average_speed.py
 
 ---
 
-## 项目更新记录
+## Project Update History
 
 ### 2026-01-15
 
-**轴命名变更: Z1 → Z4**
-- Z1 轴重命名为 Z4 轴 (保持 Slave ID = 4 不变)
-- 更新所有相关代码、配置和文档
-- 受影响文件:
-  - `servo_service/high_level_api/axis_config.py` - AxisName 枚举和配置
-  - `servo_service/high_level_api/servo_service.py` - 默认轴设置
-  - `servo_service/__init__.py` - 示例代码
-  - `config.yaml` - 轴配置
-  - `app/i18n.py` - 国际化字符串
-  - `app/widgets/axis_panel.py` - 注释
-  - `tests/integration/test_z4_connection.py` - 从 test_z1_connection.py 重命名
-  - `tests/integration/test_z4_motion.py` - 从 test_z1_motion.py 重命名
-  - `README.md`, `CLAUDE.md` - 文档
+**Axis rename: Z1 → Z4**
+- Renamed the Z1 axis to Z4 (Slave ID = 4 unchanged)
+- Updated all related code, configuration, and documentation
+- Affected files:
+  - `servo_service/high_level_api/axis_config.py` - AxisName enum and configuration
+  - `servo_service/high_level_api/servo_service.py` - Default axis setting
+  - `servo_service/__init__.py` - Example code
+  - `config.yaml` - Axis configuration
+  - `app/i18n.py` - Internationalization strings
+  - `app/widgets/axis_panel.py` - Comments
+  - `tests/integration/test_z4_connection.py` - Renamed from test_z1_connection.py
+  - `tests/integration/test_z4_motion.py` - Renamed from test_z1_motion.py
+  - `README.md`, `CLAUDE.md` - Documentation
 
 ### 2026-01-14
 
-**Y2 轴回零方向修正**
-- 添加 `driver_polarity` 配置项到 AxisConfig
-- Y2 轴设置驱动器极性 0xC0 (位置+速度都反向)
-- 修正 Y2 轴回零方向问题
+**Y2 axis homing direction correction**
+- Added `driver_polarity` configuration option to AxisConfig
+- Set drive polarity 0xC0 for the Y2 axis (both position and velocity inverted)
+- Corrected the Y2 axis homing direction issue
 
-**轴命名规范化**
-- Y 轴重命名为 Y2 (Slave ID: 2)
-- Z 轴重命名为 Z3 (Slave ID: 3)
-- 更新所有相关代码和文档
+**Axis naming standardization**
+- Renamed the Y axis to Y2 (Slave ID: 2)
+- Renamed the Z axis to Z3 (Slave ID: 3)
+- Updated all related code and documentation
 
 ### 2026-01-12
 
-**Z 轴限位开关配置**
-- 验证 DI2 = 负限位, DI3 = 正限位 (与预期接线相反)
-- 更新 DI 配置以匹配实际硬件接线
-- 最大平均速度测试: 加速度 3000 mm/s² 时达到 ~110 mm/s
+**Z axis limit switch configuration**
+- Verified DI2 = negative limit, DI3 = positive limit (opposite of expected wiring)
+- Updated DI configuration to match actual hardware wiring
+- Maximum average speed test: reaches ~110 mm/s at acceleration 3000 mm/s²
 
 ### 2026-01-10
 
-**Z 轴回零功能验证**
-- 修正回零超时参数 (默认 0ms → 60000ms)
-- 验证堵转回零 (Method 38) 功能
-- 确认 32 位寄存器使用大端序
+**Z axis homing function verification**
+- Corrected the homing timeout parameter (default 0ms → 60000ms)
+- Verified blocking homing (Method 38) function
+- Confirmed 32-bit registers use big endian
 
 ---
 

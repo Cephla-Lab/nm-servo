@@ -1,7 +1,7 @@
 """
-串口通信模块
+Serial communication module
 
-提供串口设备发现、连接、读写等功能。
+Provides serial device discovery, connection, and read/write functionality.
 """
 
 from .exceptions import (
@@ -19,7 +19,7 @@ from .port_scanner import PortInfo, PortScanner
 from .serial_port import SerialPort
 
 __all__ = [
-    # 异常类
+    # Exception classes
     "SerialCommError",
     "SerialPortError",
     "PortNotFoundError",
@@ -29,9 +29,9 @@ __all__ = [
     "ReadTimeoutError",
     "WriteError",
     "PortConfigError",
-    # 串口扫描
+    # Port scanning
     "PortInfo",
     "PortScanner",
-    # 串口通信
+    # Serial communication
     "SerialPort",
 ]

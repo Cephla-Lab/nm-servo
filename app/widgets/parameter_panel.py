@@ -1,7 +1,7 @@
 """
-参数设置面板组件
+Parameter Settings Panel Component
 
-提供运动参数设置功能。
+Provides motion parameter configuration functionality.
 """
 
 import logging
@@ -27,12 +27,12 @@ logger = logging.getLogger(__name__)
 
 class ParameterPanel(QGroupBox):
     """
-    参数设置面板
+    Parameter settings panel
 
-    用于设置速度、加减速等运动参数。
+    Used to set motion parameters such as velocity and acceleration/deceleration.
     """
 
-    # 参数应用信号 (velocity, acceleration, deceleration)
+    # Parameters-applied signal (velocity, acceleration, deceleration)
     parameters_applied = pyqtSignal(float, float, float)
 
     def __init__(
@@ -41,24 +41,24 @@ class ParameterPanel(QGroupBox):
         parent: Optional[QWidget] = None,
     ) -> None:
         """
-        初始化参数面板
+        Initialize parameter panel
 
         Args:
-            service: 伺服服务实例
-            parent: 父组件
+            service: Servo service instance
+            parent: Parent widget
         """
         super().__init__(tr("param.title"), parent)
         self._service = service
         self._init_ui()
 
     def _init_ui(self) -> None:
-        """初始化界面"""
+        """Initialize interface"""
         layout = QVBoxLayout(self)
 
-        # 参数表单
+        # Parameter form
         self._form_layout = QFormLayout()
 
-        # 速度
+        # Velocity
         self._velocity_spin = QDoubleSpinBox()
         self._velocity_spin.setRange(0.1, 1000)
         self._velocity_spin.setValue(100)
@@ -67,7 +67,7 @@ class ParameterPanel(QGroupBox):
         self._velocity_label = tr("param.velocity")
         self._form_layout.addRow(self._velocity_label, self._velocity_spin)
 
-        # 加速度
+        # Acceleration
         self._accel_spin = QDoubleSpinBox()
         self._accel_spin.setRange(1, 5000)
         self._accel_spin.setValue(500)
@@ -76,7 +76,7 @@ class ParameterPanel(QGroupBox):
         self._accel_label = tr("param.acceleration")
         self._form_layout.addRow(self._accel_label, self._accel_spin)
 
-        # 减速度
+        # Deceleration
         self._decel_spin = QDoubleSpinBox()
         self._decel_spin.setRange(1, 5000)
         self._decel_spin.setValue(500)
@@ -87,7 +87,7 @@ class ParameterPanel(QGroupBox):
 
         layout.addLayout(self._form_layout)
 
-        # 应用按钮
+        # Apply buttons
         btn_layout = QHBoxLayout()
 
         self._apply_btn = QPushButton(tr("param.apply"))
@@ -100,13 +100,13 @@ class ParameterPanel(QGroupBox):
 
         layout.addLayout(btn_layout)
 
-        # 加载默认值按钮
+        # Load defaults button
         self._load_default_btn = QPushButton(tr("param.load_default"))
         self._load_default_btn.clicked.connect(self._load_defaults)
         layout.addWidget(self._load_default_btn)
 
     def _apply_parameters(self) -> None:
-        """应用参数到电机"""
+        """Apply parameters to the motor"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("param.connect_first"))
             return
@@ -120,18 +120,18 @@ class ParameterPanel(QGroupBox):
             self._service.set_acceleration(accel)
             self._service.set_deceleration(decel)
 
-            # 发出信号同步其他面板
+            # Emit signal to sync other panels
             self.parameters_applied.emit(velocity, accel, decel)
 
             QMessageBox.information(self, tr("common.success"), tr("param.applied"))
-            logger.info(f"参数已应用: 速度={velocity}, 加速度={accel}, 减速度={decel}")
+            logger.info(f"Parameters applied: velocity={velocity}, acceleration={accel}, deceleration={decel}")
 
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('param.apply_failed')}: {e}")
-            logger.error(f"应用参数失败: {e}")
+            logger.error(f"Failed to apply parameters: {e}")
 
     def _read_parameters(self) -> None:
-        """从电机读取当前参数"""
+        """Read current parameters from the motor"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("param.connect_first"))
             return
@@ -145,35 +145,35 @@ class ParameterPanel(QGroupBox):
             self._accel_spin.setValue(accel)
             self._decel_spin.setValue(decel)
 
-            logger.info(f"已读取参数: 速度={velocity:.1f}, 加速度={accel:.1f}, 减速度={decel:.1f}")
+            logger.info(f"Parameters read: velocity={velocity:.1f}, acceleration={accel:.1f}, deceleration={decel:.1f}")
             QMessageBox.information(
                 self, tr("common.success"),
                 tr("param.read_success_detail", vel=velocity, accel=accel, decel=decel)
             )
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('param.read_failed')}: {e}")
-            logger.error(f"读取参数失败: {e}")
+            logger.error(f"Failed to read parameters: {e}")
 
     def _load_defaults(self) -> None:
-        """加载默认值"""
+        """Load default values"""
         config = self._service.get_axis_config()
 
         self._velocity_spin.setValue(config.default_velocity)
         self._accel_spin.setValue(config.default_acceleration)
         self._decel_spin.setValue(config.default_deceleration)
 
-        logger.info("已加载默认参数")
+        logger.info("Default parameters loaded")
 
     def update_from_config(self) -> None:
-        """从配置更新显示"""
+        """Update display from configuration"""
         self._load_defaults()
 
     def refresh_texts(self) -> None:
-        """刷新界面文本"""
+        """Refresh interface text"""
         self.setTitle(tr("param.title"))
 
-        # 更新表单行标签 (需要重新设置)
-        # 由于 QFormLayout 不支持直接更新行标签，这里更新按钮文本
+        # Update form row labels (needs to be reset)
+        # Since QFormLayout does not support updating row labels directly, update button text here
         self._apply_btn.setText(tr("param.apply"))
         self._read_btn.setText(tr("param.read"))
         self._load_default_btn.setText(tr("param.load_default"))

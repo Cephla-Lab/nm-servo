@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-TC-L4-003: 回零操作测试 (V2)
+TC-L4-003: Homing operation test (V2)
 
-在确认限位开关配置正确后，重新测试回零功能
+Re-test the homing function after confirming the limit switch configuration is correct
 """
 
 import argparse
@@ -16,73 +16,73 @@ from servo_service.serial_comm import SerialPort
 
 
 class Reg:
-    """寄存器地址"""
+    """Register addresses"""
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     OP_MODE = 0x03C2
     OP_MODE_DISPLAY = 0x03C3
 
-    # 位置
+    # Position
     ACTUAL_POSITION = 0x03C8
     TARGET_POSITION = 0x03E7
 
-    # 速度
+    # Velocity
     TARGET_VELOCITY = 0x0448
     ACTUAL_VELOCITY = 0x03D5
 
-    # DI 监控
+    # DI monitoring
     DI_MONITOR = 0x01E2
     DIGITAL_INPUTS = 0x0447
 
-    # 回零参数
+    # Homing parameters
     HOMING_METHOD = 0x0416
     HOMING_SPEED_HIGH = 0x0417
     HOMING_SPEED_LOW = 0x0419
     HOMING_ACCEL = 0x041B
     HOME_OFFSET = 0x03ED
 
-    # 堵转参数
+    # Blocking (stall) parameters
     BLOCKING_TORQUE = 0x0170
     BLOCKING_TIME = 0x0172
 
-    # 轮廓参数
+    # Profile parameters
     PROFILE_VELOCITY = 0x03F8
     PROFILE_ACCEL = 0x03FC
     PROFILE_DECEL = 0x03FE
 
-    # 告警
+    # Alarm
     ERROR_CODE = 0x0382
     ERROR_REGISTER = 0x0000
 
 
-# 回零方式
-HM_NEG_LIMIT = 17      # 负限位回零
-HM_POS_LIMIT = 18      # 正限位回零
-HM_CURRENT_POS = 35    # 当前位置设为原点
-HM_BLOCK_POS = 37      # 正向堵转回零
-HM_BLOCK_NEG = 38      # 负向堵转回零
+# Homing methods
+HM_NEG_LIMIT = 17      # Homing to negative limit switch
+HM_POS_LIMIT = 18      # Homing to positive limit switch
+HM_CURRENT_POS = 35    # Set current position as origin
+HM_BLOCK_POS = 37      # Forward blocking (stall) homing
+HM_BLOCK_NEG = 38      # Reverse blocking (stall) homing
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TC-L4-003 回零操作测试 V2")
-    parser.add_argument("--port", default="/dev/ttyUSB0", help="串口设备")
-    parser.add_argument("--slave-id", type=int, default=3, help="从站地址")
-    parser.add_argument("--method", type=int, default=38, help="回零方式 (17/18/35/37/38)")
+    parser = argparse.ArgumentParser(description="TC-L4-003 Homing operation test V2")
+    parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
+    parser.add_argument("--slave-id", type=int, default=3, help="Slave address")
+    parser.add_argument("--method", type=int, default=38, help="Homing method (17/18/35/37/38)")
     args = parser.parse_args()
 
     print("=" * 60)
-    print("TC-L4-003: 回零操作测试 (V2)")
+    print("TC-L4-003: Homing operation test (V2)")
     print("=" * 60)
-    print(f"回零方式: {args.method}")
+    print(f"Homing method: {args.method}")
 
-    # 连接
+    # Connect
     try:
         serial = SerialPort(port=args.port, baudrate=115200, timeout=0.5)
         serial.open()
         client = ModbusClient(serial_port=serial)
-        print("连接成功")
+        print("Connection successful")
     except Exception as e:
-        print(f"连接失败: {e}")
+        print(f"Connection failed: {e}")
         return
 
     slave = args.slave_id
@@ -111,7 +111,7 @@ def main():
         client.write_multiple_registers(slave, addr, [high, low])
 
     def get_state_name(status):
-        """解析状态字"""
+        """Parse the status word"""
         if status & 0x08:  # Fault
             return "FAULT"
         if not (status & 0x40):  # Switch on disabled
@@ -127,23 +127,23 @@ def main():
         return f"UNKNOWN (0x{status:04X})"
 
     def clear_fault():
-        """清除故障"""
+        """Clear fault"""
         status = read_reg(Reg.STATUS_WORD)
         if status & 0x08:
-            print("  检测到故障，尝试清除...")
+            print("  Fault detected, attempting to clear...")
             write_reg(Reg.CONTROL_WORD, 0x80)
             time.sleep(0.1)
             write_reg(Reg.CONTROL_WORD, 0x00)
             time.sleep(0.1)
             status = read_reg(Reg.STATUS_WORD)
             if status & 0x08:
-                print(f"  故障未能清除! 状态: 0x{status:04X}")
+                print(f"  Fault could not be cleared! Status: 0x{status:04X}")
                 return False
-            print("  故障已清除")
+            print("  Fault cleared")
         return True
 
     def enable_motor():
-        """使能电机"""
+        """Enable motor"""
         # Shutdown -> Ready to switch on
         write_reg(Reg.CONTROL_WORD, 0x06)
         time.sleep(0.05)
@@ -158,21 +158,21 @@ def main():
 
         status = read_reg(Reg.STATUS_WORD)
         if status & 0x04:
-            print(f"  使能成功, 状态: 0x{status:04X}")
+            print(f"  Enable successful, status: 0x{status:04X}")
             return True
         else:
-            print(f"  使能失败, 状态: 0x{status:04X} ({get_state_name(status)})")
+            print(f"  Enable failed, status: 0x{status:04X} ({get_state_name(status)})")
             return False
 
     def disable_motor():
-        """禁用电机"""
+        """Disable motor"""
         write_reg(Reg.CONTROL_WORD, 0x00)
         time.sleep(0.1)
 
     try:
-        # 1. 检查初始状态
+        # 1. Check initial state
         print("\n" + "-" * 50)
-        print("1. 检查初始状态")
+        print("1. Check initial state")
         print("-" * 50)
 
         status = read_reg(Reg.STATUS_WORD)
@@ -180,76 +180,76 @@ def main():
         pos = read_reg32_signed(Reg.ACTUAL_POSITION)
         di_logic = read_reg32(Reg.DIGITAL_INPUTS)
 
-        print(f"  状态: 0x{status:04X} ({get_state_name(status)})")
-        print(f"  当前模式: {mode}")
-        print(f"  当前位置: {pos} ({pos/1000:.2f}mm)")
+        print(f"  Status: 0x{status:04X} ({get_state_name(status)})")
+        print(f"  Current mode: {mode}")
+        print(f"  Current position: {pos} ({pos/1000:.2f}mm)")
         print(f"  60FDh: 0x{di_logic:08X}")
-        print(f"    负限位: {'触发' if di_logic & 0x01 else '未触发'}")
-        print(f"    正限位: {'触发' if di_logic & 0x02 else '未触发'}")
+        print(f"    Negative limit: {'triggered' if di_logic & 0x01 else 'not triggered'}")
+        print(f"    Positive limit: {'triggered' if di_logic & 0x02 else 'not triggered'}")
 
-        # 清除可能的故障
+        # Clear any possible fault
         if not clear_fault():
             return
 
-        # 2. 设置 HM 模式
+        # 2. Set HM mode
         print("\n" + "-" * 50)
-        print("2. 设置 HM 模式")
+        print("2. Set HM mode")
         print("-" * 50)
 
         write_reg(Reg.OP_MODE, 6)  # HM mode
         time.sleep(0.1)
 
         mode = read_reg(Reg.OP_MODE_DISPLAY)
-        print(f"  操作模式: {mode} (应为 6)")
+        print(f"  Operation mode: {mode} (should be 6)")
 
         if mode != 6:
-            print("  警告: 模式设置可能未生效")
+            print("  Warning: mode setting may not have taken effect")
 
-        # 3. 配置回零参数
+        # 3. Configure homing parameters
         print("\n" + "-" * 50)
-        print("3. 配置回零参数")
+        print("3. Configure homing parameters")
         print("-" * 50)
 
         method = args.method
         write_reg(Reg.HOMING_METHOD, method)
 
-        # 回零速度 (单位: user units/s, 1000 = 1mm/s)
-        write_reg32(Reg.HOMING_SPEED_HIGH, 10000)  # 快速: 10mm/s
-        write_reg32(Reg.HOMING_SPEED_LOW, 2000)    # 慢速: 2mm/s
-        write_reg32(Reg.HOMING_ACCEL, 50000)       # 加速度: 50mm/s²
+        # Homing speed (unit: user units/s, 1000 = 1mm/s)
+        write_reg32(Reg.HOMING_SPEED_HIGH, 10000)  # Fast: 10mm/s
+        write_reg32(Reg.HOMING_SPEED_LOW, 2000)    # Slow: 2mm/s
+        write_reg32(Reg.HOMING_ACCEL, 50000)       # Acceleration: 50mm/s²
 
-        # 堵转参数 (用于方式 37/38)
+        # Blocking (stall) parameters (used for methods 37/38)
         if method in [37, 38]:
-            write_reg(Reg.BLOCKING_TORQUE, 300)    # 30% 堵转扭矩
-            write_reg(Reg.BLOCKING_TIME, 500)     # 500ms 堵转时间
+            write_reg(Reg.BLOCKING_TORQUE, 300)    # 30% blocking torque
+            write_reg(Reg.BLOCKING_TIME, 500)     # 500ms blocking time
 
-        print(f"  回零方式: {method}")
-        print(f"  快速速度: 10000 (10mm/s)")
-        print(f"  慢速速度: 2000 (2mm/s)")
-        print(f"  回零加速度: 50000 (50mm/s²)")
+        print(f"  Homing method: {method}")
+        print(f"  Fast speed: 10000 (10mm/s)")
+        print(f"  Slow speed: 2000 (2mm/s)")
+        print(f"  Homing acceleration: 50000 (50mm/s²)")
         if method in [37, 38]:
-            print(f"  堵转扭矩: 30%")
-            print(f"  堵转时间: 500ms")
+            print(f"  Blocking torque: 30%")
+            print(f"  Blocking time: 500ms")
 
-        # 4. 使能并启动回零
+        # 4. Enable and start homing
         print("\n" + "-" * 50)
-        print("4. 使能并启动回零")
+        print("4. Enable and start homing")
         print("-" * 50)
 
         if not enable_motor():
             return
 
         start_pos = read_reg32_signed(Reg.ACTUAL_POSITION)
-        print(f"  起始位置: {start_pos} ({start_pos/1000:.2f}mm)")
+        print(f"  Start position: {start_pos} ({start_pos/1000:.2f}mm)")
 
-        # 启动回零: 设置控制字 bit4
-        print("  启动回零...")
+        # Start homing: set control word bit4
+        print("  Starting homing...")
         write_reg(Reg.CONTROL_WORD, 0x1F)  # Enable + Start homing
         time.sleep(0.1)
 
-        # 5. 监控回零过程
+        # 5. Monitor the homing process
         print("\n" + "-" * 50)
-        print("5. 监控回零过程")
+        print("5. Monitor the homing process")
         print("-" * 50)
 
         start_time = time.time()
@@ -268,79 +268,79 @@ def main():
             neg_limit = (di_logic >> 0) & 1
             pos_limit = (di_logic >> 1) & 1
 
-            # 状态位
+            # Status bits
             target_reached = bool(status & 0x400)
             homing_attained = bool(status & 0x1000)
             homing_error = bool(status & 0x2000)
             fault = bool(status & 0x08)
 
-            # 打印状态
+            # Print status
             if elapsed - last_print >= 0.5:
-                print(f"  t={elapsed:5.1f}s | 位置:{pos:10d} | 移动:{moved_mm:+8.2f}mm | "
-                      f"负限:{neg_limit} 正限:{pos_limit} | 状态:0x{status:04X}")
+                print(f"  t={elapsed:5.1f}s | pos:{pos:10d} | moved:{moved_mm:+8.2f}mm | "
+                      f"neg lim:{neg_limit} pos lim:{pos_limit} | status:0x{status:04X}")
                 last_print = elapsed
 
-            # 检查完成
+            # Check for completion
             if homing_attained:
-                print(f"\n  >>> 回零完成! 已移动 {moved_mm:.2f}mm")
+                print(f"\n  >>> Homing complete! Moved {moved_mm:.2f}mm")
                 break
 
-            # 检查错误
+            # Check for error
             if homing_error or fault:
-                print(f"\n  >>> 回零失败!")
-                print(f"      状态: 0x{status:04X}")
-                print(f"      错误码: 0x{error:04X}")
+                print(f"\n  >>> Homing failed!")
+                print(f"      Status: 0x{status:04X}")
+                print(f"      Error code: 0x{error:04X}")
 
                 if error == 0x8610:
-                    print("      原因: 回零超时")
+                    print("      Cause: homing timeout")
                 elif error == 0x8611:
-                    print("      原因: 跟踪误差")
+                    print("      Cause: following error")
                 elif error == 0x8613:
-                    print("      原因: 软件限位")
+                    print("      Cause: software limit")
                 elif error == 0x8614:
-                    print("      原因: 限位开关错误")
+                    print("      Cause: limit switch error")
 
                 break
 
-            # 超时
+            # Timeout
             if elapsed > 60:
-                print("\n  >>> 测试超时 (60秒)")
+                print("\n  >>> Test timed out (60 seconds)")
                 break
 
             time.sleep(0.1)
 
-        # 6. 最终状态
+        # 6. Final state
         print("\n" + "-" * 50)
-        print("6. 最终状态")
+        print("6. Final state")
         print("-" * 50)
 
         final_pos = read_reg32_signed(Reg.ACTUAL_POSITION)
         status = read_reg(Reg.STATUS_WORD)
         di_logic = read_reg32(Reg.DIGITAL_INPUTS)
 
-        print(f"  最终位置: {final_pos} ({final_pos/1000:.2f}mm)")
-        print(f"  状态: 0x{status:04X}")
+        print(f"  Final position: {final_pos} ({final_pos/1000:.2f}mm)")
+        print(f"  Status: 0x{status:04X}")
         print(f"  60FDh: 0x{di_logic:08X}")
 
-        # 禁用
+        # Disable
         disable_motor()
 
-        # 7. 结论
+        # 7. Conclusion
         print("\n" + "=" * 60)
         if status & 0x1000:
-            print("结果: 回零成功!")
+            print("Result: homing successful!")
         else:
-            print("结果: 回零失败")
+            print("Result: homing failed")
             print("""
-建议:
-  1. 如果使用限位回零 (方式17/18)，确保限位开关接线正确
-  2. 如果使用堵转回零 (方式37/38)，尝试调整堵转扭矩和时间
-  3. 可尝试方式 35 (当前位置设为原点) 作为临时方案
+Suggestions:
+  1. If using limit switch homing (methods 17/18), make sure the limit switch wiring is correct
+  2. If using blocking (stall) homing (methods 37/38), try adjusting the blocking torque and time
+  3. You can try method 35 (set current position as origin) as a temporary workaround
 """)
         print("=" * 60)
 
     except Exception as e:
-        print(f"错误: {e}")
+        print(f"Error: {e}")
         import traceback
         traceback.print_exc()
     finally:

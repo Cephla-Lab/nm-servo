@@ -1,29 +1,29 @@
 """
-NiMotion 伺服电机控制服务
+NiMotion servo motor control service
 
-提供完整的伺服电机控制功能，包括:
-- 串口通信
-- Modbus RTU 协议
-- CiA402 状态机
-- 多轴控制
+Provides complete servo motor control functionality, including:
+- Serial communication
+- Modbus RTU protocol
+- CiA402 state machine
+- Multi-axis control
 
-使用示例:
+Usage example:
     from servo_service import ServoService, AxisName
 
-    # 创建服务并连接
+    # Create the service and connect
     service = ServoService(port="/dev/ttyUSB0")
     service.connect()
 
-    # 选择轴
+    # Select an axis
     service.current_axis = AxisName.Z4
 
-    # 使能电机
+    # Enable the motor
     service.enable()
 
-    # 移动到指定位置
-    service.move_to(50.0)  # 移动到 50mm
+    # Move to a target position
+    service.move_to(50.0)  # move to 50mm
 
-    # 断开连接
+    # Disconnect
     service.disconnect()
 """
 
@@ -48,15 +48,15 @@ from .serial_comm import PortInfo, PortScanner, SerialCommError, SerialPort
 __version__ = "0.1.0"
 
 __all__ = [
-    # 版本
+    # Version
     "__version__",
-    # 高级 API
+    # High-level API
     "ServoService",
     "AxisStatus",
     "AxisConfig",
     "AxisName",
     "get_axis_config",
-    # 电机控制
+    # Motor control
     "Motor",
     "MotorStatus",
     "MotorError",
@@ -66,7 +66,7 @@ __all__ = [
     # Modbus
     "ModbusClient",
     "ModbusError",
-    # 串口通信
+    # Serial communication
     "SerialPort",
     "PortScanner",
     "PortInfo",

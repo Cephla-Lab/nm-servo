@@ -1,7 +1,7 @@
 """
-电机控制类
+Motor control class
 
-提供伺服电机的高级控制接口。
+Provides a high-level control interface for the servo motor.
 """
 
 import logging
@@ -30,69 +30,69 @@ logger = logging.getLogger(__name__)
 
 
 class MotorError(Exception):
-    """电机控制错误"""
+    """Motor control error"""
 
     pass
 
 
 class MotorStateError(MotorError):
-    """电机状态错误"""
+    """Motor state error"""
 
     pass
 
 
 class MotorTimeoutError(MotorError):
-    """电机操作超时"""
+    """Motor operation timeout"""
 
     pass
 
 
 @dataclass
 class MotorStatus:
-    """电机状态数据"""
+    """Motor status data"""
 
     state: DriveState
-    """驱动器状态"""
+    """Drive state"""
 
     status_word: int
-    """状态字"""
+    """Status word"""
 
     position: int
-    """当前位置 (用户单位)"""
+    """Current position (user units)"""
 
     velocity: int
-    """当前速度"""
+    """Current velocity"""
 
     torque: int
-    """当前转矩"""
+    """Current torque"""
 
     operation_mode: int
-    """当前操作模式"""
+    """Current operation mode"""
 
     is_target_reached: bool
-    """目标是否到达"""
+    """Whether the target has been reached"""
 
     is_fault: bool
-    """是否有故障"""
+    """Whether a fault is present"""
 
     is_warning: bool
-    """是否有警告"""
+    """Whether a warning is present"""
 
     error_code: int
-    """错误码"""
+    """Error code"""
 
 
 class Motor:
     """
-    伺服电机控制类
+    Servo motor control class
 
-    提供电机的状态控制、运动控制等功能。
+    Provides motor state control, motion control, and related functionality.
     """
 
-    # 默认超时设置
-    DEFAULT_STATE_TIMEOUT = 2.0  # 状态转换超时 (秒)
-    DEFAULT_MOTION_TIMEOUT = 30.0  # 运动超时 (秒)
-    DEFAULT_POLL_INTERVAL = 0.01  # 轮询间隔 (秒)
+    # Default timeout settings
+    DEFAULT_STATE_TIMEOUT = 2.0  # State transition timeout (seconds)
+    DEFAULT_MOTION_TIMEOUT = 30.0  # Motion timeout (seconds)
+    DEFAULT_POLL_INTERVAL = 0.01  # Polling interval (seconds)
 
     def __init__(
         self,
@@ -102,66 +102,66 @@ class Motor:
         motion_timeout: float = DEFAULT_MOTION_TIMEOUT,
     ) -> None:
         """
-        初始化电机控制
+        Initialize motor control
 
         Args:
-            modbus_client: Modbus 客户端
-            slave_id: 从站地址
-            state_timeout: 状态转换超时 (秒)
-            motion_timeout: 运动超时 (秒)
+            modbus_client: Modbus client
+            slave_id: Slave address
+            state_timeout: State transition timeout (seconds)
+            motion_timeout: Motion timeout (seconds)
         """
         self._client = modbus_client
         self._slave_id = slave_id
         self._state_timeout = state_timeout
         self._motion_timeout = motion_timeout
         self._state_machine = StateMachine()
-        self._brake_release_delay_ms = 0  # 抱闸释放延迟 (ms)
+        self._brake_release_delay_ms = 0  # Brake release delay (ms)
 
     @property
     def slave_id(self) -> int:
-        """获取从站地址"""
+        """Get the slave address"""
         return self._slave_id
 
     @property
     def is_connected(self) -> bool:
-        """是否已连接"""
+        """Whether the client is connected"""
         return self._client.is_connected
 
-    # ==================== 状态读取 ====================
+    # ==================== State reading ====================
 
     def read_status_word(self) -> int:
         """
-        读取状态字
+        Read the status word
 
         Returns:
-            状态字值
+            Status word value
         """
         return self._client.read_register(self._slave_id, Registers.STATUS_WORD.address)
 
     def read_control_word(self) -> int:
         """
-        读取控制字
+        Read the control word
 
         Returns:
-            控制字值
+            Control word value
         """
         return self._client.read_register(self._slave_id, Registers.CONTROL_WORD.address)
 
     def write_control_word(self, value: int) -> None:
         """
-        写入控制字
+        Write the control word
 
         Args:
-            value: 控制字值
+            value: Control word value
         """
         self._client.write_register(self._slave_id, Registers.CONTROL_WORD.address, value)
 
     def read_position(self) -> int:
         """
-        读取当前位置
+        Read the current position
 
         Returns:
-            位置值 (编码器单位)
+            Position value (encoder units)
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.POSITION_ACTUAL_VALUE.address, signed=True
@@ -169,10 +169,10 @@ class Motor:
 
     def read_velocity(self) -> int:
         """
-        读取当前速度
+        Read the current velocity
 
         Returns:
-            速度值
+            Velocity value
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.VELOCITY_ACTUAL_VALUE.address, signed=True
@@ -180,19 +180,19 @@ class Motor:
 
     def read_torque(self) -> int:
         """
-        读取当前转矩
+        Read the current torque
 
         Returns:
-            转矩值 (0.1% 额定转矩)
+            Torque value (0.1% of rated torque)
         """
         return self._client.read_register(self._slave_id, Registers.TORQUE_ACTUAL_VALUE.address)
 
     def read_operation_mode(self) -> int:
         """
-        读取当前操作模式
+        Read the current operation mode
 
         Returns:
-            操作模式值
+            Operation mode value
         """
         return self._client.read_register(
             self._slave_id, Registers.MODES_OF_OPERATION_DISPLAY.address
@@ -200,35 +200,35 @@ class Motor:
 
     def read_error_code(self) -> int:
         """
-        读取错误码
+        Read the error code
 
         Returns:
-            错误码
+            Error code
         """
         return self._client.read_register(self._slave_id, Registers.ERROR_CODE.address)
 
     def get_state(self) -> DriveState:
         """
-        获取当前驱动器状态
+        Get the current drive state
 
         Returns:
-            驱动器状态
+            Drive state
         """
         status_word = self.read_status_word()
         return self._state_machine.update(status_word)
 
     def get_status(self) -> MotorStatus:
         """
-        获取完整电机状态
+        Get the complete motor status
 
         Returns:
-            MotorStatus 实例
+            A MotorStatus instance
         """
         status_word = self.read_status_word()
         state = self._state_machine.update(status_word)
 
-        # 总是读取错误码，不仅仅在故障状态时
-        # 这样可以捕获所有错误，包括警告和历史故障
+        # Always read the error code, not only when in a fault state.
+        # This captures all errors, including warnings and historical faults.
         error_code = self.read_error_code()
 
         return MotorStatus(
@@ -244,103 +244,103 @@ class Motor:
             error_code=error_code,
         )
 
-    # ==================== 状态控制 ====================
+    # ==================== State control ====================
 
     def enable(self, timeout: Optional[float] = None) -> None:
         """
-        使能电机
+        Enable the motor
 
-        将电机从任意状态转换到 Operation Enabled 状态。
+        Transitions the motor from any state to the Operation Enabled state.
 
         Args:
-            timeout: 超时时间 (秒)
+            timeout: Timeout (seconds)
 
         Raises:
-            MotorStateError: 状态转换失败
-            MotorTimeoutError: 超时
+            MotorStateError: State transition failed
+            MotorTimeoutError: Timed out
         """
         if timeout is None:
             timeout = self._state_timeout
 
         current_state = self.get_state()
-        logger.info(f"使能电机 (当前状态: {current_state.value})")
+        logger.info(f"Enabling motor (current state: {current_state.value})")
 
         if current_state == DriveState.OPERATION_ENABLED:
-            logger.info("电机已处于使能状态")
+            logger.info("Motor is already enabled")
             return
 
-        # 获取转换路径
+        # Get the transition path
         path = get_transition_path(current_state, DriveState.OPERATION_ENABLED)
         if not path:
-            raise MotorStateError(f"无法从 {current_state.value} 转换到使能状态")
+            raise MotorStateError(f"Cannot transition from {current_state.value} to the enabled state")
 
-        # 执行状态转换
+        # Execute the state transition
         for command, control_word in path:
-            logger.debug(f"执行命令: {command.value}, 控制字: 0x{control_word:04X}")
+            logger.debug(f"Executing command: {command.value}, control word: 0x{control_word:04X}")
             self.write_control_word(control_word)
             time.sleep(0.01)
 
-        # 等待到达目标状态
+        # Wait until the target state is reached
         self._wait_for_state(DriveState.OPERATION_ENABLED, timeout)
-        logger.info("电机使能成功")
+        logger.info("Motor enabled successfully")
 
-        # 等待抱闸释放 (如果配置了抱闸释放延迟)
+        # Wait for the brake to release (if a brake release delay is configured)
         if hasattr(self, '_brake_release_delay_ms') and self._brake_release_delay_ms > 0:
             delay_s = self._brake_release_delay_ms / 1000.0
-            logger.info(f"等待抱闸释放 ({self._brake_release_delay_ms}ms)...")
+            logger.info(f"Waiting for brake release ({self._brake_release_delay_ms}ms)...")
             time.sleep(delay_s)
 
     def disable(self, timeout: Optional[float] = None) -> None:
         """
-        禁用电机
+        Disable the motor
 
-        将电机转换到 Switched On 状态。
+        Transitions the motor to the Switched On state.
 
         Args:
-            timeout: 超时时间 (秒)
+            timeout: Timeout (seconds)
         """
         if timeout is None:
             timeout = self._state_timeout
 
         current_state = self.get_state()
-        logger.info(f"禁用电机 (当前状态: {current_state.value})")
+        logger.info(f"Disabling motor (current state: {current_state.value})")
 
         if current_state in (DriveState.SWITCHED_ON, DriveState.READY_TO_SWITCH_ON):
-            logger.info("电机已处于禁用状态")
+            logger.info("Motor is already disabled")
             return
 
         if current_state == DriveState.OPERATION_ENABLED:
             self.write_control_word(ControlWordBits.CMD_DISABLE_OPERATION)
             self._wait_for_state(DriveState.SWITCHED_ON, timeout)
-            logger.info("电机禁用成功")
+            logger.info("Motor disabled successfully")
 
     def quick_stop(self) -> None:
         """
-        快速停止
+        Quick stop
 
-        立即执行快速停止。
+        Performs an immediate quick stop.
         """
-        logger.warning("执行快速停止")
+        logger.warning("Performing quick stop")
         self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
 
     def fault_reset(self, timeout: Optional[float] = None) -> None:
         """
-        故障复位
+        Fault reset
 
         Args:
-            timeout: 超时时间 (秒)
+            timeout: Timeout (seconds)
         """
         if timeout is None:
             timeout = self._state_timeout
 
         current_state = self.get_state()
         if current_state != DriveState.FAULT:
-            logger.info("电机无故障，无需复位")
+            logger.info("Motor has no fault; no reset needed")
             return
 
-        logger.info("执行故障复位")
+        logger.info("Performing fault reset")
 
-        # 发送故障复位 (上升沿)
+        # Send fault reset (rising edge)
         current_cw = self.read_control_word()
         self.write_control_word(current_cw & ~ControlWordBits.FAULT_RESET)
         time.sleep(0.01)
@@ -348,9 +348,9 @@ class Motor:
         time.sleep(0.05)
         self.write_control_word(current_cw & ~ControlWordBits.FAULT_RESET)
 
-        # 等待离开故障状态
+        # Wait to leave the fault state
         self._wait_for_state(DriveState.SWITCH_ON_DISABLED, timeout)
-        logger.info("故障复位成功")
+        logger.info("Fault reset successful")
 
     def _wait_for_state(
         self,
@@ -358,15 +358,15 @@ class Motor:
         timeout: float,
     ) -> None:
         """
-        等待到达目标状态
+        Wait until the target state is reached
 
         Args:
-            target_state: 目标状态
-            timeout: 超时时间
+            target_state: Target state
+            timeout: Timeout
 
         Raises:
-            MotorTimeoutError: 超时
-            MotorStateError: 进入故障状态
+            MotorTimeoutError: Timed out
+            MotorStateError: Entered a fault state
         """
         start_time = time.time()
 
@@ -378,37 +378,37 @@ class Motor:
 
             if current_state == DriveState.FAULT:
                 error_code = self.read_error_code()
-                raise MotorStateError(f"电机故障: 错误码 0x{error_code:04X}")
+                raise MotorStateError(f"Motor fault: error code 0x{error_code:04X}")
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
         raise MotorTimeoutError(
-            f"等待状态 {target_state.value} 超时 ({timeout}s), "
-            f"当前状态: {self.get_state().value}"
+            f"Timed out waiting for state {target_state.value} ({timeout}s), "
+            f"current state: {self.get_state().value}"
         )
 
-    # ==================== 操作模式 ====================
+    # ==================== Operation mode ====================
 
     def set_operation_mode(self, mode: OperationMode) -> None:
         """
-        设置操作模式
+        Set the operation mode
 
         Args:
-            mode: 操作模式
+            mode: Operation mode
         """
-        logger.info(f"设置操作模式: {mode.name}")
+        logger.info(f"Setting operation mode: {mode.name}")
         self._client.write_register(
             self._slave_id, Registers.MODES_OF_OPERATION.address, mode.value
         )
 
-    # ==================== 位置控制 ====================
+    # ==================== Position control ====================
 
     def set_target_position(self, position: int) -> None:
         """
-        设置目标位置
+        Set the target position
 
         Args:
-            position: 目标位置 (编码器单位)
+            position: Target position (encoder units)
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.TARGET_POSITION.address, position, signed=True
@@ -416,10 +416,10 @@ class Motor:
 
     def set_profile_velocity(self, velocity: int) -> None:
         """
-        设置轮廓速度
+        Set the profile velocity
 
         Args:
-            velocity: 速度值
+            velocity: Velocity value
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.PROFILE_VELOCITY.address, velocity
@@ -427,10 +427,10 @@ class Motor:
 
     def get_profile_velocity(self) -> int:
         """
-        读取轮廓速度
+        Read the profile velocity
 
         Returns:
-            速度值 (user units/s)
+            Velocity value (user units/s)
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.PROFILE_VELOCITY.address
@@ -438,10 +438,10 @@ class Motor:
 
     def set_profile_acceleration(self, acceleration: int) -> None:
         """
-        设置轮廓加速度
+        Set the profile acceleration
 
         Args:
-            acceleration: 加速度值
+            acceleration: Acceleration value
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.PROFILE_ACCELERATION.address, acceleration
@@ -449,10 +449,10 @@ class Motor:
 
     def get_profile_acceleration(self) -> int:
         """
-        读取轮廓加速度
+        Read the profile acceleration
 
         Returns:
-            加速度值 (user units/s²)
+            Acceleration value (user units/s²)
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.PROFILE_ACCELERATION.address
@@ -460,10 +460,10 @@ class Motor:
 
     def set_profile_deceleration(self, deceleration: int) -> None:
         """
-        设置轮廓减速度
+        Set the profile deceleration
 
         Args:
-            deceleration: 减速度值
+            deceleration: Deceleration value
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.PROFILE_DECELERATION.address, deceleration
@@ -471,10 +471,10 @@ class Motor:
 
     def get_profile_deceleration(self) -> int:
         """
-        读取轮廓减速度
+        Read the profile deceleration
 
         Returns:
-            减速度值 (user units/s²)
+            Deceleration value (user units/s²)
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.PROFILE_DECELERATION.address
@@ -488,37 +488,37 @@ class Motor:
         timeout: Optional[float] = None,
     ) -> None:
         """
-        绝对位置移动
+        Absolute position move
 
         Args:
-            position: 目标位置
-            velocity: 移动速度 (可选)
-            wait: 是否等待完成
-            timeout: 超时时间 (秒)
+            position: Target position
+            velocity: Move velocity (optional)
+            wait: Whether to wait for completion
+            timeout: Timeout (seconds)
         """
         if timeout is None:
             timeout = self._motion_timeout
 
-        logger.info(f"绝对位置移动: 目标={position}")
+        logger.info(f"Absolute position move: target={position}")
 
-        # 确保在位置模式
+        # Ensure we are in position mode
         self.set_operation_mode(OperationMode.PROFILE_POSITION)
 
-        # 设置速度 (如果指定)
+        # Set the velocity (if specified)
         if velocity is not None:
             self.set_profile_velocity(velocity)
 
-        # 设置目标位置
+        # Set the target position
         self.set_target_position(position)
 
-        # 触发运动 (绝对位置)
+        # Trigger the motion (absolute position)
         cw = self.read_control_word()
-        cw &= ~ControlWordBits.ABS_REL  # 清除相对位置位
-        cw &= ~ControlWordBits.NEW_SET_POINT  # 清除新设定点位
-        cw &= ~ControlWordBits.HALT  # 清除 Halt 位
+        cw &= ~ControlWordBits.ABS_REL  # Clear the relative position bit
+        cw &= ~ControlWordBits.NEW_SET_POINT  # Clear the new set-point bit
+        cw &= ~ControlWordBits.HALT  # Clear the Halt bit
         self.write_control_word(cw)
         time.sleep(0.001)
-        cw |= ControlWordBits.NEW_SET_POINT  # 设置新设定点
+        cw |= ControlWordBits.NEW_SET_POINT  # Set the new set-point
         self.write_control_word(cw)
 
         if wait:
@@ -532,37 +532,37 @@ class Motor:
         timeout: Optional[float] = None,
     ) -> None:
         """
-        相对位置移动
+        Relative position move
 
         Args:
-            distance: 移动距离
-            velocity: 移动速度 (可选)
-            wait: 是否等待完成
-            timeout: 超时时间 (秒)
+            distance: Move distance
+            velocity: Move velocity (optional)
+            wait: Whether to wait for completion
+            timeout: Timeout (seconds)
         """
         if timeout is None:
             timeout = self._motion_timeout
 
-        logger.info(f"相对位置移动: 距离={distance}")
+        logger.info(f"Relative position move: distance={distance}")
 
-        # 确保在位置模式
+        # Ensure we are in position mode
         self.set_operation_mode(OperationMode.PROFILE_POSITION)
 
-        # 设置速度 (如果指定)
+        # Set the velocity (if specified)
         if velocity is not None:
             self.set_profile_velocity(velocity)
 
-        # 设置目标距离
+        # Set the target distance
         self.set_target_position(distance)
 
-        # 触发运动 (相对位置)
+        # Trigger the motion (relative position)
         cw = self.read_control_word()
-        cw |= ControlWordBits.ABS_REL  # 设置相对位置位
-        cw &= ~ControlWordBits.NEW_SET_POINT  # 清除新设定点位
-        cw &= ~ControlWordBits.HALT  # 清除 Halt 位
+        cw |= ControlWordBits.ABS_REL  # Set the relative position bit
+        cw &= ~ControlWordBits.NEW_SET_POINT  # Clear the new set-point bit
+        cw &= ~ControlWordBits.HALT  # Clear the Halt bit
         self.write_control_word(cw)
         time.sleep(0.001)
-        cw |= ControlWordBits.NEW_SET_POINT  # 设置新设定点
+        cw |= ControlWordBits.NEW_SET_POINT  # Set the new set-point
         self.write_control_word(cw)
 
         if wait:
@@ -570,42 +570,42 @@ class Motor:
 
     def _wait_for_motion_complete(self, timeout: float) -> None:
         """
-        等待运动完成
+        Wait for the motion to complete
 
         Args:
-            timeout: 超时时间
+            timeout: Timeout
 
         Raises:
-            MotorTimeoutError: 超时
-            MotorStateError: 故障
+            MotorTimeoutError: Timed out
+            MotorStateError: Fault
         """
         start_time = time.time()
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
 
-            # 检查故障
+            # Check for a fault
             if status_word & StatusWordBits.FAULT:
                 error_code = self.read_error_code()
-                raise MotorStateError(f"运动过程中发生故障: 错误码 0x{error_code:04X}")
+                raise MotorStateError(f"Fault occurred during motion: error code 0x{error_code:04X}")
 
-            # 检查目标到达
+            # Check for target reached
             if status_word & StatusWordBits.TARGET_REACHED:
-                logger.info("运动完成")
+                logger.info("Motion complete")
                 return
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
-        raise MotorTimeoutError(f"等待运动完成超时 ({timeout}s)")
+        raise MotorTimeoutError(f"Timed out waiting for motion to complete ({timeout}s)")
 
-    # ==================== 速度控制 ====================
+    # ==================== Velocity control ====================
 
     def set_target_velocity(self, velocity: int) -> None:
         """
-        设置目标速度
+        Set the target velocity
 
         Args:
-            velocity: 目标速度
+            velocity: Target velocity
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.TARGET_VELOCITY.address, velocity, signed=True
@@ -613,77 +613,79 @@ class Motor:
 
     def run_velocity(self, velocity: int) -> None:
         """
-        速度模式运行 (使用位置模式模拟，移动到很远的位置)
+        Run in velocity mode (emulated using position mode by moving to a
+        very distant position)
 
         Args:
-            velocity: 目标速度 (正值正向，负值反向)
+            velocity: Target velocity (positive=forward, negative=reverse)
         """
-        logger.info(f"速度模式运行: 速度={velocity}")
+        logger.info(f"Velocity mode run: velocity={velocity}")
 
-        # 使用位置模式模拟速度运行
+        # Emulate velocity run using position mode
         self.set_operation_mode(OperationMode.PROFILE_POSITION)
 
-        # 设置轮廓速度
+        # Set the profile velocity
         self.set_profile_velocity(abs(velocity))
 
-        # 根据方向设置目标位置
+        # Set the target position based on direction
         far_position = -10000000 if velocity > 0 else 10000000
 
         self.set_target_position(far_position)
 
-        # 触发绝对位置移动: Enable + New setpoint (同时清除 Halt 位)
-        self.write_control_word(0x000F)  # 清除 New setpoint 和 Halt
+        # Trigger absolute position move: Enable + New setpoint (also clearing the Halt bit)
+        self.write_control_word(0x000F)  # Clear New setpoint and Halt
         time.sleep(0.001)
         self.write_control_word(0x001F)  # Enable + New setpoint + Absolute
 
     def stop(self, wait: bool = True, timeout: float = 5.0) -> None:
         """
-        停止运动
+        Stop the motion
 
         Args:
-            wait: 是否等待停止完成
-            timeout: 超时时间
+            wait: Whether to wait for the stop to complete
+            timeout: Timeout
         """
-        logger.info("停止运动")
+        logger.info("Stopping motion")
 
-        # 读取当前位置
+        # Read the current position
         current_pos = self.read_position()
 
-        # 设置目标位置为当前位置（防止清除Halt后继续运动）
+        # Set the target position to the current position (prevents further
+        # motion after the Halt bit is cleared)
         self.set_target_position(current_pos)
 
-        # 设置 Halt 位停止运动
+        # Set the Halt bit to stop the motion
         self.write_control_word(0x010F)  # Enable + Halt
 
         if wait:
-            # 等待速度降为 0
+            # Wait for the velocity to drop to 0
             start_time = time.time()
             while time.time() - start_time < timeout:
                 velocity = self.read_velocity()
-                if abs(velocity) < 10:  # 速度接近 0
+                if abs(velocity) < 10:  # Velocity near 0
                     break
                 time.sleep(self.DEFAULT_POLL_INTERVAL)
 
-            # 重新读取停止后的位置
+            # Re-read the position after stopping
             final_pos = self.read_position()
             self.set_target_position(final_pos)
 
-            # 清除 Halt，恢复正常使能
+            # Clear Halt and restore normal enable
             self.write_control_word(0x000F)  # Enable only
-            logger.info(f"运动已停止，位置: {final_pos}")
+            logger.info(f"Motion stopped, position: {final_pos}")
         else:
-            # 非阻塞模式：只设置 Halt，不清除
-            # Halt 位会在下一个运动命令时自动清除
-            logger.info(f"已发送停止命令 (Halt)，当前位置: {current_pos}")
+            # Non-blocking mode: only set Halt, do not clear it.
+            # The Halt bit is cleared automatically on the next motion command.
+            logger.info(f"Stop command sent (Halt), current position: {current_pos}")
 
-    # ==================== 回零控制 ====================
+    # ==================== Homing control ====================
 
     def set_homing_method(self, method: HomingMethod) -> None:
         """
-        设置回零方式
+        Set the homing method
 
         Args:
-            method: 回零方式
+            method: Homing method
         """
         self._client.write_register(
             self._slave_id, Registers.HOMING_METHOD.address, method.value
@@ -696,12 +698,12 @@ class Motor:
         acceleration: int,
     ) -> None:
         """
-        设置回零速度参数
+        Set the homing speed parameters
 
         Args:
-            high_speed: 高速 (搜索开关)
-            low_speed: 低速 (搜索零点)
-            acceleration: 加速度
+            high_speed: High speed (search for switch)
+            low_speed: Low speed (search for home)
+            acceleration: Acceleration
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.HOMING_SPEED_HIGH.address, high_speed
@@ -720,27 +722,27 @@ class Motor:
         timeout: Optional[float] = None,
     ) -> None:
         """
-        执行回零
+        Perform homing
 
         Args:
-            method: 回零方式 (可选，不指定则使用当前设置)
-            wait: 是否等待完成
-            timeout: 超时时间
+            method: Homing method (optional; uses the current setting if not specified)
+            wait: Whether to wait for completion
+            timeout: Timeout
         """
         if timeout is None:
             timeout = self._motion_timeout
 
-        logger.info("执行回零")
+        logger.info("Performing homing")
 
-        # 设置回零模式
+        # Set homing mode
         self.set_operation_mode(OperationMode.HOMING)
         time.sleep(0.05)
 
-        # 设置回零方式
+        # Set the homing method
         if method is not None:
             self.set_homing_method(method)
 
-        # 确保电机使能 (重新执行使能序列)
+        # Ensure the motor is enabled (re-run the enable sequence)
         self.write_control_word(ControlWordBits.CMD_SHUTDOWN)
         time.sleep(0.01)
         self.write_control_word(ControlWordBits.CMD_SWITCH_ON)
@@ -748,7 +750,7 @@ class Motor:
         self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION)
         time.sleep(0.01)
 
-        # 启动回零 (触发 New setpoint)
+        # Start homing (trigger New setpoint)
         self.write_control_word(0x001F)  # Enable + New setpoint
 
         if wait:
@@ -756,41 +758,71 @@ class Motor:
 
     def _wait_for_homing_complete(self, timeout: float) -> None:
         """
-        等待回零完成
+        Wait for homing to complete
+
+        Uses **edge detection** on HOMING_ATTAINED (status word bit 12, in the
+        homing-mode sense) rather than level detection on TARGET_REACHED (bit 10).
+
+        Why bit 10 cannot be used: bit 10 (target reached) is set by a previous
+        positioning move and lingers in the drive's status word. When homing
+        starts, the operation mode is set to HOMING; if bit 10 still holds the
+        residual value from the last move, level detection would immediately
+        mistake it for "complete" before the motor has actually homed, leaving
+        the axis un-homed and its position stuck at the last move's endpoint.
+
+        Two-stage edge detection (1 -> 0 -> 1):
+          1. First wait for bit 12 to clear (1 -> 0), proving the drive has begun
+             a new homing move;
+          2. Then wait for bit 12 to set (-> 1) with the operation mode display
+             showing HOMING before declaring completion.
+        This distinguishes a "genuine new homing cycle" from "residual bits left
+        by the previous move."
 
         Args:
-            timeout: 超时时间
+            timeout: Timeout
         """
         start_time = time.time()
+        motion_started = False
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
 
-            # 检查故障
+            # Check for a fault
             if status_word & StatusWordBits.FAULT:
                 error_code = self.read_error_code()
-                raise MotorStateError(f"回零过程中发生故障: 错误码 0x{error_code:04X}")
+                raise MotorStateError(f"Fault occurred during homing: error code 0x{error_code:04X}")
 
-            # 检查回零完成 (target_reached 且无回零错误)
-            if status_word & StatusWordBits.TARGET_REACHED:
-                # 检查是否真的完成 (操作模式显示)
-                mode = self.read_operation_mode()
-                if mode == OperationMode.HOMING:
-                    logger.info("回零完成")
+            attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
+
+            if not motion_started:
+                # Stage 1: wait for bit 12 to clear, confirming the drive has entered a new homing move
+                if not attained:
+                    motion_started = True
+            else:
+                # Homing is underway. Only now is bit 13 meaningful as a homing error;
+                # checking it earlier could trip on a stale following-error bit (bit 13
+                # in profile-position mode) left by a previous move.
+                if status_word & StatusWordBits.HOMING_ERROR:
+                    error_code = self.read_error_code()
+                    raise MotorStateError(f"Homing error: error code 0x{error_code:04X}")
+
+                # Stage 2: bit 12 is set again; also confirm the operation mode is still HOMING before treating it as truly complete
+                if attained and self.read_operation_mode() == OperationMode.HOMING:
+                    logger.info("Homing complete")
                     return
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
-        raise MotorTimeoutError(f"等待回零完成超时 ({timeout}s)")
+        raise MotorTimeoutError(f"Timed out waiting for homing to complete ({timeout}s)")
 
-    # ==================== 数字 I/O ====================
+    # ==================== Digital I/O ====================
 
     def read_digital_inputs(self) -> int:
         """
-        读取数字输入状态
+        Read the digital input state
 
         Returns:
-            数字输入状态 (32 位)
+            Digital input state (32-bit)
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.DIGITAL_INPUTS.address
@@ -798,10 +830,10 @@ class Motor:
 
     def read_digital_outputs(self) -> int:
         """
-        读取数字输出状态
+        Read the digital output state
 
         Returns:
-            数字输出状态 (32 位)
+            Digital output state (32-bit)
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.DIGITAL_OUTPUTS.address
@@ -809,39 +841,40 @@ class Motor:
 
     def write_digital_outputs(self, value: int) -> None:
         """
-        写入数字输出
+        Write the digital outputs
 
         Args:
-            value: 输出值 (32 位)
+            value: Output value (32-bit)
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.DIGITAL_OUTPUTS.address, value
         )
 
-    # ==================== 参数初始化 ====================
+    # ==================== Parameter initialization ====================
 
     def set_homing_timeout(self, timeout_ms: int) -> None:
         """
-        设置回零超时时间
+        Set the homing timeout
 
         Args:
-            timeout_ms: 超时时间 (毫秒)
+            timeout_ms: Timeout (milliseconds)
 
         Note:
-            默认值为 0ms 会导致回零立即超时，建议设置为 60000ms (60秒)
+            A default value of 0ms causes homing to time out immediately;
+            60000ms (60 seconds) is recommended.
         """
         self._client.write_register(
             self._slave_id, Registers.HOMING_TIMEOUT.address, timeout_ms
         )
-        logger.debug(f"设置回零超时: {timeout_ms}ms")
+        logger.debug(f"Set homing timeout: {timeout_ms}ms")
 
     def set_blocking_parameters(self, torque: int, time_ms: int) -> None:
         """
-        设置堵转回零参数
+        Set the blocking homing parameters
 
         Args:
-            torque: 扭矩阈值 (0.1% 单位, 300 = 30%)
-            time_ms: 检测时间 (毫秒)
+            torque: Torque threshold (0.1% units, 300 = 30%)
+            time_ms: Detection time (milliseconds)
         """
         self._client.write_register(
             self._slave_id, Registers.BLOCKING_TORQUE.address, torque
@@ -849,7 +882,7 @@ class Motor:
         self._client.write_register(
             self._slave_id, Registers.BLOCKING_TIME.address, time_ms
         )
-        logger.debug(f"设置堵转参数: 扭矩阈值={torque/10}%, 检测时间={time_ms}ms")
+        logger.debug(f"Set blocking parameters: torque threshold={torque/10}%, detection time={time_ms}ms")
 
     def set_di_config(
         self,
@@ -858,21 +891,21 @@ class Motor:
         logic: int = 0,
     ) -> None:
         """
-        配置数字输入 (DI) 功能
+        Configure a digital input (DI) function
 
         Args:
-            di_number: DI 编号 (1, 2, 或 3)
-            function: 功能编号 (0=未定义, 14=正限位, 15=负限位, 31=原点等)
-            logic: 逻辑 (0=低电平有效, 1=高电平有效, 2=上升沿, 3=下降沿)
+            di_number: DI number (1, 2, or 3)
+            function: Function number (0=undefined, 14=positive limit, 15=negative limit, 31=home, etc.)
+            logic: Logic (0=active low, 1=active high, 2=rising edge, 3=falling edge)
 
         Note:
-            常用功能编号:
-            - 0: 未定义
-            - 1: 电机使能 (NiMotion 模式)
-            - 2: 报警复位
-            - 14: 正限位开关
-            - 15: 负限位开关
-            - 31: 原点开关
+            Common function numbers:
+            - 0: Undefined
+            - 1: Motor enable (NiMotion mode)
+            - 2: Alarm reset
+            - 14: Positive limit switch
+            - 15: Negative limit switch
+            - 31: Home switch
         """
         if di_number == 1:
             func_reg = Registers.DI1_FUNCTION.address
@@ -884,24 +917,24 @@ class Motor:
             func_reg = Registers.DI3_FUNCTION.address
             logic_reg = Registers.DI3_LOGIC.address
         else:
-            raise ValueError(f"无效的 DI 编号: {di_number}, 必须是 1, 2, 或 3")
+            raise ValueError(f"Invalid DI number: {di_number}, must be 1, 2, or 3")
 
         self._client.write_register(self._slave_id, func_reg, function)
         self._client.write_register(self._slave_id, logic_reg, logic)
-        logger.debug(f"配置 DI{di_number}: 功能={function}, 逻辑={logic}")
+        logger.debug(f"Configured DI{di_number}: function={function}, logic={logic}")
 
     def set_encoder_resolution(self, numerator: int, denominator: int = 1) -> None:
         """
-        设置编码器分辨率 (608Fh)
+        Set the encoder resolution (608Fh)
 
-        编码器分辨率 = numerator / denominator (脉冲/电机转)
+        Encoder resolution = numerator / denominator (pulses per motor turn)
 
         Args:
-            numerator: 分子 - 编码器脉冲数 (608Fh:01)
-            denominator: 分母 - 电机圈数 (608Fh:02)，默认为 1
+            numerator: Numerator - encoder pulse count (608Fh:01)
+            denominator: Denominator - motor turns (608Fh:02), default 1
 
         Example:
-            设置 10000 脉冲/转: set_encoder_resolution(10000, 1)
+            Set 10000 pulses/turn: set_encoder_resolution(10000, 1)
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.ENCODER_RESOLUTION_NUM.address, numerator
@@ -909,21 +942,21 @@ class Motor:
         self._client.write_register_32bit(
             self._slave_id, Registers.ENCODER_RESOLUTION_DEN.address, denominator
         )
-        logger.debug(f"设置编码器分辨率: {numerator}/{denominator}")
+        logger.debug(f"Set encoder resolution: {numerator}/{denominator}")
 
     def set_gear_ratio(self, numerator: int = 1, denominator: int = 1) -> None:
         """
-        设置电子齿轮比/减速比 (6091h)
+        Set the electronic gear ratio (6091h)
 
-        减速比 = numerator / denominator (电机转/轴转)
+        Gear ratio = numerator / denominator (motor turns per shaft turn)
 
         Args:
-            numerator: 分子 - 电机轴圈数 (6091h:01)
-            denominator: 分母 - 驱动轴圈数 (6091h:02)
+            numerator: Numerator - motor shaft turns (6091h:01)
+            denominator: Denominator - drive shaft turns (6091h:02)
 
         Example:
-            无减速 (1:1): set_gear_ratio(1, 1)
-            减速比 10:1: set_gear_ratio(10, 1)
+            No reduction (1:1): set_gear_ratio(1, 1)
+            Gear ratio 10:1: set_gear_ratio(10, 1)
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.GEAR_RATIO_NUM.address, numerator
@@ -931,42 +964,42 @@ class Motor:
         self._client.write_register_32bit(
             self._slave_id, Registers.GEAR_RATIO_DEN.address, denominator
         )
-        logger.debug(f"设置减速比: {numerator}/{denominator}")
+        logger.debug(f"Set gear ratio: {numerator}/{denominator}")
 
     def set_polarity(self, polarity: int) -> None:
         """
-        设置极性 (607Eh)
+        Set the polarity (607Eh)
 
-        用于反转位置和速度方向。
+        Used to invert the position and velocity directions.
 
         Args:
-            polarity: 极性值
-                - 0x00: 位置正向, 速度正向
-                - 0x40: 位置正向, 速度反向
-                - 0x80: 位置反向, 速度正向
-                - 0xC0: 位置反向, 速度反向
+            polarity: Polarity value
+                - 0x00: position forward, velocity forward
+                - 0x40: position forward, velocity reverse
+                - 0x80: position reverse, velocity forward
+                - 0xC0: position reverse, velocity reverse
 
         Note:
-            Bit7: 位置极性 (0=正向, 1=反向)
-            Bit6: 速度极性 (0=正向, 1=反向)
+            Bit7: position polarity (0=forward, 1=reverse)
+            Bit6: velocity polarity (0=forward, 1=reverse)
         """
         self._client.write_register(
             self._slave_id, Registers.POLARITY.address, polarity
         )
-        logger.debug(f"设置极性: 0x{polarity:02X}")
+        logger.debug(f"Set polarity: 0x{polarity:02X}")
 
     def read_di_physical_state(self) -> int:
         """
-        读取 DI 物理状态
+        Read the DI physical state
 
         Returns:
-            DI 状态 (位0=DI1, 位1=DI2, 位2=DI3)
+            DI state (bit0=DI1, bit1=DI2, bit2=DI3)
         """
         return self._client.read_register(
             self._slave_id, Registers.DI_PHYSICAL_STATE.address
         )
 
-    # ==================== DO 控制 ====================
+    # ==================== DO control ====================
 
     def set_do_config(
         self,
@@ -975,24 +1008,24 @@ class Motor:
         logic: int = 1,
     ) -> None:
         """
-        配置数字输出 (DO) 功能
+        Configure a digital output (DO) function
 
         Args:
-            do_number: DO 编号 (目前仅支持 1)
-            function: 功能编号 (1=通用输出, 5=抱闸)
-            logic: 逻辑 (0=低电平有效, 1=高电平有效)
+            do_number: DO number (currently only 1 is supported)
+            function: Function number (1=general output, 5=brake)
+            logic: Logic (0=active low, 1=active high)
 
         Note:
-            常用功能编号:
-            - 0: 配置为输入
-            - 1: 通用输出 (由通信控制)
-            - 2: 电机运行/停止
-            - 3: 目标到达
-            - 4: 报警输出
-            - 5: 抱闸输出 (由驱动器自动控制)
+            Common function numbers:
+            - 0: Configure as input
+            - 1: General output (controlled via communication)
+            - 2: Motor running/stopped
+            - 3: Target reached
+            - 4: Alarm output
+            - 5: Brake output (controlled automatically by the drive)
         """
         if do_number != 1:
-            raise ValueError(f"无效的 DO 编号: {do_number}, 目前仅支持 DO1")
+            raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
 
         self._client.write_register(
             self._slave_id, Registers.DO1_FUNCTION.address, function
@@ -1000,23 +1033,24 @@ class Motor:
         self._client.write_register(
             self._slave_id, Registers.DO1_LOGIC.address, logic
         )
-        logger.debug(f"配置 DO{do_number}: 功能={function}, 逻辑={logic}")
+        logger.debug(f"Configured DO{do_number}: function={function}, logic={logic}")
 
     def set_do_output(self, do_number: int, state: bool) -> None:
         """
-        设置 DO 输出状态
+        Set the DO output state
 
         Args:
-            do_number: DO 编号 (目前仅支持 1)
-            state: True=高电平, False=低电平
+            do_number: DO number (currently only 1 is supported)
+            state: True=high level, False=low level
 
         Note:
-            DO 功能必须设置为 1 (通用输出) 才能通过此方法控制
+            The DO function must be set to 1 (general output) to be controlled
+            via this method.
         """
         if do_number != 1:
-            raise ValueError(f"无效的 DO 编号: {do_number}, 目前仅支持 DO1")
+            raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
 
-        # 读取当前状态，只修改指定位
+        # Read the current state and modify only the specified bit
         current = self._client.read_register(
             self._slave_id, Registers.DO_CONTROL.address
         )
@@ -1029,14 +1063,14 @@ class Motor:
         self._client.write_register(
             self._slave_id, Registers.DO_CONTROL.address, new_value
         )
-        logger.debug(f"设置 DO{do_number} = {state}")
+        logger.debug(f"Set DO{do_number} = {state}")
 
     def read_do_physical_state(self) -> int:
         """
-        读取 DO 物理状态
+        Read the DO physical state
 
         Returns:
-            DO 状态 (位0=DO1)
+            DO state (bit0=DO1)
         """
         return self._client.read_register(
             self._slave_id, Registers.DO_PHYSICAL_STATE.address
@@ -1044,83 +1078,86 @@ class Motor:
 
     def release_brake(self, do_number: int = 1, logic_high_release: bool = True) -> None:
         """
-        释放抱闸
+        Release the brake
 
         Args:
-            do_number: 控制抱闸的 DO 编号
-            logic_high_release: True=高电平释放, False=低电平释放
+            do_number: DO number that controls the brake
+            logic_high_release: True=release on high level, False=release on low level
         """
-        # 设置为通用输出模式
+        # Set to general output mode
         self.set_do_config(do_number, function=1, logic=1 if logic_high_release else 0)
-        # 输出释放信号
+        # Output the release signal
         self.set_do_output(do_number, logic_high_release)
-        logger.info(f"抱闸已释放 (DO{do_number}={'高' if logic_high_release else '低'})")
+        logger.info(f"Brake released (DO{do_number}={'high' if logic_high_release else 'low'})")
 
     def engage_brake(self, do_number: int = 1, logic_high_release: bool = True) -> None:
         """
-        锁定抱闸
+        Engage the brake
 
         Args:
-            do_number: 控制抱闸的 DO 编号
-            logic_high_release: True=高电平释放(所以低电平锁定), False=低电平释放(所以高电平锁定)
+            do_number: DO number that controls the brake
+            logic_high_release: True=release on high level (so engage on low level), False=release on low level (so engage on high level)
         """
-        # 输出锁定信号 (与释放信号相反)
+        # Output the engage signal (opposite of the release signal)
         self.set_do_output(do_number, not logic_high_release)
-        logger.info(f"抱闸已锁定 (DO{do_number}={'低' if logic_high_release else '高'})")
+        logger.info(f"Brake engaged (DO{do_number}={'low' if logic_high_release else 'high'})")
 
     def set_brake_auto_control(self, do_number: int = 1, logic: int = 1) -> None:
         """
-        设置抱闸为驱动器自动控制模式
+        Set the brake to automatic drive-controlled mode
 
         Args:
-            do_number: 控制抱闸的 DO 编号
-            logic: 逻辑 (0=低电平释放, 1=高电平释放)
+            do_number: DO number that controls the brake
+            logic: Logic (0=release on low level, 1=release on high level)
 
         Note:
-            在自动控制模式下，驱动器会在使能时自动释放抱闸，禁用时自动锁定
+            In automatic control mode, the drive releases the brake automatically
+            when enabled and engages it automatically when disabled.
         """
         if do_number != 1:
-            raise ValueError(f"无效的 DO 编号: {do_number}, 目前仅支持 DO1")
+            raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
 
         self._client.write_register(
-            self._slave_id, Registers.DO1_FUNCTION.address, 5  # 5=抱闸功能
+            self._slave_id, Registers.DO1_FUNCTION.address, 5  # 5=brake function
         )
         self._client.write_register(
             self._slave_id, Registers.DO1_LOGIC.address, logic
         )
-        logger.info(f"抱闸设置为自动控制模式 (DO{do_number}, 逻辑={logic})")
+        logger.info(f"Brake set to automatic control mode (DO{do_number}, logic={logic})")
 
     def set_brake_release_delay(self, delay_ms: int) -> None:
         """
-        设置抱闸释放延迟时间
+        Set the brake release delay
 
         Args:
-            delay_ms: 延迟时间 (毫秒)
+            delay_ms: Delay (milliseconds)
 
         Note:
-            使能电机后，会等待此延迟时间以确保抱闸完全释放
+            After enabling the motor, this delay is waited to ensure the brake is
+            fully released.
         """
         self._brake_release_delay_ms = delay_ms
-        logger.info(f"抱闸释放延迟设置为 {delay_ms}ms")
+        logger.info(f"Brake release delay set to {delay_ms}ms")
 
     def wait_for_brake_release(self, delay_ms: Optional[int] = None) -> None:
         """
-        等待抱闸释放
+        Wait for the brake to release
 
         Args:
-            delay_ms: 延迟时间 (毫秒)，如果为 None 则使用已配置的延迟时间
+            delay_ms: Delay (milliseconds); uses the configured delay if None
 
         Note:
-            在抱闸自动模式下，使能电机后调用此函数等待抱闸完全释放
+            In brake automatic mode, call this function after enabling the motor
+            to wait for the brake to fully release.
         """
         if delay_ms is None:
             delay_ms = self._brake_release_delay_ms
 
         if delay_ms > 0:
             delay_s = delay_ms / 1000.0
-            logger.info(f"等待抱闸释放 ({delay_ms}ms)...")
+            logger.info(f"Waiting for brake release ({delay_ms}ms)...")
             time.sleep(delay_s)
-            logger.info("抱闸释放完成")
+            logger.info("Brake release complete")
 
     def __repr__(self) -> str:
         return f"Motor(slave_id={self._slave_id}, state={self.get_state().value})"

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-电机参数初始化测试脚本
+Motor parameter initialization test script
 
-测试 ServoService.initialize_motor_parameters() 功能
-验证参数是否正确写入驱动器
+Tests the ServoService.initialize_motor_parameters() feature
+Verifies that parameters are written correctly to the driver
 
-用法:
+Usage:
     python3 test_motor_initialization.py [--axis X|Y|Z] [--verify-only]
 """
 
@@ -13,47 +13,47 @@ import argparse
 import sys
 import time
 
-# 添加项目根目录到路径
+# Add project root directory to path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
 
 from servo_service import ServoService, AxisName
 from servo_service.motor_control.registers import Registers
 
 
-# 测试配置
+# Test configuration
 PORT = "/dev/ttyUSB0"
 BAUDRATE = 115200
 
-# DI 功能名称映射
+# DI function name mapping
 DI_FUNCTION_NAMES = {
-    0: "未定义",
-    1: "电机使能",
-    2: "报警复位",
-    14: "正限位开关",
-    15: "负限位开关",
-    31: "原点开关",
+    0: "Undefined",
+    1: "Motor enable",
+    2: "Alarm reset",
+    14: "Positive limit switch",
+    15: "Negative limit switch",
+    31: "Home switch",
 }
 
 
 def get_di_function_name(func: int) -> str:
-    """获取 DI 功能名称"""
-    return DI_FUNCTION_NAMES.get(func, f"功能{func}")
+    """Get the DI function name"""
+    return DI_FUNCTION_NAMES.get(func, f"Function {func}")
 
 
 def read_current_parameters(service: ServoService, axis: AxisName) -> dict:
-    """读取当前电机参数"""
+    """Read the current motor parameters"""
     config = service.get_axis_config(axis)
     modbus = service.get_modbus_client()
     slave_id = config.slave_id
 
     params = {}
 
-    # 读取回零超时
+    # Read homing timeout
     params["homing_timeout"] = modbus.read_register(
         slave_id, Registers.HOMING_TIMEOUT.address
     )
 
-    # 读取堵转参数
+    # Read blocking parameters
     params["blocking_torque"] = modbus.read_register(
         slave_id, Registers.BLOCKING_TORQUE.address
     )
@@ -61,7 +61,7 @@ def read_current_parameters(service: ServoService, axis: AxisName) -> dict:
         slave_id, Registers.BLOCKING_TIME.address
     )
 
-    # 读取 DI 配置
+    # Read DI configuration
     params["di1_function"] = modbus.read_register(
         slave_id, Registers.DI1_FUNCTION.address
     )
@@ -75,7 +75,7 @@ def read_current_parameters(service: ServoService, axis: AxisName) -> dict:
     )
     params["di3_logic"] = modbus.read_register(slave_id, Registers.DI3_LOGIC.address)
 
-    # 读取 DI 物理状态
+    # Read DI physical state
     params["di_state"] = modbus.read_register(
         slave_id, Registers.DI_PHYSICAL_STATE.address
     )
@@ -83,77 +83,77 @@ def read_current_parameters(service: ServoService, axis: AxisName) -> dict:
     return params
 
 
-def print_parameters(params: dict, title: str = "当前参数"):
-    """打印参数"""
+def print_parameters(params: dict, title: str = "Current parameters"):
+    """Print the parameters"""
     print(f"\n{'='*50}")
     print(f" {title}")
     print("=" * 50)
 
-    print(f"\n回零超时: {params['homing_timeout']}ms")
+    print(f"\nHoming timeout: {params['homing_timeout']}ms")
 
-    print(f"\n堵转回零参数:")
-    print(f"  扭矩阈值: {params['blocking_torque']} ({params['blocking_torque']/10}%)")
-    print(f"  检测时间: {params['blocking_time']}ms")
+    print(f"\nBlocking homing parameters:")
+    print(f"  Torque threshold: {params['blocking_torque']} ({params['blocking_torque']/10}%)")
+    print(f"  Detection time: {params['blocking_time']}ms")
 
-    print(f"\nDI 配置:")
+    print(f"\nDI configuration:")
     print(
         f"  DI1: {get_di_function_name(params['di1_function'])} "
-        f"(功能={params['di1_function']}, 逻辑={params['di1_logic']})"
+        f"(function={params['di1_function']}, logic={params['di1_logic']})"
     )
     print(
         f"  DI2: {get_di_function_name(params['di2_function'])} "
-        f"(功能={params['di2_function']}, 逻辑={params['di2_logic']})"
+        f"(function={params['di2_function']}, logic={params['di2_logic']})"
     )
     print(
         f"  DI3: {get_di_function_name(params['di3_function'])} "
-        f"(功能={params['di3_function']}, 逻辑={params['di3_logic']})"
+        f"(function={params['di3_function']}, logic={params['di3_logic']})"
     )
 
     di_state = params["di_state"]
-    print(f"\nDI 物理状态: 0x{di_state:04X}")
-    print(f"  DI1: {'高' if di_state & 0x01 else '低'}")
-    print(f"  DI2: {'高' if di_state & 0x02 else '低'}")
-    print(f"  DI3: {'高' if di_state & 0x04 else '低'}")
+    print(f"\nDI physical state: 0x{di_state:04X}")
+    print(f"  DI1: {'High' if di_state & 0x01 else 'Low'}")
+    print(f"  DI2: {'High' if di_state & 0x02 else 'Low'}")
+    print(f"  DI3: {'High' if di_state & 0x04 else 'Low'}")
 
 
 def verify_parameters(service: ServoService, axis: AxisName) -> bool:
-    """验证参数是否与配置匹配"""
+    """Verify that the parameters match the configuration"""
     config = service.get_axis_config(axis)
     params = read_current_parameters(service, axis)
 
     print(f"\n{'='*50}")
-    print(f" 验证 {axis.value} 轴参数")
+    print(f" Verify {axis.value} axis parameters")
     print("=" * 50)
 
     all_pass = True
 
-    # 验证回零超时
+    # Verify homing timeout
     expected = config.homing_timeout
     actual = params["homing_timeout"]
     status = "PASS" if actual == expected else "FAIL"
     if status == "FAIL":
         all_pass = False
-    print(f"\n回零超时: {status}")
-    print(f"  期望: {expected}ms, 实际: {actual}ms")
+    print(f"\nHoming timeout: {status}")
+    print(f"  Expected: {expected}ms, Actual: {actual}ms")
 
-    # 验证堵转参数
+    # Verify blocking parameters
     expected = config.blocking_torque
     actual = params["blocking_torque"]
     status = "PASS" if actual == expected else "FAIL"
     if status == "FAIL":
         all_pass = False
-    print(f"\n堵转扭矩阈值: {status}")
-    print(f"  期望: {expected} ({expected/10}%), 实际: {actual} ({actual/10}%)")
+    print(f"\nBlocking torque threshold: {status}")
+    print(f"  Expected: {expected} ({expected/10}%), Actual: {actual} ({actual/10}%)")
 
     expected = config.blocking_time
     actual = params["blocking_time"]
     status = "PASS" if actual == expected else "FAIL"
     if status == "FAIL":
         all_pass = False
-    print(f"\n堵转检测时间: {status}")
-    print(f"  期望: {expected}ms, 实际: {actual}ms")
+    print(f"\nBlocking detection time: {status}")
+    print(f"  Expected: {expected}ms, Actual: {actual}ms")
 
-    # 验证 DI 配置
+    # Verify DI configuration
     di_configs = [
         ("DI1", config.di1_function, config.di1_logic, "di1_function", "di1_logic"),
         ("DI2", config.di2_function, config.di2_logic, "di2_function", "di2_logic"),
@@ -171,18 +171,18 @@ def verify_parameters(service: ServoService, axis: AxisName) -> bool:
                 all_pass = False
             print(f"\n{di_name}: {status}")
             print(
-                f"  功能: 期望={exp_func} ({get_di_function_name(exp_func)}), "
-                f"实际={actual_func} ({get_di_function_name(actual_func)})"
+                f"  Function: expected={exp_func} ({get_di_function_name(exp_func)}), "
+                f"actual={actual_func} ({get_di_function_name(actual_func)})"
             )
-            print(f"  逻辑: 期望={exp_logic}, 实际={actual_logic}")
+            print(f"  Logic: expected={exp_logic}, actual={actual_logic}")
 
     return all_pass
 
 
 def test_initialization(axis: AxisName, verify_only: bool = False):
-    """测试电机参数初始化"""
+    """Test motor parameter initialization"""
     print("=" * 60)
-    print(f" 电机参数初始化测试 - {axis.value} 轴")
+    print(f" Motor parameter initialization test - {axis.value} axis")
     print("=" * 60)
 
     service = ServoService(port=PORT, baudrate=BAUDRATE)
@@ -190,92 +190,92 @@ def test_initialization(axis: AxisName, verify_only: bool = False):
 
     try:
         service.connect()
-        print(f"\n已连接到 {PORT}")
+        print(f"\nConnected to {PORT}")
 
-        # 读取初始化前的参数
+        # Read parameters before initialization
         print("\n" + "-" * 40)
-        print(" 初始化前")
+        print(" Before initialization")
         print("-" * 40)
         params_before = read_current_parameters(service, axis)
-        print_parameters(params_before, "初始化前参数")
+        print_parameters(params_before, "Parameters before initialization")
 
         if not verify_only:
-            # 执行初始化
+            # Run initialization
             print("\n" + "-" * 40)
-            print(" 执行初始化")
+            print(" Running initialization")
             print("-" * 40)
             service.initialize_motor_parameters(axis)
 
-            time.sleep(0.2)  # 等待写入完成
+            time.sleep(0.2)  # Wait for the write to complete
 
-            # 读取初始化后的参数
+            # Read parameters after initialization
             print("\n" + "-" * 40)
-            print(" 初始化后")
+            print(" After initialization")
             print("-" * 40)
             params_after = read_current_parameters(service, axis)
-            print_parameters(params_after, "初始化后参数")
+            print_parameters(params_after, "Parameters after initialization")
 
-        # 验证参数
+        # Verify parameters
         print("\n" + "-" * 40)
-        print(" 参数验证")
+        print(" Parameter verification")
         print("-" * 40)
         all_pass = verify_parameters(service, axis)
 
         print("\n" + "=" * 60)
         if all_pass:
-            print(" 测试结果: PASS")
+            print(" Test result: PASS")
         else:
-            print(" 测试结果: FAIL - 部分参数不匹配")
+            print(" Test result: FAIL - some parameters do not match")
         print("=" * 60)
 
         return all_pass
 
     except Exception as e:
-        print(f"\n错误: {e}")
+        print(f"\nError: {e}")
         return False
 
     finally:
         service.disconnect()
-        print("\n已断开连接")
+        print("\nDisconnected")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="电机参数初始化测试")
+    parser = argparse.ArgumentParser(description="Motor parameter initialization test")
     parser.add_argument(
         "--axis",
         type=str,
         choices=["X", "Y", "Z"],
         default="Z",
-        help="要测试的轴 (默认: Z)",
+        help="Axis to test (default: Z)",
     )
     parser.add_argument(
         "--verify-only",
         action="store_true",
-        help="仅验证参数，不执行初始化",
+        help="Only verify parameters, do not run initialization",
     )
     parser.add_argument(
         "--all",
         action="store_true",
-        help="测试所有轴",
+        help="Test all axes",
     )
 
     args = parser.parse_args()
 
     if args.all:
-        # 测试所有轴
+        # Test all axes
         results = {}
-        for axis in [AxisName.Z3]:  # 目前只有 Z 轴配置了 DI
+        for axis in [AxisName.Z3]:  # Currently only the Z axis has DI configured
             results[axis.value] = test_initialization(axis, args.verify_only)
             print("\n")
 
         print("\n" + "=" * 60)
-        print(" 测试总结")
+        print(" Test summary")
         print("=" * 60)
         for axis_name, passed in results.items():
             status = "PASS" if passed else "FAIL"
-            print(f"  {axis_name} 轴: {status}")
+            print(f"  {axis_name} axis: {status}")
     else:
-        # 测试指定轴
+        # Test the specified axis
         axis = AxisName[args.axis]
         success = test_initialization(axis, args.verify_only)
         sys.exit(0 if success else 1)

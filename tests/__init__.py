@@ -1,3 +1,3 @@
 """
-NiMotion 伺服电机控制系统测试套件
+NiMotion servo motor control system test suite
 """

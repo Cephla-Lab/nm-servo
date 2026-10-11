@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-限位开关接线检测脚本
+Limit switch wiring detection script
 
-通过监控 DI 信号变化来检测限位开关接在哪个端口。
+Detects which port each limit switch is wired to by monitoring DI signal changes.
 
-使用方法:
-1. 运行脚本
-2. 按提示手动触发每个限位开关
-3. 脚本会检测并报告接线情况
+Usage:
+1. Run the script
+2. Manually trigger each limit switch as prompted
+3. The script detects and reports the wiring
 """
 
 import argparse
@@ -29,11 +29,11 @@ logger = logging.getLogger(__name__)
 
 
 class Reg:
-    """寄存器地址"""
-    # DI 监控寄存器 (200Bh:05h) - 注意: 是 0x01E2 不是 0x01E3!
+    """Register addresses"""
+    # DI monitor register (200Bh:05h) - Note: it is 0x01E2, not 0x01E3!
     DI_MONITOR = 0x01E2
 
-    # DI 配置
+    # DI configuration
     DI1_FUNCTION = 0x00D5
     DI1_LOGIC = 0x00D6
     DI2_FUNCTION = 0x00D7
@@ -43,7 +43,7 @@ class Reg:
 
 
 class LimitSwitchDetector:
-    """限位开关检测器"""
+    """Limit switch detector"""
 
     def __init__(self, port: str, slave_id: int):
         self.port = port
@@ -57,28 +57,28 @@ class LimitSwitchDetector:
         }
 
     def connect(self) -> bool:
-        """连接到驱动器"""
+        """Connect to the drive"""
         try:
             self.serial = SerialPort(port=self.port, baudrate=115200, timeout=0.5)
             self.serial.open()
             self.client = ModbusClient(serial_port=self.serial)
-            logger.info("连接成功")
+            logger.info("Connected successfully")
             return True
         except Exception as e:
-            logger.error(f"连接失败: {e}")
+            logger.error(f"Connection failed: {e}")
             return False
 
     def disconnect(self):
-        """断开连接"""
+        """Disconnect"""
         if self.serial:
             self.serial.close()
 
     def _read_di_state(self) -> int:
-        """读取 DI 原始状态"""
+        """Read the raw DI state"""
         return self.client.read_register(self.slave_id, Reg.DI_MONITOR)
 
     def _parse_di_bits(self, state: int) -> Dict[str, bool]:
-        """解析 DI 各位状态"""
+        """Parse the state of each DI bit"""
         return {
             "DI1": bool(state & 0x0001),
             "DI2": bool(state & 0x0002),
@@ -86,7 +86,7 @@ class LimitSwitchDetector:
         }
 
     def monitor_for_change(self, timeout: float = 10.0) -> Optional[Tuple[str, bool]]:
-        """监控 DI 变化，返回变化的 DI 和新状态"""
+        """Monitor DI changes; return the changed DI and its new state"""
         initial_state = self._read_di_state()
         initial_bits = self._parse_di_bits(initial_state)
 
@@ -96,7 +96,7 @@ class LimitSwitchDetector:
                 current_state = self._read_di_state()
                 current_bits = self._parse_di_bits(current_state)
 
-                # 检测变化
+                # Detect change
                 for di_name in ["DI1", "DI2", "DI3"]:
                     if current_bits[di_name] != initial_bits[di_name]:
                         return (di_name, current_bits[di_name])
@@ -108,169 +108,169 @@ class LimitSwitchDetector:
         return None
 
     def detect_switch(self, switch_name: str, description: str) -> Optional[int]:
-        """检测单个开关的接线"""
+        """Detect the wiring of a single switch"""
         print(f"\n{'='*50}")
-        print(f"检测: {switch_name}")
+        print(f"Detecting: {switch_name}")
         print(f"{'='*50}")
-        print(f"请{description}")
-        print("等待检测中... (10秒超时)")
+        print(f"Please {description}")
+        print("Waiting for detection... (10 second timeout)")
         print()
 
-        # 显示当前状态
+        # Show current state
         initial_state = self._read_di_state()
         initial_bits = self._parse_di_bits(initial_state)
-        print(f"当前 DI 状态: DI1={'高' if initial_bits['DI1'] else '低'}, "
-              f"DI2={'高' if initial_bits['DI2'] else '低'}, "
-              f"DI3={'高' if initial_bits['DI3'] else '低'}")
+        print(f"Current DI state: DI1={'High' if initial_bits['DI1'] else 'Low'}, "
+              f"DI2={'High' if initial_bits['DI2'] else 'Low'}, "
+              f"DI3={'High' if initial_bits['DI3'] else 'Low'}")
         print()
 
         result = self.monitor_for_change(timeout=10.0)
 
         if result:
             di_name, new_state = result
-            di_num = int(di_name[2])  # 提取数字
-            state_str = "高电平" if new_state else "低电平"
-            print(f"检测到 {di_name} 变化为 {state_str}")
-            print(f">>> {switch_name} 接在 {di_name}")
+            di_num = int(di_name[2])  # Extract the number
+            state_str = "High level" if new_state else "Low level"
+            print(f"Detected {di_name} changed to {state_str}")
+            print(f">>> {switch_name} is wired to {di_name}")
             return di_num
         else:
-            print("未检测到 DI 变化")
+            print("No DI change detected")
             return None
 
     def run_detection(self):
-        """运行完整检测流程"""
+        """Run the complete detection procedure"""
         print("\n" + "=" * 60)
-        print("限位开关接线检测")
+        print("Limit switch wiring detection")
         print("=" * 60)
-        print(f"串口: {self.port}")
-        print(f"从站地址: 0x{self.slave_id:02X}")
+        print(f"Serial port: {self.port}")
+        print(f"Slave address: 0x{self.slave_id:02X}")
         print()
-        print("本脚本将引导您检测限位开关的接线位置。")
-        print("请按照提示操作，手动触发对应的限位开关。")
+        print("This script will guide you through detecting the wiring location of the limit switches.")
+        print("Follow the prompts and manually trigger the corresponding limit switch.")
         print()
 
         if not self.connect():
             return
 
         try:
-            # 显示当前 DI 状态
+            # Show current DI state
             state = self._read_di_state()
             bits = self._parse_di_bits(state)
-            print(f"当前 DI 原始状态: 0x{state:04X}")
-            print(f"  DI1: {'高' if bits['DI1'] else '低'}")
-            print(f"  DI2: {'高' if bits['DI2'] else '低'}")
-            print(f"  DI3: {'高' if bits['DI3'] else '低'}")
+            print(f"Current raw DI state: 0x{state:04X}")
+            print(f"  DI1: {'High' if bits['DI1'] else 'Low'}")
+            print(f"  DI2: {'High' if bits['DI2'] else 'Low'}")
+            print(f"  DI3: {'High' if bits['DI3'] else 'Low'}")
 
-            input("\n按 Enter 开始检测负限位开关...")
+            input("\nPress Enter to start detecting the negative limit switch...")
 
-            # 检测负限位
+            # Detect negative limit
             neg_di = self.detect_switch(
-                "负限位开关",
-                "手动触发 负限位 开关 (Z轴向下的限位)"
+                "Negative limit switch",
+                "manually trigger the NEGATIVE limit switch (Z-axis downward limit)"
             )
             self.detected_wiring["negative_limit"] = neg_di
 
             if neg_di:
-                input("\n松开开关后，按 Enter 继续检测正限位...")
+                input("\nAfter releasing the switch, press Enter to continue detecting the positive limit...")
             else:
-                input("\n按 Enter 继续检测正限位 (如果没有负限位可跳过)...")
+                input("\nPress Enter to continue detecting the positive limit (skip if there is no negative limit)...")
 
-            # 检测正限位
+            # Detect positive limit
             pos_di = self.detect_switch(
-                "正限位开关",
-                "手动触发 正限位 开关 (Z轴向上的限位)"
+                "Positive limit switch",
+                "manually trigger the POSITIVE limit switch (Z-axis upward limit)"
             )
             self.detected_wiring["positive_limit"] = pos_di
 
             if pos_di:
-                input("\n松开开关后，按 Enter 继续检测原点开关...")
+                input("\nAfter releasing the switch, press Enter to continue detecting the home switch...")
             else:
-                input("\n按 Enter 继续检测原点开关 (如果没有正限位可跳过)...")
+                input("\nPress Enter to continue detecting the home switch (skip if there is no positive limit)...")
 
-            # 检测原点开关
+            # Detect home switch
             home_di = self.detect_switch(
-                "原点开关",
-                "手动触发 原点 开关 (如果有的话)"
+                "Home switch",
+                "manually trigger the HOME switch (if present)"
             )
             self.detected_wiring["home_switch"] = home_di
 
-            # 显示结果
+            # Show results
             self.show_results()
 
         except KeyboardInterrupt:
-            print("\n\n检测已取消")
+            print("\n\nDetection cancelled")
         finally:
             self.disconnect()
 
     def show_results(self):
-        """显示检测结果"""
+        """Show the detection results"""
         print("\n" + "=" * 60)
-        print("检测结果汇总")
+        print("Detection results summary")
         print("=" * 60)
 
         detected_any = False
 
         if self.detected_wiring["negative_limit"]:
-            print(f"  负限位开关: DI{self.detected_wiring['negative_limit']}")
+            print(f"  Negative limit switch: DI{self.detected_wiring['negative_limit']}")
             detected_any = True
         else:
-            print("  负限位开关: 未检测到")
+            print("  Negative limit switch: not detected")
 
         if self.detected_wiring["positive_limit"]:
-            print(f"  正限位开关: DI{self.detected_wiring['positive_limit']}")
+            print(f"  Positive limit switch: DI{self.detected_wiring['positive_limit']}")
             detected_any = True
         else:
-            print("  正限位开关: 未检测到")
+            print("  Positive limit switch: not detected")
 
         if self.detected_wiring["home_switch"]:
-            print(f"  原点开关: DI{self.detected_wiring['home_switch']}")
+            print(f"  Home switch: DI{self.detected_wiring['home_switch']}")
             detected_any = True
         else:
-            print("  原点开关: 未检测到")
+            print("  Home switch: not detected")
 
         if detected_any:
             print("\n" + "-" * 60)
-            print("建议的 DI 配置命令:")
+            print("Suggested DI configuration commands:")
             print("-" * 60)
 
             if self.detected_wiring["negative_limit"]:
                 di = self.detected_wiring["negative_limit"]
                 func_reg = [0x00D5, 0x00D7, 0x00D9][di - 1]
-                print(f"  # 配置 DI{di} 为负限位 (功能15)")
+                print(f"  # Configure DI{di} as negative limit (function 15)")
                 print(f"  write_register(0x03, 0x{func_reg:04X}, 15)")
 
             if self.detected_wiring["positive_limit"]:
                 di = self.detected_wiring["positive_limit"]
                 func_reg = [0x00D5, 0x00D7, 0x00D9][di - 1]
-                print(f"  # 配置 DI{di} 为正限位 (功能14)")
+                print(f"  # Configure DI{di} as positive limit (function 14)")
                 print(f"  write_register(0x03, 0x{func_reg:04X}, 14)")
 
             if self.detected_wiring["home_switch"]:
                 di = self.detected_wiring["home_switch"]
                 func_reg = [0x00D5, 0x00D7, 0x00D9][di - 1]
-                print(f"  # 配置 DI{di} 为原点开关 (功能31)")
+                print(f"  # Configure DI{di} as home switch (function 31)")
                 print(f"  write_register(0x03, 0x{func_reg:04X}, 31)")
 
-            # 生成自动配置脚本
+            # Generate automatic configuration script
             print("\n" + "-" * 60)
-            print("是否要自动应用这些配置? (将创建配置脚本)")
+            print("Do you want to apply these configurations automatically? (a configuration script will be created)")
             print("-" * 60)
         else:
-            print("\n未检测到任何限位开关。")
-            print("可能的原因:")
-            print("  1. 限位开关未接线")
-            print("  2. 限位开关接线不正确")
-            print("  3. 限位开关损坏")
-            print("\n建议:")
-            print("  - 检查限位开关接线")
-            print("  - 使用万用表测试限位开关")
-            print("  - 考虑使用堵转回零方式 (方式 37/38)")
+            print("\nNo limit switches were detected.")
+            print("Possible causes:")
+            print("  1. Limit switches are not wired")
+            print("  2. Limit switches are wired incorrectly")
+            print("  3. Limit switches are damaged")
+            print("\nSuggestions:")
+            print("  - Check the limit switch wiring")
+            print("  - Test the limit switches with a multimeter")
+            print("  - Consider using blocking homing (method 37/38)")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="限位开关接线检测")
-    parser.add_argument("--port", default="/dev/ttyUSB0", help="串口设备")
-    parser.add_argument("--slave-id", type=int, default=0x03, help="从站地址")
+    parser = argparse.ArgumentParser(description="Limit switch wiring detection")
+    parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
+    parser.add_argument("--slave-id", type=int, default=0x03, help="Slave address")
     args = parser.parse_args()
 
     detector = LimitSwitchDetector(args.port, args.slave_id)

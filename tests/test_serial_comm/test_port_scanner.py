@@ -1,5 +1,5 @@
 """
-串口扫描器测试
+Serial port scanner tests
 """
 
 from unittest.mock import MagicMock, patch
@@ -10,10 +10,10 @@ from servo_service.serial_comm.port_scanner import PortInfo, PortScanner
 
 
 class TestPortInfo:
-    """测试 PortInfo 数据类"""
+    """Test PortInfo data class"""
 
     def test_basic_creation(self) -> None:
-        """测试基本创建"""
+        """Test basic creation"""
         info = PortInfo(
             device="/dev/ttyUSB0",
             description="USB Serial",
@@ -23,7 +23,7 @@ class TestPortInfo:
         assert info.description == "USB Serial"
 
     def test_display_name_with_description(self) -> None:
-        """测试带描述的显示名"""
+        """Test display name with description"""
         info = PortInfo(
             device="/dev/ttyUSB0",
             description="USB Serial Port",
@@ -32,7 +32,7 @@ class TestPortInfo:
         assert info.display_name == "/dev/ttyUSB0 - USB Serial Port"
 
     def test_display_name_without_description(self) -> None:
-        """测试无描述的显示名"""
+        """Test display name without description"""
         info = PortInfo(
             device="/dev/ttyUSB0",
             description="n/a",
@@ -41,7 +41,7 @@ class TestPortInfo:
         assert info.display_name == "/dev/ttyUSB0"
 
     def test_is_usb_true(self) -> None:
-        """测试 USB 设备识别"""
+        """Test USB device recognition"""
         info = PortInfo(
             device="/dev/ttyUSB0",
             description="",
@@ -52,7 +52,7 @@ class TestPortInfo:
         assert info.is_usb is True
 
     def test_is_usb_false(self) -> None:
-        """测试非 USB 设备"""
+        """Test non-USB device"""
         info = PortInfo(
             device="/dev/ttyS0",
             description="",
@@ -61,7 +61,7 @@ class TestPortInfo:
         assert info.is_usb is False
 
     def test_str(self) -> None:
-        """测试字符串表示"""
+        """Test string representation"""
         info = PortInfo(
             device="COM3",
             description="USB Serial",
@@ -70,7 +70,7 @@ class TestPortInfo:
         assert str(info) == "COM3 - USB Serial"
 
     def test_from_list_port_info(self) -> None:
-        """测试从 ListPortInfo 创建"""
+        """Test creation from ListPortInfo"""
         mock_info = MagicMock()
         mock_info.device = "/dev/ttyUSB0"
         mock_info.description = "Test Device"
@@ -91,10 +91,10 @@ class TestPortInfo:
 
 
 class TestPortScanner:
-    """测试 PortScanner"""
+    """Test PortScanner"""
 
     def test_scan_ports_empty(self) -> None:
-        """测试空扫描结果"""
+        """Test empty scan result"""
         scanner = PortScanner()
 
         with patch("serial.tools.list_ports.comports", return_value=[]):
@@ -102,7 +102,7 @@ class TestPortScanner:
             assert ports == []
 
     def test_scan_ports_with_results(self) -> None:
-        """测试有结果的扫描"""
+        """Test scan with results"""
         scanner = PortScanner()
 
         mock_port1 = MagicMock()
@@ -131,13 +131,13 @@ class TestPortScanner:
         ):
             ports = scanner.scan_ports()
 
-            # 应该按设备名排序
+            # Should be sorted by device name
             assert len(ports) == 2
             assert ports[0].device == "/dev/ttyUSB0"
             assert ports[1].device == "/dev/ttyUSB1"
 
     def test_is_port_available(self) -> None:
-        """测试端口可用性检查"""
+        """Test port availability check"""
         scanner = PortScanner()
 
         mock_port = MagicMock()
@@ -155,7 +155,7 @@ class TestPortScanner:
             assert scanner.is_port_available("/dev/ttyUSB1") is False
 
     def test_find_port(self) -> None:
-        """测试查找端口"""
+        """Test finding a port"""
         scanner = PortScanner()
 
         mock_port = MagicMock()
@@ -177,10 +177,10 @@ class TestPortScanner:
             assert not_found is None
 
     def test_find_rs485_adapters(self) -> None:
-        """测试查找 RS485 适配器"""
+        """Test finding RS485 adapters"""
         scanner = PortScanner()
 
-        # FTDI FT232 - 已知 RS485 适配器
+        # FTDI FT232 - known RS485 adapter
         mock_ftdi = MagicMock()
         mock_ftdi.device = "/dev/ttyUSB0"
         mock_ftdi.description = "FT232"
@@ -191,7 +191,7 @@ class TestPortScanner:
         mock_ftdi.vid = 0x0403
         mock_ftdi.pid = 0x6001
 
-        # 未知设备
+        # Unknown device
         mock_unknown = MagicMock()
         mock_unknown.device = "/dev/ttyUSB1"
         mock_unknown.description = "Unknown"
@@ -211,7 +211,7 @@ class TestPortScanner:
             assert adapters[0].device == "/dev/ttyUSB0"
 
     def test_find_by_vid_pid(self) -> None:
-        """测试按 VID:PID 查找"""
+        """Test finding by VID:PID"""
         scanner = PortScanner()
 
         mock_port = MagicMock()
@@ -233,7 +233,7 @@ class TestPortScanner:
             assert len(not_found) == 0
 
     def test_find_by_serial_number(self) -> None:
-        """测试按序列号查找"""
+        """Test finding by serial number"""
         scanner = PortScanner()
 
         mock_port = MagicMock()
@@ -255,7 +255,7 @@ class TestPortScanner:
             assert not_found is None
 
     def test_get_available_ports_caching(self) -> None:
-        """测试缓存行为"""
+        """Test caching behavior"""
         scanner = PortScanner()
 
         mock_port = MagicMock()
@@ -272,22 +272,22 @@ class TestPortScanner:
             "serial.tools.list_ports.comports",
             return_value=[mock_port],
         ) as mock_comports:
-            # 第一次调用
+            # First call
             ports1 = scanner.get_available_ports()
             assert len(ports1) == 1
             assert mock_comports.call_count == 1
 
-            # 第二次调用应该使用缓存
+            # Second call should use the cache
             ports2 = scanner.get_available_ports()
             assert len(ports2) == 1
             assert mock_comports.call_count == 1
 
-            # refresh 应该重新扫描
+            # refresh should rescan
             scanner.refresh()
             assert mock_comports.call_count == 2
 
     def test_get_platform_port_prefix(self) -> None:
-        """测试平台前缀"""
+        """Test platform prefix"""
         with patch("sys.platform", "linux"):
             assert PortScanner.get_platform_port_prefix() == "/dev/ttyUSB"
 

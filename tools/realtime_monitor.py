@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-实时电机状态监控脚本
+Real-time motor status monitoring script
 
-用于综合测试时后台监控电机状态，发现异常时报警。
+Used to monitor motor status in the background during comprehensive testing,
+raising an alert when an anomaly is detected.
 """
 
 import sys
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from servo_service.modbus_rtu.client import ModbusClient
 from servo_service.serial_comm.serial_port import SerialPort
 
-# 寄存器地址
+# Register addresses
 REG_CONTROL_WORD = 0x0380
 REG_STATUS_WORD = 0x0381
 REG_ERROR_CODE = 0x0382
@@ -23,10 +24,10 @@ REG_OPERATION_MODE = 0x03C3
 REG_POSITION = 0x03C8
 REG_VELOCITY = 0x03D5
 
-# Z轴从站地址
+# Z axis slave address
 SLAVE_ID = 0x03
 
-# 状态字位定义
+# Status word bit definitions
 STATUS_READY_TO_SWITCH_ON = 0x0001
 STATUS_SWITCHED_ON = 0x0002
 STATUS_OPERATION_ENABLED = 0x0004
@@ -38,11 +39,11 @@ STATUS_WARNING = 0x0080
 STATUS_TARGET_REACHED = 0x0400
 STATUS_INTERNAL_LIMIT = 0x0800
 
-# 控制字位定义
+# Control word bit definitions
 CTRL_HALT = 0x0100
 
 def decode_status_word(sw):
-    """解析状态字"""
+    """Decode the status word"""
     states = []
     if sw & STATUS_FAULT:
         states.append("FAULT!")
@@ -65,7 +66,7 @@ def decode_status_word(sw):
     return ", ".join(states) if states else "Unknown"
 
 def decode_control_word(cw):
-    """解析控制字"""
+    """Decode the control word"""
     flags = []
     if cw & CTRL_HALT:
         flags.append("HALT")
@@ -82,15 +83,15 @@ def decode_control_word(cw):
     return ", ".join(flags) if flags else f"0x{cw:04X}"
 
 def decode_operation_mode(mode):
-    """解析操作模式"""
+    """Decode the operation mode"""
     modes = {
         0: "No mode",
-        1: "PP (位置)",
-        2: "VM (速度)",
-        3: "PV (轮廓速度)",
-        4: "PT (转矩)",
-        6: "HM (回零)",
-        7: "IP (插补)",
+        1: "PP (Position)",
+        2: "VM (Velocity)",
+        3: "PV (Profile Velocity)",
+        4: "PT (Torque)",
+        6: "HM (Homing)",
+        7: "IP (Interpolation)",
         8: "CSP",
         9: "CSV",
         10: "CST",
@@ -98,12 +99,12 @@ def decode_operation_mode(mode):
     return modes.get(mode, f"Unknown({mode})")
 
 def read_32bit(client, slave, addr):
-    """读取32位寄存器（大端序）"""
+    """Read a 32-bit register (big endian)"""
     values = client.read_holding_registers(slave, addr, 2)
     return (values[0] << 16) | values[1]
 
 def read_32bit_signed(client, slave, addr):
-    """读取32位有符号寄存器"""
+    """Read a signed 32-bit register"""
     value = read_32bit(client, slave, addr)
     if value >= 0x80000000:
         value -= 0x100000000
@@ -114,10 +115,10 @@ def main():
     baudrate = 115200
 
     print("=" * 70)
-    print("电机实时状态监控")
+    print("Motor real-time status monitor")
     print("=" * 70)
-    print(f"端口: {port}, 波特率: {baudrate}, 从站: {SLAVE_ID}")
-    print("按 Ctrl+C 停止监控")
+    print(f"Port: {port}, baud rate: {baudrate}, slave: {SLAVE_ID}")
+    print("Press Ctrl+C to stop monitoring")
     print("=" * 70)
 
     serial_port = SerialPort(port=port, baudrate=baudrate)
@@ -135,7 +136,7 @@ def main():
             try:
                 timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
 
-                # 读取状态
+                # Read status
                 status_word = client.read_register(SLAVE_ID, REG_STATUS_WORD)
                 control_word = client.read_register(SLAVE_ID, REG_CONTROL_WORD)
                 error_code = client.read_register(SLAVE_ID, REG_ERROR_CODE)
@@ -143,55 +144,55 @@ def main():
                 position = read_32bit_signed(client, SLAVE_ID, REG_POSITION)
                 velocity = read_32bit_signed(client, SLAVE_ID, REG_VELOCITY)
 
-                # 转换位置和速度到 mm
+                # Convert position and velocity to mm
                 position_mm = position / 1000.0
-                velocity_mm_s = velocity / 1000.0 * 60  # 转换为 mm/s
+                velocity_mm_s = velocity / 1000.0 * 60  # Convert to mm/s
 
-                # 检测变化和异常
+                # Detect changes and anomalies
                 alerts = []
 
-                # 检测故障
+                # Detect fault
                 if status_word & STATUS_FAULT:
-                    alerts.append(f"⚠️  FAULT 检测到! 错误码: 0x{error_code:04X}")
+                    alerts.append(f"⚠️  FAULT detected! Error code: 0x{error_code:04X}")
 
-                # 检测警告
+                # Detect warning
                 if status_word & STATUS_WARNING:
-                    alerts.append(f"⚠️  WARNING 警告!")
+                    alerts.append(f"⚠️  WARNING!")
 
-                # 检测限位
+                # Detect limit
                 if status_word & STATUS_INTERNAL_LIMIT:
-                    alerts.append(f"⚠️  LIMIT 内部限位触发!")
+                    alerts.append(f"⚠️  Internal LIMIT triggered!")
 
-                # 检测 Halt 状态
+                # Detect Halt state
                 if control_word & CTRL_HALT:
                     if last_control is not None and not (last_control & CTRL_HALT):
-                        alerts.append(f"ℹ️  HALT 位已设置 (电机停止)")
+                        alerts.append(f"ℹ️  HALT bit set (motor stopped)")
 
-                # 检测状态变化
+                # Detect state changes
                 status_changed = (last_status != status_word)
                 control_changed = (last_control != control_word)
                 mode_changed = (last_mode != op_mode)
 
-                # 输出状态
+                # Output status
                 if status_changed or control_changed or mode_changed or alerts or abs(velocity) > 100:
                     status_str = decode_status_word(status_word)
                     control_str = decode_control_word(control_word)
                     mode_str = decode_operation_mode(op_mode)
 
                     print(f"\n[{timestamp}]")
-                    print(f"  状态: 0x{status_word:04X} ({status_str})")
-                    print(f"  控制: 0x{control_word:04X} ({control_str})")
-                    print(f"  模式: {mode_str}")
-                    print(f"  位置: {position_mm:.3f} mm ({position} pulses)")
-                    print(f"  速度: {velocity_mm_s:.1f} mm/s ({velocity} pulses/s)")
+                    print(f"  Status: 0x{status_word:04X} ({status_str})")
+                    print(f"  Control: 0x{control_word:04X} ({control_str})")
+                    print(f"  Mode: {mode_str}")
+                    print(f"  Position: {position_mm:.3f} mm ({position} pulses)")
+                    print(f"  Velocity: {velocity_mm_s:.1f} mm/s ({velocity} pulses/s)")
 
                     if error_code != 0:
-                        print(f"  错误: 0x{error_code:04X}")
+                        print(f"  Error: 0x{error_code:04X}")
 
                     for alert in alerts:
                         print(f"  {alert}")
 
-                # 更新上一次状态
+                # Update the previous state
                 last_status = status_word
                 last_control = control_word
                 last_error = error_code
@@ -201,14 +202,14 @@ def main():
             except Exception as e:
                 error_count += 1
                 if error_count <= 3:
-                    print(f"\n[{timestamp}] ❌ 通信错误: {e}")
+                    print(f"\n[{timestamp}] ❌ Communication error: {e}")
                 elif error_count == 4:
-                    print(f"\n[{timestamp}] ❌ 连续通信错误，暂停报警...")
+                    print(f"\n[{timestamp}] ❌ Consecutive communication errors, pausing alerts...")
 
-            time.sleep(0.2)  # 200ms 轮询间隔
+            time.sleep(0.2)  # 200ms polling interval
 
     except KeyboardInterrupt:
-        print("\n\n监控已停止")
+        print("\n\nMonitoring stopped")
     finally:
         serial_port.close()
 

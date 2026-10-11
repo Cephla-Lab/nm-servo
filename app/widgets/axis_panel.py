@@ -1,7 +1,7 @@
 """
-轴选择面板组件
+Axis Selection Panel Component
 
-提供 Z4/Y/Z 轴选择功能。
+Provides Z4/Y/Z axis selection functionality.
 """
 
 import logging
@@ -27,12 +27,12 @@ logger = logging.getLogger(__name__)
 
 class AxisPanel(QGroupBox):
     """
-    轴选择面板
+    Axis selection panel
 
-    用于选择当前控制的轴 (Z4/Y/Z)。
+    Used to select the axis currently being controlled (Z4/Y/Z).
     """
 
-    # 信号
+    # Signals
     axis_changed = pyqtSignal(AxisName)
 
     def __init__(
@@ -41,11 +41,11 @@ class AxisPanel(QGroupBox):
         parent: Optional[QWidget] = None,
     ) -> None:
         """
-        初始化轴选择面板
+        Initialize axis selection panel
 
         Args:
-            service: 伺服服务实例
-            parent: 父组件
+            service: Servo service instance
+            parent: Parent widget
         """
         super().__init__(tr("axis.title"), parent)
         self._service = service
@@ -53,16 +53,16 @@ class AxisPanel(QGroupBox):
         self._init_ui()
 
     def _init_ui(self) -> None:
-        """初始化界面"""
+        """Initialize interface"""
         layout = QVBoxLayout(self)
 
-        # 轴选择按钮组
+        # Axis selection button group
         axis_layout = QHBoxLayout()
         axis_layout.setSpacing(8)
         self._axis_group = QButtonGroup(self)
         self._axis_group.setExclusive(True)
 
-        # 按钮样式
+        # Button styles
         self._button_style_normal = """
             QPushButton {
                 font-size: 16px;
@@ -109,40 +109,40 @@ class AxisPanel(QGroupBox):
             axis_layout.addWidget(btn)
             self._axis_buttons[axis] = btn
 
-            # 默认选中 Z4 轴
+            # Select Z4 axis by default
             if axis == AxisName.Z4:
                 btn.setChecked(True)
                 btn.setStyleSheet(self._button_style_selected)
 
         layout.addLayout(axis_layout)
 
-        # 当前轴信息
+        # Current axis information
         self._info_label = QLabel()
         self._update_info(AxisName.Z4)
         layout.addWidget(self._info_label)
 
-        # 连接信号
+        # Connect signals
         self._axis_group.buttonClicked.connect(self._on_axis_clicked)
 
     def _on_axis_clicked(self, button: QPushButton) -> None:
-        """轴选择按钮点击"""
-        axis_name = button.text()  # 获取完整轴名 (Z4/Y2/Z3)
+        """Axis selection button clicked"""
+        axis_name = button.text()  # Get full axis name (Z4/Y2/Z3)
         axis = AxisName(axis_name)
 
-        # 如果点击的是当前轴，无需处理
+        # If clicking the current axis, no action needed
         if axis == self._service.current_axis:
             return
 
-        # 记录之前的轴，用于切换失败时恢复
+        # Record the previous axis, for restoring if the switch fails
         previous_axis = self._service.current_axis
 
-        # 使用安全的轴切换方法
+        # Use the safe axis switching method
         if self._service.is_connected:
             success = self._service.switch_axis(axis)
             if not success:
-                # 切换失败，恢复按钮状态
+                # Switch failed, restore button state
                 self._restore_button_state(previous_axis)
-                # 显示警告消息
+                # Show warning message
                 config = get_axis_config(axis)
                 QMessageBox.warning(
                     self,
@@ -152,13 +152,13 @@ class AxisPanel(QGroupBox):
                         slave_id=config.slave_id
                     )
                 )
-                logger.warning(f"轴切换失败: {axis.value} 无响应")
+                logger.warning(f"Axis switch failed: {axis.value} not responding")
                 return
         else:
-            # 未连接时直接切换
+            # Switch directly when not connected
             self._service.current_axis = axis
 
-        # 切换成功，更新所有按钮样式
+        # Switch successful, update all button styles
         for ax, btn in self._axis_buttons.items():
             if ax == axis:
                 btn.setStyleSheet(self._button_style_selected)
@@ -167,10 +167,10 @@ class AxisPanel(QGroupBox):
 
         self._update_info(axis)
         self.axis_changed.emit(axis)
-        logger.debug(f"选择轴: {axis.value}")
+        logger.debug(f"Axis selected: {axis.value}")
 
     def _restore_button_state(self, axis: AxisName) -> None:
-        """恢复按钮状态到指定轴"""
+        """Restore button state to the specified axis"""
         for ax, btn in self._axis_buttons.items():
             if ax == axis:
                 btn.setChecked(True)
@@ -180,7 +180,7 @@ class AxisPanel(QGroupBox):
                 btn.setStyleSheet(self._button_style_normal)
 
     def _update_info(self, axis: AxisName) -> None:
-        """更新轴信息显示"""
+        """Update axis information display"""
         config = get_axis_config(axis)
         info_text = (
             f"<b>{tr(f'axis.{axis.value.lower()}')}</b> | "
@@ -195,11 +195,11 @@ class AxisPanel(QGroupBox):
         self._info_label.setText(info_text)
 
     def get_current_axis(self) -> AxisName:
-        """获取当前选中的轴"""
+        """Get the currently selected axis"""
         return self._service.current_axis
 
     def set_current_axis(self, axis: AxisName) -> None:
-        """设置当前轴"""
+        """Set the current axis"""
         for button in self._axis_group.buttons():
             if button.text() == axis.value:
                 button.setChecked(True)
@@ -207,12 +207,12 @@ class AxisPanel(QGroupBox):
                 break
 
     def refresh_texts(self) -> None:
-        """刷新界面文本"""
+        """Refresh interface text"""
         self.setTitle(tr("axis.title"))
 
         for axis, btn in self._axis_buttons.items():
             config = get_axis_config(axis)
-            # 按钮文字只显示轴名 (Z4/Y/Z)，不需要翻译
+            # Button text only shows the axis name (Z4/Y/Z), no translation needed
             btn.setToolTip(
                 f"{tr('axis.model')}: {config.model}\n"
                 f"{tr('axis.power')}: {config.motor_power}W\n"

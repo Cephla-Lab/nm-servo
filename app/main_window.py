@@ -1,7 +1,7 @@
 """
-主窗口模块
+Main Window Module
 
-NiMotion 伺服电机控制系统的主窗口。
+Main window for the NiMotion servo motor control system.
 """
 
 import logging
@@ -38,7 +38,7 @@ from .widgets.register_config_panel import RegisterConfigPanel
 logger = logging.getLogger(__name__)
 
 
-# 视图索引常量
+# View index constants
 VIEW_MOTOR_CONTROL = 0
 VIEW_MODBUS_DEBUG = 1
 VIEW_REGISTER_CONFIG = 2
@@ -46,93 +46,93 @@ VIEW_REGISTER_CONFIG = 2
 
 class MainWindow(QMainWindow):
     """
-    主窗口类
+    Main window class
 
-    包含所有控制面板和状态显示，支持视图切换。
+    Contains all control panels and status displays, supports view switching.
     """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        """初始化主窗口"""
+        """Initialize main window"""
         super().__init__(parent)
 
-        # 加载保存的语言设置
+        # Load saved language setting
         load_language()
 
-        # 创建服务实例
+        # Create service instance
         self._service = ServoService()
 
-        # 状态更新定时器
+        # Status update timer
         self._status_timer = QTimer(self)
         self._status_timer.timeout.connect(self._update_status)
 
-        # 当前视图
+        # Current view
         self._current_view = VIEW_MOTOR_CONTROL
 
-        # 初始化 UI
+        # Initialize UI
         self._init_ui()
         self._init_menu()
         self._init_statusbar()
         self._connect_signals()
 
-        # 加载样式
+        # Load styles
         self._load_styles()
 
     def _init_ui(self) -> None:
-        """初始化用户界面"""
+        """Initialize user interface"""
         self.setWindowTitle(tr("app.title"))
         self.setMinimumSize(1024, 800)
         self.resize(1280, 900)
 
-        # 设置窗口图标
+        # Set window icon
         icon_path = Path(__file__).parent / "resources" / "motor_icon.png"
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
 
-        # 创建中央部件
+        # Create central widget
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
 
-        # 主布局
+        # Main layout
         main_layout = QHBoxLayout(central_widget)
         main_layout.setContentsMargins(10, 10, 10, 10)
         main_layout.setSpacing(10)
 
-        # 左侧面板 (连接 + 轴选择 + 状态) - 在所有视图中共享
+        # Left panel (connection + axis selection + status) - shared across all views
         left_panel = QWidget()
         left_layout = QVBoxLayout(left_panel)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(10)
 
-        # 连接面板
+        # Connection panel
         self._connection_panel = ConnectionPanel(self._service)
         left_layout.addWidget(self._connection_panel)
 
-        # 轴选择面板
+        # Axis selection panel
         self._axis_panel = AxisPanel(self._service)
         left_layout.addWidget(self._axis_panel)
 
-        # 状态监控面板 (在所有视图中共享)
+        # Status monitoring panel (shared across all views)
         self._status_panel = StatusPanel(self._service)
         left_layout.addWidget(self._status_panel)
 
         left_layout.addStretch()
 
-        # 右侧使用 StackedWidget 实现视图切换
+        # Right side uses StackedWidget for view switching
         self._view_stack = QStackedWidget()
 
-        # 视图 1: 电机控制视图
+        # View 1: Motor control view
         self._motor_control_view = self._create_motor_control_view()
         self._view_stack.addWidget(self._motor_control_view)
 
-        # 视图 2: Modbus 调试视图
+        # View 2: Modbus debug view
         self._modbus_debug_view = self._create_modbus_debug_view()
         self._view_stack.addWidget(self._modbus_debug_view)
 
-        # 视图 3: 寄存器配置视图
+        # View 3: Register configuration view
         self._register_config_view = self._create_register_config_view()
         self._view_stack.addWidget(self._register_config_view)
 
-        # 使用 Splitter 分隔左右面板
+        # Use Splitter to separate left and right panels
         splitter = QSplitter(Qt.Horizontal)
         splitter.addWidget(left_panel)
         splitter.addWidget(self._view_stack)
@@ -141,17 +141,17 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(splitter)
 
     def _create_motor_control_view(self) -> QWidget:
-        """创建电机控制视图"""
+        """Create motor control view"""
         view = QWidget()
         layout = QVBoxLayout(view)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        # 运动控制面板
+        # Motion control panel
         self._motion_panel = MotionPanel(self._service)
         layout.addWidget(self._motion_panel)
 
-        # 参数设置面板
+        # Parameter settings panel
         self._parameter_panel = ParameterPanel(self._service)
         layout.addWidget(self._parameter_panel)
 
@@ -160,13 +160,13 @@ class MainWindow(QMainWindow):
         return view
 
     def _create_modbus_debug_view(self) -> QWidget:
-        """创建 Modbus 调试视图"""
+        """Create Modbus debug view"""
         view = QWidget()
         layout = QVBoxLayout(view)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        # Modbus 调试面板
+        # Modbus debug panel
         self._modbus_debug_panel = ModbusDebugPanel(self._service)
         layout.addWidget(self._modbus_debug_panel)
 
@@ -175,23 +175,23 @@ class MainWindow(QMainWindow):
         return view
 
     def _create_register_config_view(self) -> QWidget:
-        """创建寄存器配置视图"""
+        """Create register configuration view"""
         view = QWidget()
         layout = QVBoxLayout(view)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        # 寄存器配置面板
+        # Register configuration panel
         self._register_config_panel = RegisterConfigPanel(self._service)
         layout.addWidget(self._register_config_panel)
 
         return view
 
     def _init_menu(self) -> None:
-        """初始化菜单栏"""
+        """Initialize menu bar"""
         menubar = self.menuBar()
 
-        # 文件菜单
+        # File menu
         self._file_menu = menubar.addMenu(tr("menu.file"))
 
         self._exit_action = QAction(tr("menu.exit"), self)
@@ -199,10 +199,10 @@ class MainWindow(QMainWindow):
         self._exit_action.triggered.connect(self.close)
         self._file_menu.addAction(self._exit_action)
 
-        # 视图菜单
+        # View menu
         self._view_menu = menubar.addMenu(tr("menu.view"))
 
-        # 创建视图切换动作组（单选）
+        # Create view switching action group (single selection)
         view_group = QActionGroup(self)
         view_group.setExclusive(True)
 
@@ -234,7 +234,7 @@ class MainWindow(QMainWindow):
         view_group.addAction(self._register_config_action)
         self._view_menu.addAction(self._register_config_action)
 
-        # 连接菜单
+        # Connection menu
         self._connect_menu = menubar.addMenu(tr("menu.connect"))
 
         self._connect_action = QAction(tr("menu.connect_action"), self)
@@ -248,7 +248,7 @@ class MainWindow(QMainWindow):
         self._disconnect_action.setEnabled(False)
         self._connect_menu.addAction(self._disconnect_action)
 
-        # 控制菜单
+        # Control menu
         self._control_menu = menubar.addMenu(tr("menu.control"))
 
         self._enable_action = QAction(tr("menu.enable"), self)
@@ -279,7 +279,7 @@ class MainWindow(QMainWindow):
         self._home_action.triggered.connect(self._on_home)
         self._control_menu.addAction(self._home_action)
 
-        # 语言菜单
+        # Language menu
         self._lang_menu = menubar.addMenu(tr("menu.language"))
 
         lang_group = QActionGroup(self)
@@ -299,7 +299,7 @@ class MainWindow(QMainWindow):
         lang_group.addAction(self._english_action)
         self._lang_menu.addAction(self._english_action)
 
-        # 帮助菜单
+        # Help menu
         self._help_menu = menubar.addMenu(tr("menu.help"))
 
         self._about_action = QAction(tr("menu.about"), self)
@@ -307,42 +307,42 @@ class MainWindow(QMainWindow):
         self._help_menu.addAction(self._about_action)
 
     def _init_statusbar(self) -> None:
-        """初始化状态栏"""
+        """Initialize status bar"""
         self._statusbar = QStatusBar()
         self.setStatusBar(self._statusbar)
         self._update_statusbar_message()
 
     def _connect_signals(self) -> None:
-        """连接信号"""
-        # 连接面板信号
+        """Connect signals"""
+        # Connection panel signals
         self._connection_panel.connected.connect(self._on_connected)
         self._connection_panel.disconnected.connect(self._on_disconnected)
 
-        # 轴选择信号
+        # Axis selection signal
         self._axis_panel.axis_changed.connect(self._on_axis_changed)
 
-        # 运动面板信号 (用于暂停/恢复状态定时器，避免通信冲突)
+        # Motion panel signals (used to pause/resume status timer to avoid communication conflicts)
         self._motion_panel.motion_started.connect(self.pause_status_timer)
         self._motion_panel.motion_finished.connect(self.resume_status_timer)
 
-        # 参数面板信号 (同步运动面板的速度设置)
+        # Parameter panel signal (syncs velocity setting to motion panel)
         self._parameter_panel.parameters_applied.connect(self._on_parameters_applied)
 
-        # Modbus 调试面板信号
+        # Modbus debug panel signals
         self._modbus_debug_panel.request_pause_timer.connect(self.pause_status_timer)
         self._modbus_debug_panel.request_resume_timer.connect(self.resume_status_timer)
 
-        # 寄存器配置面板信号
+        # Register configuration panel signals
         self._register_config_panel.request_pause_timer.connect(self.pause_status_timer)
         self._register_config_panel.request_resume_timer.connect(self.resume_status_timer)
 
-        # 注册语言变更回调
+        # Register language change callback
         register_language_callback(self._on_language_changed)
 
     def _load_styles(self) -> None:
-        """加载样式表 - 工业风格黑黄配色"""
+        """Load stylesheet - industrial black and yellow color scheme"""
         style = """
-        /* ==================== 工业风格黑黄配色 ==================== */
+        /* ==================== Industrial Black & Yellow Color Scheme ==================== */
 
         QMainWindow {
             background-color: #1a1a1a;
@@ -372,7 +372,7 @@ class MainWindow(QMainWindow):
             border-radius: 3px;
         }
 
-        /* ==================== 按钮样式 ==================== */
+        /* ==================== Button Styles ==================== */
 
         QPushButton {
             background-color: #ffc107;
@@ -428,7 +428,7 @@ class MainWindow(QMainWindow):
             border: 2px solid #ffffff;
         }
 
-        /* ==================== 输入控件 ==================== */
+        /* ==================== Input Widgets ==================== */
 
         QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
             border: 2px solid #555555;
@@ -489,7 +489,7 @@ class MainWindow(QMainWindow):
             border-top: 6px solid #1a1a1a;
         }
 
-        /* ==================== 标签样式 ==================== */
+        /* ==================== Label Styles ==================== */
 
         QLabel {
             color: #e0e0e0;
@@ -518,7 +518,7 @@ class MainWindow(QMainWindow):
             font-weight: bold;
         }
 
-        /* ==================== 单选按钮 ==================== */
+        /* ==================== Radio Buttons ==================== */
 
         QRadioButton {
             spacing: 8px;
@@ -542,7 +542,7 @@ class MainWindow(QMainWindow):
             background-color: #1a1a1a;
         }
 
-        /* ==================== 选项卡 ==================== */
+        /* ==================== Tabs ==================== */
 
         QTabWidget::pane {
             border: 2px solid #ffc107;
@@ -571,7 +571,7 @@ class MainWindow(QMainWindow):
             background-color: #4a4a4a;
         }
 
-        /* ==================== 状态栏 ==================== */
+        /* ==================== Status Bar ==================== */
 
         QStatusBar {
             background-color: #2d2d2d;
@@ -579,7 +579,7 @@ class MainWindow(QMainWindow):
             color: #e0e0e0;
         }
 
-        /* ==================== 菜单栏 ==================== */
+        /* ==================== Menu Bar ==================== */
 
         QMenuBar {
             background-color: #2d2d2d;
@@ -618,7 +618,7 @@ class MainWindow(QMainWindow):
             margin: 4px 8px;
         }
 
-        /* ==================== 进度条 ==================== */
+        /* ==================== Progress Bar ==================== */
 
         QProgressBar {
             border: 2px solid #555555;
@@ -633,14 +633,14 @@ class MainWindow(QMainWindow):
             border-radius: 2px;
         }
 
-        /* ==================== 分隔线 ==================== */
+        /* ==================== Separator Line ==================== */
 
         QFrame[frameShape="4"],
         QFrame[frameShape="5"] {
             background-color: #555555;
         }
 
-        /* ==================== 滚动条 ==================== */
+        /* ==================== Scroll Bar ==================== */
 
         QScrollBar:vertical {
             background-color: #2d2d2d;
@@ -674,7 +674,7 @@ class MainWindow(QMainWindow):
             width: 0px;
         }
 
-        /* ==================== 分割器 ==================== */
+        /* ==================== Splitter ==================== */
 
         QSplitter::handle {
             background-color: #ffc107;
@@ -685,7 +685,7 @@ class MainWindow(QMainWindow):
             background-color: #ffcd39;
         }
 
-        /* ==================== 消息框 ==================== */
+        /* ==================== Message Box ==================== */
 
         QMessageBox {
             background-color: #2d2d2d;
@@ -695,7 +695,7 @@ class MainWindow(QMainWindow):
             color: #e0e0e0;
         }
 
-        /* ==================== 工具提示 ==================== */
+        /* ==================== Tooltip ==================== */
 
         QToolTip {
             background-color: #ffc107;
@@ -707,10 +707,10 @@ class MainWindow(QMainWindow):
         """
         self.setStyleSheet(style)
 
-    # ==================== 视图切换 ====================
+    # ==================== View Switching ====================
 
     def _switch_view(self, view_index: int) -> None:
-        """切换视图"""
+        """Switch view"""
         self._current_view = view_index
         self._view_stack.setCurrentIndex(view_index)
         self._update_statusbar_message()
@@ -723,83 +723,83 @@ class MainWindow(QMainWindow):
         view_name = view_names.get(view_index, "")
         logger.info(f"{tr('common.switch_to')} {view_name}")
 
-    # ==================== 事件处理 ====================
+    # ==================== Event Handling ====================
 
     def _on_connected(self) -> None:
-        """连接成功"""
+        """Connection successful"""
         self._connect_action.setEnabled(False)
         self._disconnect_action.setEnabled(True)
 
-        # 更新状态栏
+        # Update status bar
         self._update_statusbar_message()
 
-        # 启动状态更新
-        self._status_timer.start(100)  # 100ms 刷新
+        # Start status update
+        self._status_timer.start(100)  # 100ms refresh
 
-        # 更新各面板状态
+        # Update panel states
         self._update_panels_enabled(True)
 
     def _on_disconnected(self) -> None:
-        """断开连接"""
+        """Disconnect"""
         self._connect_action.setEnabled(True)
         self._disconnect_action.setEnabled(False)
 
-        # 更新状态栏
+        # Update status bar
         self._update_statusbar_message()
 
-        # 停止状态更新
+        # Stop status update
         self._status_timer.stop()
 
-        # 更新各面板状态
+        # Update panel states
         self._update_panels_enabled(False)
 
     def _on_axis_changed(self, axis: AxisName) -> None:
-        """轴切换"""
+        """Axis switch"""
         axis_name = tr(f"axis.{axis.value.lower()}")
         self._statusbar.showMessage(f"{tr('common.switch_to')} {axis_name}")
         self._update_status()
 
-        # 更新调试面板的从站地址
+        # Update the debug panel's slave address
         config = self._service.get_axis_config(axis)
         self._modbus_debug_panel.update_slave_id(config.slave_id)
 
     def _on_parameters_applied(
         self, velocity: float, acceleration: float, deceleration: float
     ) -> None:
-        """参数应用后同步到运动面板"""
+        """Sync to motion panel after parameters are applied"""
         self._motion_panel.update_velocity(velocity)
-        logger.info(f"参数已同步到运动面板: 速度={velocity}")
+        logger.info(f"Parameters synced to motion panel: velocity={velocity}")
 
     def _on_connect(self) -> None:
-        """连接菜单"""
+        """Connect menu"""
         self._connection_panel.connect_clicked()
 
     def _on_disconnect(self) -> None:
-        """断开菜单"""
+        """Disconnect menu"""
         self._connection_panel.disconnect_clicked()
 
     def _on_enable(self) -> None:
-        """使能电机"""
+        """Enable motor"""
         self._motion_panel.enable_clicked()
 
     def _on_disable(self) -> None:
-        """禁用电机"""
+        """Disable motor"""
         self._motion_panel.disable_clicked()
 
     def _on_stop(self) -> None:
-        """停止"""
+        """Stop"""
         self._motion_panel.stop_clicked()
 
     def _on_quick_stop(self) -> None:
-        """快速停止"""
+        """Emergency stop"""
         self._motion_panel.quick_stop_clicked()
 
     def _on_home(self) -> None:
-        """回零"""
+        """Homing"""
         self._motion_panel.home_clicked()
 
     def _on_about(self) -> None:
-        """关于对话框"""
+        """About dialog"""
         QMessageBox.about(
             self,
             tr("about.title"),
@@ -807,19 +807,19 @@ class MainWindow(QMainWindow):
         )
 
     def _change_language(self, lang: Language) -> None:
-        """切换语言"""
+        """Switch language"""
         set_language(lang)
 
     def _on_language_changed(self) -> None:
-        """语言变更回调"""
+        """Language change callback"""
         self._refresh_ui_texts()
 
     def _refresh_ui_texts(self) -> None:
-        """刷新所有 UI 文本"""
-        # 窗口标题
+        """Refresh all UI text"""
+        # Window title
         self.setWindowTitle(tr("app.title"))
 
-        # 菜单
+        # Menus
         self._file_menu.setTitle(tr("menu.file"))
         self._exit_action.setText(tr("menu.exit"))
 
@@ -846,10 +846,10 @@ class MainWindow(QMainWindow):
         self._help_menu.setTitle(tr("menu.help"))
         self._about_action.setText(tr("menu.about"))
 
-        # 状态栏
+        # Status bar
         self._update_statusbar_message()
 
-        # 刷新各面板
+        # Refresh each panel
         self._connection_panel.refresh_texts()
         self._axis_panel.refresh_texts()
         self._status_panel.refresh_texts()
@@ -859,7 +859,7 @@ class MainWindow(QMainWindow):
         self._register_config_panel.refresh_texts()
 
     def _update_statusbar_message(self) -> None:
-        """更新状态栏消息"""
+        """Update status bar message"""
         view_names = {
             VIEW_MOTOR_CONTROL: tr("status.view_motor"),
             VIEW_MODBUS_DEBUG: tr("status.view_modbus"),
@@ -872,25 +872,25 @@ class MainWindow(QMainWindow):
             self._statusbar.showMessage(f"{tr('status.ready')} - {view_name}")
 
     def _update_status(self) -> None:
-        """更新状态显示"""
+        """Update status display"""
         if self._service.is_connected:
             self._status_panel.update_status()
 
     def pause_status_timer(self) -> None:
-        """暂停状态定时器 (用于执行阻塞操作时避免通信冲突)"""
+        """Pause status timer (used to avoid communication conflicts during blocking operations)"""
         if self._status_timer.isActive():
             self._status_timer.stop()
-            logger.debug("状态定时器已暂停")
+            logger.debug("Status timer paused")
 
     def resume_status_timer(self) -> None:
-        """恢复状态定时器"""
+        """Resume status timer"""
         if self._service.is_connected and not self._status_timer.isActive():
             self._status_timer.start(100)
-            logger.debug("状态定时器已恢复")
+            logger.debug("Status timer resumed")
 
     def _update_panels_enabled(self, enabled: bool) -> None:
-        """更新面板启用状态"""
-        # 轴选择面板始终可用，允许用户在连接前选择目标轴
+        """Update panel enabled state"""
+        # Axis selection panel is always available, allowing the user to select the target axis before connecting
         # self._axis_panel.setEnabled(enabled)
         self._status_panel.setEnabled(enabled)
         self._motion_panel.setEnabled(enabled)
@@ -899,22 +899,22 @@ class MainWindow(QMainWindow):
         self._register_config_panel.setEnabled(enabled)
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """窗口关闭事件"""
-        # 停止定时器
+        """Window close event"""
+        # Stop timer
         self._status_timer.stop()
 
-        # 断开连接
+        # Disconnect
         if self._service.is_connected:
-            # 尝试禁用电机（忽略错误，因为设备可能已断开）
+            # Try to disable motors (ignore errors, as the device may already be disconnected)
             try:
                 self._service.disable_all()
             except Exception as e:
-                logger.debug(f"关闭时禁用电机失败（可忽略）: {e}")
+                logger.debug(f"Failed to disable motors on close (can be ignored): {e}")
 
-            # 断开串口连接
+            # Disconnect serial port
             try:
                 self._service.disconnect()
             except Exception as e:
-                logger.debug(f"关闭时断开连接失败（可忽略）: {e}")
+                logger.debug(f"Failed to disconnect on close (can be ignored): {e}")
 
         event.accept()

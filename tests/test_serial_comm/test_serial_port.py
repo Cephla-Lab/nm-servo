@@ -1,5 +1,5 @@
 """
-串口通信类测试
+Serial port class tests
 """
 
 from unittest.mock import MagicMock, patch
@@ -20,17 +20,17 @@ from servo_service.serial_comm.serial_port import SerialPort
 
 
 class TestSerialPortInit:
-    """测试 SerialPort 初始化"""
+    """Test SerialPort initialization"""
 
     def test_default_config(self) -> None:
-        """测试默认配置"""
+        """Test default config"""
         port = SerialPort()
         assert port.port_name is None
         assert port.baudrate == 115200
         assert port.is_open is False
 
     def test_custom_config(self) -> None:
-        """测试自定义配置"""
+        """Test custom config"""
         port = SerialPort(
             port="/dev/ttyUSB0",
             baudrate=9600,
@@ -42,10 +42,10 @@ class TestSerialPortInit:
 
 
 class TestSerialPortOpen:
-    """测试串口打开"""
+    """Test opening the serial port"""
 
     def test_open_success(self) -> None:
-        """测试成功打开"""
+        """Test successful open"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -59,7 +59,7 @@ class TestSerialPortOpen:
             mock_serial.assert_called_once()
 
     def test_open_with_port_parameter(self) -> None:
-        """测试带端口参数打开"""
+        """Test open with port parameter"""
         port = SerialPort()
 
         with patch("serial.Serial") as mock_serial:
@@ -73,15 +73,15 @@ class TestSerialPortOpen:
             assert port.is_open is True
 
     def test_open_no_port_name(self) -> None:
-        """测试无端口名时抛出异常"""
+        """Test that an exception is raised when no port name is given"""
         port = SerialPort()
 
         with pytest.raises(PortOpenError) as exc_info:
             port.open()
-        assert "未指定" in str(exc_info.value)
+        assert "not specified" in str(exc_info.value)
 
     def test_open_already_open(self) -> None:
-        """测试已打开时再次打开"""
+        """Test opening again when already open"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -90,13 +90,13 @@ class TestSerialPortOpen:
             mock_serial.return_value = mock_instance
 
             port.open()
-            port.open()  # 应该不抛异常，只是警告
+            port.open()  # Should not raise, only warn
 
-            # Serial 只应该被调用一次
+            # Serial should only be called once
             mock_serial.assert_called_once()
 
     def test_open_port_not_found(self) -> None:
-        """测试端口不存在"""
+        """Test port not found"""
         port = SerialPort(port="/dev/ttyUSB99")
 
         with patch("serial.Serial") as mock_serial:
@@ -106,7 +106,7 @@ class TestSerialPortOpen:
                 port.open()
 
     def test_open_permission_denied(self) -> None:
-        """测试权限被拒绝"""
+        """Test permission denied"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -116,7 +116,7 @@ class TestSerialPortOpen:
                 port.open()
 
     def test_open_other_error(self) -> None:
-        """测试其他错误"""
+        """Test other errors"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -127,10 +127,10 @@ class TestSerialPortOpen:
 
 
 class TestSerialPortClose:
-    """测试串口关闭"""
+    """Test closing the serial port"""
 
     def test_close_open_port(self) -> None:
-        """测试关闭已打开的端口"""
+        """Test closing an open port"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -145,16 +145,16 @@ class TestSerialPortClose:
             assert port.is_open is False
 
     def test_close_not_open_port(self) -> None:
-        """测试关闭未打开的端口"""
+        """Test closing a port that is not open"""
         port = SerialPort(port="/dev/ttyUSB0")
-        port.close()  # 应该不抛异常
+        port.close()  # Should not raise
 
 
 class TestSerialPortWrite:
-    """测试串口写入"""
+    """Test serial port write"""
 
     def test_write_success(self) -> None:
-        """测试成功写入"""
+        """Test successful write"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -170,14 +170,14 @@ class TestSerialPortWrite:
             mock_instance.write.assert_called_once_with(b"\x01\x02\x03\x04\x05")
 
     def test_write_not_open(self) -> None:
-        """测试未打开时写入"""
+        """Test write when not open"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with pytest.raises(PortNotOpenError):
             port.write(b"\x01")
 
     def test_write_error(self) -> None:
-        """测试写入错误"""
+        """Test write error"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -193,10 +193,10 @@ class TestSerialPortWrite:
 
 
 class TestSerialPortRead:
-    """测试串口读取"""
+    """Test serial port read"""
 
     def test_read_success(self) -> None:
-        """测试成功读取"""
+        """Test successful read"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -211,14 +211,14 @@ class TestSerialPortRead:
             assert result == b"\x01\x02\x03"
 
     def test_read_not_open(self) -> None:
-        """测试未打开时读取"""
+        """Test read when not open"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with pytest.raises(PortNotOpenError):
             port.read(1)
 
     def test_read_all_success(self) -> None:
-        """测试读取全部数据"""
+        """Test reading all data"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -234,13 +234,13 @@ class TestSerialPortRead:
             assert result == b"\x01\x02\x03\x04\x05"
 
     def test_read_until_success(self) -> None:
-        """测试读取直到达到长度"""
+        """Test reading until the length is reached"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
             mock_instance = MagicMock()
             mock_instance.is_open = True
-            # 模拟分两次读取
+            # Simulate reading in two chunks
             mock_instance.read.side_effect = [b"\x01\x02", b"\x03\x04\x05"]
             mock_serial.return_value = mock_instance
 
@@ -250,13 +250,13 @@ class TestSerialPortRead:
             assert result == b"\x01\x02\x03\x04\x05"
 
     def test_read_until_timeout(self) -> None:
-        """测试读取超时"""
+        """Test read timeout"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
             mock_instance = MagicMock()
             mock_instance.is_open = True
-            mock_instance.read.return_value = b""  # 没有数据
+            mock_instance.read.return_value = b""  # No data
             mock_serial.return_value = mock_instance
 
             port.open()
@@ -269,10 +269,10 @@ class TestSerialPortRead:
 
 
 class TestSerialPortFlush:
-    """测试缓冲区清空"""
+    """Test buffer flushing"""
 
     def test_flush_input(self) -> None:
-        """测试清空输入缓冲区"""
+        """Test flushing the input buffer"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -286,7 +286,7 @@ class TestSerialPortFlush:
             mock_instance.reset_input_buffer.assert_called_once()
 
     def test_flush_output(self) -> None:
-        """测试清空输出缓冲区"""
+        """Test flushing the output buffer"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -301,10 +301,10 @@ class TestSerialPortFlush:
 
 
 class TestSerialPortConfig:
-    """测试串口配置"""
+    """Test serial port configuration"""
 
     def test_set_baudrate_valid(self) -> None:
-        """测试设置有效波特率"""
+        """Test setting a valid baud rate"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -319,7 +319,7 @@ class TestSerialPortConfig:
             assert mock_instance.baudrate == 9600
 
     def test_set_baudrate_invalid(self) -> None:
-        """测试设置无效波特率"""
+        """Test setting an invalid baud rate"""
         port = SerialPort()
 
         with pytest.raises(PortConfigError) as exc_info:
@@ -328,7 +328,7 @@ class TestSerialPortConfig:
         assert exc_info.value.parameter == "baudrate"
 
     def test_configure(self) -> None:
-        """测试配置多个参数"""
+        """Test configuring multiple parameters"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -343,7 +343,7 @@ class TestSerialPortConfig:
             assert port.timeout == 0.5
 
     def test_timeout_setter(self) -> None:
-        """测试超时设置器"""
+        """Test the timeout setter"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -359,10 +359,10 @@ class TestSerialPortConfig:
 
 
 class TestSerialPortProperties:
-    """测试属性访问"""
+    """Test property access"""
 
     def test_in_waiting(self) -> None:
-        """测试输入缓冲区字节数"""
+        """Test input buffer byte count"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -375,7 +375,7 @@ class TestSerialPortProperties:
             assert port.in_waiting == 10
 
     def test_out_waiting(self) -> None:
-        """测试输出缓冲区字节数"""
+        """Test output buffer byte count"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
@@ -388,16 +388,16 @@ class TestSerialPortProperties:
             assert port.out_waiting == 5
 
     def test_in_waiting_closed(self) -> None:
-        """测试关闭状态下的输入缓冲区"""
+        """Test input buffer when closed"""
         port = SerialPort()
         assert port.in_waiting == 0
 
 
 class TestSerialPortContextManager:
-    """测试上下文管理器"""
+    """Test context manager"""
 
     def test_context_manager(self) -> None:
-        """测试 with 语句"""
+        """Test the with statement"""
         with patch("serial.Serial") as mock_serial:
             mock_instance = MagicMock()
             mock_instance.is_open = True
@@ -410,17 +410,17 @@ class TestSerialPortContextManager:
 
 
 class TestSerialPortRepr:
-    """测试字符串表示"""
+    """Test string representation"""
 
     def test_repr_closed(self) -> None:
-        """测试关闭状态的表示"""
+        """Test representation when closed"""
         port = SerialPort(port="/dev/ttyUSB0", baudrate=9600)
         assert "ttyUSB0" in repr(port)
         assert "9600" in repr(port)
         assert "closed" in repr(port)
 
     def test_repr_open(self) -> None:
-        """测试打开状态的表示"""
+        """Test representation when open"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:

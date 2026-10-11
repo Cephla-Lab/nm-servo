@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-TC-L5-007: 位置移动测试
+TC-L5-007: Position Move Test
 
-测试运动控制面板的位置移动功能:
-- 目标位置输入
-- 移动速度设置
-- 绝对位置移动
-- 相对位置移动
-- 快速定位按钮
+Test the position move functionality of the motion control panel:
+- Target position input
+- Move speed setting
+- Absolute position move
+- Relative position move
+- Quick positioning buttons
 """
 
 import sys
@@ -17,7 +17,7 @@ from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QDoubleSpinBox, QPushButton
 
-# 添加项目路径
+# Add project path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
 
 from app.widgets.motion_panel import MotionPanel
@@ -25,7 +25,7 @@ from servo_service import AxisName, ServoService
 
 
 def find_widget_by_text(parent, widget_type, text):
-    """查找包含指定文本的组件"""
+    """Find a widget containing the specified text"""
     for widget in parent.findChildren(widget_type):
         if hasattr(widget, "text") and text in widget.text():
             return widget
@@ -33,334 +33,334 @@ def find_widget_by_text(parent, widget_type, text):
 
 
 def run_test():
-    """执行测试"""
+    """Run the test"""
     app = QApplication(sys.argv)
 
     print("=" * 60)
-    print("TC-L5-007: 位置移动测试")
+    print("TC-L5-007: Position Move Test")
     print("=" * 60)
 
     test_results = []
 
-    # 创建服务和面板
+    # Create service and panel
     service = ServoService()
     panel = MotionPanel(service)
     panel.show()
 
-    # 处理事件
+    # Process events
     QApplication.processEvents()
     time.sleep(0.5)
 
-    # ==================== 测试1: 检查位置控制组件 ====================
-    print("\n[测试1] 检查位置控制组件...")
+    # ==================== Test 1: Check position control components ====================
+    print("\n[Test 1] Checking position control components...")
 
-    # 查找目标位置输入框
+    # Find target position input box
     target_pos_spin = panel._target_pos_spin if hasattr(panel, '_target_pos_spin') else None
-    # 查找移动速度输入框
+    # Find move speed input box
     pos_speed_spin = panel._pos_speed_spin if hasattr(panel, '_pos_speed_spin') else None
-    # 查找绝对移动按钮
+    # Find absolute move button
     move_abs_btn = panel._move_abs_btn if hasattr(panel, '_move_abs_btn') else None
-    # 查找相对移动按钮
+    # Find relative move button
     move_rel_btn = panel._move_rel_btn if hasattr(panel, '_move_rel_btn') else None
 
     components = {
-        "目标位置输入框": target_pos_spin,
-        "移动速度输入框": pos_speed_spin,
-        "绝对移动按钮": move_abs_btn,
-        "相对移动按钮": move_rel_btn,
+        "Target position input": target_pos_spin,
+        "Move speed input": pos_speed_spin,
+        "Absolute move button": move_abs_btn,
+        "Relative move button": move_rel_btn,
     }
 
     all_found = True
     for name, widget in components.items():
         if widget:
-            print(f"  ✓ {name}: 存在")
+            print(f"  ✓ {name}: present")
         else:
-            print(f"  ✗ {name}: 不存在")
+            print(f"  ✗ {name}: missing")
             all_found = False
 
-    test_results.append(("检查位置控制组件", all_found))
+    test_results.append(("Check position control components", all_found))
 
-    # ==================== 测试2: 连接设备并使能 ====================
-    print("\n[测试2] 连接设备并使能...")
+    # ==================== Test 2: Connect device and enable ====================
+    print("\n[Test 2] Connecting device and enabling...")
 
     try:
         service.connect(port="/dev/ttyUSB0", baudrate=115200)
         service.current_axis = AxisName.Z3
         time.sleep(0.3)
 
-        # 使能电机
+        # Enable motor
         service.enable()
         time.sleep(0.5)
 
         status = service.get_axis_status()
         if status.is_enabled:
-            print(f"  ✓ 电机已使能")
-            test_results.append(("连接并使能", True))
+            print(f"  ✓ Motor enabled")
+            test_results.append(("Connect and enable", True))
         else:
-            print(f"  ✗ 电机未使能")
-            test_results.append(("连接并使能", False))
+            print(f"  ✗ Motor not enabled")
+            test_results.append(("Connect and enable", False))
     except Exception as e:
-        print(f"  ✗ 连接失败: {e}")
-        test_results.append(("连接并使能", False))
+        print(f"  ✗ Connection failed: {e}")
+        test_results.append(("Connect and enable", False))
         service = None
 
-    # ==================== 测试3: 设置目标位置 ====================
-    print("\n[测试3] 设置目标位置...")
+    # ==================== Test 3: Set target position ====================
+    print("\n[Test 3] Setting target position...")
 
     if target_pos_spin:
         initial_pos = target_pos_spin.value()
-        print(f"  初始位置: {initial_pos} mm")
+        print(f"  Initial position: {initial_pos} mm")
 
-        # 设置新位置
+        # Set new position
         target_pos_spin.setValue(10.0)
         QApplication.processEvents()
 
         new_pos = target_pos_spin.value()
-        print(f"  设置位置: 10.0 mm")
-        print(f"  实际位置: {new_pos} mm")
+        print(f"  Set position: 10.0 mm")
+        print(f"  Actual position: {new_pos} mm")
 
-        # 检查范围
-        print(f"  位置范围: {target_pos_spin.minimum()} - {target_pos_spin.maximum()} mm")
+        # Check range
+        print(f"  Position range: {target_pos_spin.minimum()} - {target_pos_spin.maximum()} mm")
 
-        test_results.append(("设置目标位置", abs(new_pos - 10.0) < 0.001))
+        test_results.append(("Set target position", abs(new_pos - 10.0) < 0.001))
     else:
-        test_results.append(("设置目标位置", False))
+        test_results.append(("Set target position", False))
 
-    # ==================== 测试4: 设置移动速度 ====================
-    print("\n[测试4] 设置移动速度...")
+    # ==================== Test 4: Set move speed ====================
+    print("\n[Test 4] Setting move speed...")
 
     if pos_speed_spin:
         initial_speed = pos_speed_spin.value()
-        print(f"  初始速度: {initial_speed} mm/s")
+        print(f"  Initial speed: {initial_speed} mm/s")
 
-        # 设置新速度
+        # Set new speed
         pos_speed_spin.setValue(50.0)
         QApplication.processEvents()
 
         new_speed = pos_speed_spin.value()
-        print(f"  设置速度: 50.0 mm/s")
-        print(f"  实际速度: {new_speed} mm/s")
+        print(f"  Set speed: 50.0 mm/s")
+        print(f"  Actual speed: {new_speed} mm/s")
 
-        # 检查范围
-        print(f"  速度范围: {pos_speed_spin.minimum()} - {pos_speed_spin.maximum()} mm/s")
+        # Check range
+        print(f"  Speed range: {pos_speed_spin.minimum()} - {pos_speed_spin.maximum()} mm/s")
 
-        test_results.append(("设置移动速度", abs(new_speed - 50.0) < 0.001))
+        test_results.append(("Set move speed", abs(new_speed - 50.0) < 0.001))
     else:
-        test_results.append(("设置移动速度", False))
+        test_results.append(("Set move speed", False))
 
-    # ==================== 测试5: 绝对位置移动 ====================
-    print("\n[测试5] 绝对位置移动...")
+    # ==================== Test 5: Absolute position move ====================
+    print("\n[Test 5] Absolute position move...")
 
     if service and service.is_connected and move_abs_btn:
         try:
-            # 获取当前位置
+            # Get current position
             initial_position = service.get_position()
-            print(f"  初始位置: {initial_position:.3f} mm")
+            print(f"  Initial position: {initial_position:.3f} mm")
 
-            # 设置目标位置 (相对当前位置 +5mm)
+            # Set target position (+5mm relative to current position)
             target = initial_position + 5.0
-            if target > 95:  # 保持在安全范围内
+            if target > 95:  # Keep within safe range
                 target = initial_position - 5.0
 
             target_pos_spin.setValue(target)
             pos_speed_spin.setValue(50.0)
-            print(f"  目标位置: {target:.3f} mm")
-            print(f"  移动速度: 50.0 mm/s")
+            print(f"  Target position: {target:.3f} mm")
+            print(f"  Move speed: 50.0 mm/s")
 
             QApplication.processEvents()
 
-            # 点击绝对移动按钮
+            # Click absolute move button
             QTest.mouseClick(move_abs_btn, Qt.LeftButton)
-            print(f"  点击绝对移动按钮")
+            print(f"  Clicking absolute move button")
 
-            # 等待运动完成 (持续处理事件)
-            for i in range(60):  # 最多等待 6 秒
+            # Wait for motion to complete (keep processing events)
+            for i in range(60):  # Wait at most 6 seconds
                 time.sleep(0.1)
                 QApplication.processEvents()
-                # 检查是否到达目标
+                # Check whether target is reached
                 current = service.get_position()
                 if abs(current - target) < 0.1:
-                    print(f"  第 {i*0.1:.1f} 秒: 到达目标")
+                    print(f"  At {i*0.1:.1f} s: target reached")
                     break
 
-            # 获取新位置
+            # Get new position
             new_position = service.get_position()
             position_error = abs(new_position - target)
-            print(f"  新位置: {new_position:.3f} mm")
-            print(f"  位置误差: {position_error:.3f} mm")
+            print(f"  New position: {new_position:.3f} mm")
+            print(f"  Position error: {position_error:.3f} mm")
 
-            # 位置误差应小于 0.1mm
+            # Position error should be less than 0.1mm
             if position_error < 0.1:
-                print(f"  ✓ 绝对移动成功")
-                test_results.append(("绝对位置移动", True))
+                print(f"  ✓ Absolute move succeeded")
+                test_results.append(("Absolute position move", True))
             else:
-                print(f"  ✗ 位置误差过大")
-                test_results.append(("绝对位置移动", False))
+                print(f"  ✗ Position error too large")
+                test_results.append(("Absolute position move", False))
         except Exception as e:
-            print(f"  ✗ 绝对移动失败: {e}")
-            test_results.append(("绝对位置移动", False))
+            print(f"  ✗ Absolute move failed: {e}")
+            test_results.append(("Absolute position move", False))
     else:
-        print("  跳过 (未连接或组件不存在)")
-        test_results.append(("绝对位置移动", False))
+        print("  Skipped (not connected or components missing)")
+        test_results.append(("Absolute position move", False))
 
-    # ==================== 测试6: 相对位置移动 ====================
-    print("\n[测试6] 相对位置移动...")
+    # ==================== Test 6: Relative position move ====================
+    print("\n[Test 6] Relative position move...")
 
     if service and service.is_connected and move_rel_btn:
         try:
-            # 获取当前位置
+            # Get current position
             initial_position = service.get_position()
-            print(f"  初始位置: {initial_position:.3f} mm")
+            print(f"  Initial position: {initial_position:.3f} mm")
 
-            # 设置相对移动距离
-            rel_distance = -3.0  # 负向移动 3mm
-            if initial_position < 5:  # 如果接近下限，改为正向移动
+            # Set relative move distance
+            rel_distance = -3.0  # Move 3mm in negative direction
+            if initial_position < 5:  # If near lower limit, switch to positive direction
                 rel_distance = 3.0
 
             target_pos_spin.setValue(rel_distance)
             pos_speed_spin.setValue(50.0)
-            print(f"  相对距离: {rel_distance:.3f} mm")
-            print(f"  移动速度: 50.0 mm/s")
+            print(f"  Relative distance: {rel_distance:.3f} mm")
+            print(f"  Move speed: 50.0 mm/s")
 
             expected_position = initial_position + rel_distance
-            print(f"  预期位置: {expected_position:.3f} mm")
+            print(f"  Expected position: {expected_position:.3f} mm")
 
             QApplication.processEvents()
 
-            # 点击相对移动按钮
+            # Click relative move button
             QTest.mouseClick(move_rel_btn, Qt.LeftButton)
-            print(f"  点击相对移动按钮")
+            print(f"  Clicking relative move button")
 
-            # 等待运动完成 (持续处理事件)
-            for i in range(40):  # 最多等待 4 秒
+            # Wait for motion to complete (keep processing events)
+            for i in range(40):  # Wait at most 4 seconds
                 time.sleep(0.1)
                 QApplication.processEvents()
-                # 检查是否到达目标
+                # Check whether target is reached
                 current = service.get_position()
                 if abs(current - expected_position) < 0.1:
-                    print(f"  第 {i*0.1:.1f} 秒: 到达目标")
+                    print(f"  At {i*0.1:.1f} s: target reached")
                     break
 
-            # 获取新位置
+            # Get new position
             new_position = service.get_position()
             position_error = abs(new_position - expected_position)
-            print(f"  新位置: {new_position:.3f} mm")
-            print(f"  位置误差: {position_error:.3f} mm")
+            print(f"  New position: {new_position:.3f} mm")
+            print(f"  Position error: {position_error:.3f} mm")
 
-            # 位置误差应小于 0.1mm
+            # Position error should be less than 0.1mm
             if position_error < 0.1:
-                print(f"  ✓ 相对移动成功")
-                test_results.append(("相对位置移动", True))
+                print(f"  ✓ Relative move succeeded")
+                test_results.append(("Relative position move", True))
             else:
-                print(f"  ✗ 位置误差过大")
-                test_results.append(("相对位置移动", False))
+                print(f"  ✗ Position error too large")
+                test_results.append(("Relative position move", False))
         except Exception as e:
-            print(f"  ✗ 相对移动失败: {e}")
-            test_results.append(("相对位置移动", False))
+            print(f"  ✗ Relative move failed: {e}")
+            test_results.append(("Relative position move", False))
     else:
-        print("  跳过 (未连接或组件不存在)")
-        test_results.append(("相对位置移动", False))
+        print("  Skipped (not connected or components missing)")
+        test_results.append(("Relative position move", False))
 
-    # ==================== 测试7: 快速定位按钮 ====================
-    print("\n[测试7] 快速定位按钮...")
+    # ==================== Test 7: Quick positioning buttons ====================
+    print("\n[Test 7] Quick positioning buttons...")
 
-    # 查找快速定位按钮
+    # Find quick positioning buttons
     preset_btns = {}
     for btn in panel.findChildren(QPushButton):
-        if btn.text() == "最小":
-            preset_btns["最小"] = btn
-        elif btn.text() == "中点":
-            preset_btns["中点"] = btn
-        elif btn.text() == "最大":
-            preset_btns["最大"] = btn
+        if btn.text() == "Min":
+            preset_btns["Min"] = btn
+        elif btn.text() == "Mid":
+            preset_btns["Mid"] = btn
+        elif btn.text() == "Max":
+            preset_btns["Max"] = btn
 
     if len(preset_btns) == 3:
-        print(f"  ✓ 快速定位按钮存在: {list(preset_btns.keys())}")
-        test_results.append(("快速定位按钮", True))
+        print(f"  ✓ Quick positioning buttons present: {list(preset_btns.keys())}")
+        test_results.append(("Quick positioning buttons", True))
     else:
-        print(f"  ✗ 快速定位按钮不完整: {list(preset_btns.keys())}")
-        test_results.append(("快速定位按钮", False))
+        print(f"  ✗ Quick positioning buttons incomplete: {list(preset_btns.keys())}")
+        test_results.append(("Quick positioning buttons", False))
 
-    # ==================== 测试8: 中点定位测试 ====================
-    print("\n[测试8] 中点定位测试...")
+    # ==================== Test 8: Midpoint positioning test ====================
+    print("\n[Test 8] Midpoint positioning test...")
 
-    if service and service.is_connected and "中点" in preset_btns:
+    if service and service.is_connected and "Mid" in preset_btns:
         try:
-            # 获取轴配置
+            # Get axis configuration
             config = service.get_axis_config()
             mid_position = (config.stroke_min + config.stroke_max) / 2
-            print(f"  行程范围: {config.stroke_min} - {config.stroke_max} mm")
-            print(f"  中点位置: {mid_position:.3f} mm")
+            print(f"  Stroke range: {config.stroke_min} - {config.stroke_max} mm")
+            print(f"  Midpoint position: {mid_position:.3f} mm")
 
-            # 获取当前位置
+            # Get current position
             initial_position = service.get_position()
-            print(f"  当前位置: {initial_position:.3f} mm")
+            print(f"  Current position: {initial_position:.3f} mm")
 
-            # 点击中点按钮
-            QTest.mouseClick(preset_btns["中点"], Qt.LeftButton)
-            print(f"  点击中点按钮")
+            # Click midpoint button
+            QTest.mouseClick(preset_btns["Mid"], Qt.LeftButton)
+            print(f"  Clicking midpoint button")
 
-            # 等待运动完成 (持续处理事件)
-            for i in range(100):  # 最多等待 10 秒 (中点距离较远)
+            # Wait for motion to complete (keep processing events)
+            for i in range(100):  # Wait at most 10 seconds (midpoint is farther away)
                 time.sleep(0.1)
                 QApplication.processEvents()
-                # 检查是否到达目标
+                # Check whether target is reached
                 current = service.get_position()
                 if abs(current - mid_position) < 0.5:
-                    print(f"  第 {i*0.1:.1f} 秒: 到达目标")
+                    print(f"  At {i*0.1:.1f} s: target reached")
                     break
                 if i % 10 == 0 and i > 0:
-                    print(f"  第 {i*0.1:.1f} 秒: 当前位置 {current:.3f} mm")
+                    print(f"  At {i*0.1:.1f} s: current position {current:.3f} mm")
 
-            # 获取新位置
+            # Get new position
             new_position = service.get_position()
             position_error = abs(new_position - mid_position)
-            print(f"  新位置: {new_position:.3f} mm")
-            print(f"  位置误差: {position_error:.3f} mm")
+            print(f"  New position: {new_position:.3f} mm")
+            print(f"  Position error: {position_error:.3f} mm")
 
-            # 位置误差应小于 0.5mm
+            # Position error should be less than 0.5mm
             if position_error < 0.5:
-                print(f"  ✓ 中点定位成功")
-                test_results.append(("中点定位测试", True))
+                print(f"  ✓ Midpoint positioning succeeded")
+                test_results.append(("Midpoint positioning test", True))
             else:
-                print(f"  ✗ 位置误差过大")
-                test_results.append(("中点定位测试", False))
+                print(f"  ✗ Position error too large")
+                test_results.append(("Midpoint positioning test", False))
         except Exception as e:
-            print(f"  ✗ 中点定位失败: {e}")
-            test_results.append(("中点定位测试", False))
+            print(f"  ✗ Midpoint positioning failed: {e}")
+            test_results.append(("Midpoint positioning test", False))
     else:
-        print("  跳过 (未连接或按钮不存在)")
-        test_results.append(("中点定位测试", False))
+        print("  Skipped (not connected or button missing)")
+        test_results.append(("Midpoint positioning test", False))
 
-    # ==================== 清理 ====================
-    print("\n[清理] 禁用电机...")
+    # ==================== Cleanup ====================
+    print("\n[Cleanup] Disabling motor...")
 
     if service and service.is_connected:
         try:
             service.disable()
             time.sleep(0.3)
             service.disconnect()
-            print("  已禁用并断开连接")
+            print("  Disabled and disconnected")
         except Exception as e:
-            print(f"  清理失败: {e}")
+            print(f"  Cleanup failed: {e}")
 
     panel.close()
 
-    # ==================== 测试汇总 ====================
+    # ==================== Test summary ====================
     print("\n" + "=" * 60)
-    print("测试结果汇总")
+    print("Test Results Summary")
     print("=" * 60)
 
     passed = 0
     for name, result in test_results:
-        status = "通过" if result else "失败"
+        status = "PASS" if result else "FAIL"
         symbol = "✓" if result else "✗"
         print(f"  {symbol} {name}: {status}")
         if result:
             passed += 1
 
     print("-" * 60)
-    print(f"总计: {passed}/{len(test_results)} 通过")
+    print(f"Total: {passed}/{len(test_results)} passed")
     print("=" * 60)
 
     return test_results
@@ -369,65 +369,65 @@ def run_test():
 if __name__ == "__main__":
     results = run_test()
 
-    # 生成测试报告
+    # Generate test report
     passed = sum(1 for _, r in results if r)
     total = len(results)
 
-    report = f"""# 测试报告: TC-L5-007 位置移动测试
+    report = f"""# Test Report: TC-L5-007 Position Move Test
 
-## 测试信息
+## Test Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试用例编号 | TC-L5-007 |
-| 测试名称 | 位置移动测试 |
-| 测试层级 | Layer 5 - 应用层 (GUI) |
-| 测试日期 | 2026-01-12 |
-| 测试环境 | PyQt5 GUI 应用程序 |
-| 测试设备 | /dev/ttyUSB0 (FT232R USB UART) |
+| Test Case ID | TC-L5-007 |
+| Test Name | Position Move Test |
+| Test Level | Layer 5 - Application Layer (GUI) |
+| Test Date | 2026-01-12 |
+| Test Environment | PyQt5 GUI application |
+| Test Device | /dev/ttyUSB0 (FT232R USB UART) |
 
 ---
 
-## 测试目的
+## Test Purpose
 
-验证运动控制面板的位置移动功能：
-- 目标位置输入
-- 移动速度设置
-- 绝对位置移动
-- 相对位置移动
-- 快速定位按钮
+Verify the position move functionality of the motion control panel:
+- Target position input
+- Move speed setting
+- Absolute position move
+- Relative position move
+- Quick positioning buttons
 
 ---
 
-## 测试结果汇总
+## Test Results Summary
 
-| 序号 | 测试项 | 结果 | 备注 |
+| No. | Test Item | Result | Notes |
 |------|--------|------|------|
 """
 
     for i, (name, result) in enumerate(results, 1):
-        status = "**通过**" if result else "**失败**"
+        status = "**PASS**" if result else "**FAIL**"
         report += f"| {i} | {name} | {status} | |\n"
 
     report += f"""
-**总计: {passed}/{total} 通过，通过率 {passed*100//total}%**
+**Total: {passed}/{total} passed, pass rate {passed*100//total}%**
 
 ---
 
-## 结论
+## Conclusion
 
-**测试结果: {"通过" if passed == total else "部分通过"}**
+**Test Result: {"PASS" if passed == total else "PARTIAL PASS"}**
 
-TC-L5-007 位置移动测试{"全部通过" if passed == total else f"通过 {passed}/{total}"}。
+TC-L5-007 Position Move Test {"all passed" if passed == total else f"passed {passed}/{total}"}.
 
 ---
 
-*测试报告生成于 2026-01-12*
+*Test report generated on 2026-01-12*
 """
 
-    # 保存报告
-    report_path = "/home/hds/codes/ServoMotorCreate/CreateServoMotor/docs/test_results/TC-L5-007_位置移动测试.md"
+    # Save report
+    report_path = "/home/hds/codes/ServoMotorCreate/CreateServoMotor/docs/test_results/TC-L5-007_Position_Move_Test.md"
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report)
 
-    print(f"\n测试报告已保存到: {report_path}")
+    print(f"\nTest report saved to: {report_path}")

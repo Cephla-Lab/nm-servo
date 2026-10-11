@@ -1,7 +1,7 @@
 """
-高级 API 模块
+High-Level API Module
 
-提供伺服电机控制的高级接口。
+Provides high-level interfaces for servo motor control.
 """
 
 from .axis_config import (
@@ -14,10 +14,10 @@ from .axis_config import (
 from .servo_service import AxisStatus, ServoService
 
 __all__ = [
-    # 服务
+    # Services
     "ServoService",
     "AxisStatus",
-    # 轴配置
+    # Axis configuration
     "AxisConfig",
     "AxisName",
     "DEFAULT_AXIS_CONFIGS",

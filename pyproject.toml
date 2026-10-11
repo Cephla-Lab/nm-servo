@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "servo-motor-control"
 version = "1.0.0"
-description = "NiMotion 伺服电机控制系统"
+description = "NiMotion Servo Motor Control System"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.9"
@@ -59,7 +59,7 @@ Repository = "https://github.com/example/servo-motor-control"
 where = ["."]
 include = ["servo_service*", "app*"]
 
-# Black 代码格式化配置
+# Black code formatting configuration
 [tool.black]
 line-length = 100
 target-version = ['py39', 'py310', 'py311', 'py312']
@@ -76,7 +76,7 @@ exclude = '''
 )/
 '''
 
-# isort 导入排序配置
+# isort import sorting configuration
 [tool.isort]
 profile = "black"
 line_length = 100
@@ -84,7 +84,7 @@ known_first_party = ["servo_service", "app"]
 sections = ["FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLDER"]
 skip_gitignore = true
 
-# mypy 类型检查配置
+# mypy type checking configuration
 [tool.mypy]
 python_version = "3.9"
 warn_return_any = true
@@ -101,7 +101,7 @@ pretty = true
 module = "tests.*"
 disallow_untyped_defs = false
 
-# pytest 测试配置
+# pytest test configuration
 [tool.pytest.ini_options]
 minversion = "7.0"
 testpaths = ["tests"]
@@ -122,7 +122,7 @@ filterwarnings = [
     "ignore::DeprecationWarning",
 ]
 
-# coverage 覆盖率配置
+# coverage configuration
 [tool.coverage.run]
 source = ["servo_service", "app"]
 branch = true

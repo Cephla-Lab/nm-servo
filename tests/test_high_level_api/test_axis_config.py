@@ -1,5 +1,5 @@
 """
-轴配置模块测试
+Axis configuration module tests
 """
 
 import pytest
@@ -14,25 +14,25 @@ from servo_service.high_level_api.axis_config import (
 
 
 class TestAxisName:
-    """测试轴名称枚举"""
+    """Test axis name enum"""
 
     def test_values(self) -> None:
-        """测试枚举值"""
+        """Test enum values"""
         assert AxisName.X.value == "X"
         assert AxisName.Y2.value == "Y2"
         assert AxisName.Z3.value == "Z3"
 
     def test_iteration(self) -> None:
-        """测试迭代"""
+        """Test iteration"""
         axes = list(AxisName)
         assert len(axes) == 3
 
 
 class TestAxisConfig:
-    """测试轴配置"""
+    """Test axis configuration"""
 
     def test_stroke(self) -> None:
-        """测试行程计算"""
+        """Test stroke calculation"""
         config = AxisConfig(
             name=AxisName.X,
             slave_id=1,
@@ -52,7 +52,7 @@ class TestAxisConfig:
         assert config.stroke == 100.0
 
     def test_unit_conversion(self) -> None:
-        """测试单位转换"""
+        """Test unit conversion"""
         config = AxisConfig(
             name=AxisName.X,
             slave_id=1,
@@ -70,10 +70,10 @@ class TestAxisConfig:
             encoder_resolution=10000,  # 10000 pulses/rev
         )
 
-        # 每脉冲位移 = 10mm / 10000 = 0.001mm
+        # displacement per pulse = 10mm / 10000 = 0.001mm
         assert config.mm_per_pulse == 0.001
 
-        # 每毫米脉冲 = 10000 / 10 = 1000
+        # pulses per mm = 10000 / 10 = 1000
         assert config.pulses_per_mm == 1000.0
 
         # 25mm = 25000 pulses
@@ -83,7 +83,7 @@ class TestAxisConfig:
         assert config.pulses_to_mm(10000) == 10.0
 
     def test_velocity_conversion(self) -> None:
-        """测试速度单位转换"""
+        """Test velocity unit conversion"""
         config = AxisConfig(
             name=AxisName.X,
             slave_id=1,
@@ -108,7 +108,7 @@ class TestAxisConfig:
         assert config.velocity_pulses_to_mm(50000) == 50.0
 
     def test_position_validation(self) -> None:
-        """测试位置验证"""
+        """Test position validation"""
         config = AxisConfig(
             name=AxisName.X,
             slave_id=1,
@@ -133,15 +133,15 @@ class TestAxisConfig:
 
 
 class TestDefaultConfigs:
-    """测试默认配置"""
+    """Test default configurations"""
 
     def test_all_axes_configured(self) -> None:
-        """测试所有轴都有配置"""
+        """Test that all axes have a configuration"""
         for axis in AxisName:
             assert axis in DEFAULT_AXIS_CONFIGS
 
     def test_get_axis_config(self) -> None:
-        """测试获取轴配置"""
+        """Test getting an axis configuration"""
         config = get_axis_config(AxisName.Z3)
 
         assert config.name == AxisName.Z3
@@ -149,7 +149,7 @@ class TestDefaultConfigs:
         assert config.has_brake is True
 
     def test_get_all_axis_configs(self) -> None:
-        """测试获取所有配置"""
+        """Test getting all configurations"""
         configs = get_all_axis_configs()
 
         assert len(configs) == 3
@@ -158,7 +158,7 @@ class TestDefaultConfigs:
         assert AxisName.Z3 in configs
 
     def test_x_axis_config(self) -> None:
-        """测试 X 轴配置"""
+        """Test X axis configuration"""
         config = get_axis_config(AxisName.X)
 
         assert config.slave_id == 1
@@ -167,7 +167,7 @@ class TestDefaultConfigs:
         assert config.max_velocity == 1000.0
 
     def test_y_axis_config(self) -> None:
-        """测试 Y 轴配置"""
+        """Test Y axis configuration"""
         config = get_axis_config(AxisName.Y2)
 
         assert config.slave_id == 2
@@ -175,7 +175,7 @@ class TestDefaultConfigs:
         assert config.motor_power == 100
 
     def test_z_axis_config(self) -> None:
-        """测试 Z 轴配置"""
+        """Test Z axis configuration"""
         config = get_axis_config(AxisName.Z3)
 
         assert config.slave_id == 3

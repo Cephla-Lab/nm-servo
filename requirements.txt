@@ -1,16 +1,16 @@
-# NiMotion 伺服电机控制系统 - 运行依赖
+# NiMotion Servo Motor Control System - Runtime dependencies
 
-# GUI 框架
+# GUI framework
 PyQt5>=5.15.0
 
-# 串口通信
+# Serial communication
 pyserial>=3.5
 
-# 实时曲线绘制
+# Real-time plotting
 pyqtgraph>=0.12.0
 
-# 数值计算
+# Numerical computation
 numpy>=1.20.0
 
-# 配置文件
+# Configuration files
 PyYAML>=6.0

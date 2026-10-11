@@ -1,93 +1,93 @@
-# NiMotion 伺服电机控制系统
+# NiMotion Servo Motor Control System
 
-基于 Python 的 NiMotion 伺服电机控制系统，支持 Modbus RTU 通信协议和 CiA402 标准状态机。
+A Python-based control system for NiMotion servo motors, supporting the Modbus RTU communication protocol and the CiA402 standard state machine.
 
-## 功能特性
+## Features
 
-- **多轴支持**: 支持多轴平台 (Z4/Y/Z)
-- **Modbus RTU**: 完整的 Modbus RTU 协议实现
-- **CiA402 状态机**: 标准的伺服驱动器状态管理
-- **PyQt5 GUI**: 现代化的图形用户界面，支持视图切换
-- **Modbus 调试**: 内置 Modbus 调试面板，支持手动读写寄存器
-- **线程安全**: 支持多线程环境下的安全操作
-- **单位转换**: 自动毫米/脉冲单位转换
+- **Multi-axis support**: Supports multi-axis platforms (Z4/Y/Z)
+- **Modbus RTU**: Complete implementation of the Modbus RTU protocol
+- **CiA402 state machine**: Standard servo drive state management
+- **PyQt5 GUI**: Modern graphical user interface with view switching
+- **Modbus debugging**: Built-in Modbus debug panel for manual register read/write
+- **Thread-safe**: Supports safe operation in multi-threaded environments
+- **Unit conversion**: Automatic millimeter/pulse unit conversion
 
-## 系统架构
+## System Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    应用层 (PyQt5 GUI)                    │
+│                Application Layer (PyQt5 GUI)             │
 ├─────────────────────────────────────────────────────────┤
-│                 高级 API 层 (ServoService)               │
+│              High-Level API Layer (ServoService)         │
 ├─────────────────────────────────────────────────────────┤
-│                 电机控制层 (Motor, StateMachine)         │
+│           Motor Control Layer (Motor, StateMachine)      │
 ├─────────────────────────────────────────────────────────┤
-│                 Modbus RTU 层 (ModbusClient)            │
+│               Modbus RTU Layer (ModbusClient)           │
 ├─────────────────────────────────────────────────────────┤
-│                 串口通信层 (SerialPort)                  │
+│             Serial Communication Layer (SerialPort)      │
 └─────────────────────────────────────────────────────────┘
 ```
 
-## 安装
+## Installation
 
-### 依赖要求
+### Requirements
 
 - Python 3.9+
 - PyQt5
 - pyserial
 - PyYAML
 
-### 安装步骤
+### Installation Steps
 
 ```bash
-# 克隆项目
+# Clone the project
 git clone <repository-url>
 cd CreateServoMotor
 
-# 安装依赖
+# Install dependencies
 pip install -r requirements.txt
 
-# 安装开发依赖 (可选)
+# Install development dependencies (optional)
 pip install -r requirements-dev.txt
 ```
 
-## 快速开始
+## Quick Start
 
-### 命令行使用
+### Command-Line Usage
 
 ```python
 from servo_service import ServoService, AxisName
 
-# 创建服务并连接
+# Create the service and connect
 service = ServoService(port="/dev/ttyUSB0")
 service.connect()
 
-# 选择 Z4 轴 (默认)
+# Select the Z4 axis (default)
 service.current_axis = AxisName.Z4
 
-# 使能电机
+# Enable the motor
 service.enable()
 
-# 回零
+# Home
 service.home()
 
-# 移动到指定位置
-service.move_to(50.0)  # 移动到 50mm
+# Move to a specified position
+service.move_to(50.0)  # Move to 50mm
 
-# 相对移动
-service.move_by(10.0)  # 向前移动 10mm
+# Relative move
+service.move_by(10.0)  # Move forward 10mm
 
-# 点动
-service.jog(100.0)  # 100mm/s 正向点动
+# Jog
+service.jog(100.0)  # Jog forward at 100mm/s
 
-# 停止
+# Stop
 service.stop()
 
-# 断开连接
+# Disconnect
 service.disconnect()
 ```
 
-### 使用上下文管理器
+### Using the Context Manager
 
 ```python
 from servo_service import ServoService, AxisName
@@ -95,99 +95,99 @@ from servo_service import ServoService, AxisName
 with ServoService(port="/dev/ttyUSB0") as service:
     service.enable()
     service.move_to(50.0)
-    # 退出时自动断开连接
+    # Automatically disconnects on exit
 ```
 
-### 启动 GUI
+### Launching the GUI
 
 ```bash
 python app/main.py
 ```
 
-### GUI 界面说明
+### GUI Overview
 
-GUI 界面支持三种视图，通过菜单或快捷键切换:
+The GUI supports three views, switched via the menu or keyboard shortcuts:
 
-| 视图 | 快捷键 | 说明 |
+| View | Shortcut | Description |
 |-----|-------|-----|
-| 电机控制视图 | Ctrl+1 | 运动控制、参数设置 |
-| Modbus 调试视图 | Ctrl+2 | 寄存器读写、通信日志 |
-| 寄存器配置视图 | Ctrl+3 | 驱动器寄存器查看与配置 |
+| Motor Control View | Ctrl+1 | Motion control, parameter settings |
+| Modbus Debug View | Ctrl+2 | Register read/write, communication log |
+| Register Config View | Ctrl+3 | Drive register viewing and configuration |
 
-**电机控制视图功能:**
-- 使能/禁用电机
-- 点动控制 (正向/反向)
-- 绝对/相对位置移动
-- 回零操作
-- 运动参数设置
+**Motor Control View features:**
+- Enable/disable the motor
+- Jog control (forward/reverse)
+- Absolute/relative position moves
+- Homing operation
+- Motion parameter settings
 
-**Modbus 调试视图功能:**
-- 快捷读取常用寄存器 (状态字、位置、速度、错误码)
-- 手动发送 Modbus 请求 (支持 FC 0x03, 0x04, 0x06, 0x10)
-- 实时通信日志 (TX/RX 帧显示)
-- 通信统计 (发送/接收/错误计数、成功率)
+**Modbus Debug View features:**
+- Quick reads of common registers (status word, position, velocity, error code)
+- Manual sending of Modbus requests (supports FC 0x03, 0x04, 0x06, 0x10)
+- Real-time communication log (TX/RX frame display)
+- Communication statistics (send/receive/error counts, success rate)
 
-**寄存器配置视图功能:**
-- 分类浏览驱动器寄存器 (核心控制、位置、速度、回零、DI配置、编码器)
-- 显示寄存器地址、名称、当前值和说明
-- 单个/批量读取寄存器值
-- 修改寄存器值 (带写入验证)
-- 关键寄存器警告提示 (如回零超时等)
-- 保存参数到 EEPROM
+**Register Config View features:**
+- Browse drive registers by category (core control, position, velocity, homing, DI config, encoder)
+- Display register address, name, current value, and description
+- Read register values individually or in batch
+- Modify register values (with write verification)
+- Warnings for critical registers (e.g., homing timeout)
+- Save parameters to EEPROM
 
-## 项目结构
+## Project Structure
 
 ```
 CreateServoMotor/
-├── servo_service/           # 核心服务模块
-│   ├── serial_comm/         # 串口通信层
-│   ├── modbus_rtu/          # Modbus RTU 协议层
-│   ├── motor_control/       # 电机控制层
-│   └── high_level_api/      # 高级 API 层
-├── app/                     # GUI 应用
-│   ├── widgets/             # UI 组件
-│   └── main.py              # 应用入口
-├── tests/                   # 单元测试
-├── examples/                # 使用示例
-├── docs/                    # 文档
-├── config.yaml              # 配置文件
-├── requirements.txt         # 运行依赖
-└── requirements-dev.txt     # 开发依赖
+├── servo_service/           # Core service module
+│   ├── serial_comm/         # Serial communication layer
+│   ├── modbus_rtu/          # Modbus RTU protocol layer
+│   ├── motor_control/       # Motor control layer
+│   └── high_level_api/      # High-level API layer
+├── app/                     # GUI application
+│   ├── widgets/             # UI components
+│   └── main.py              # Application entry point
+├── tests/                   # Unit tests
+├── examples/                # Usage examples
+├── docs/                    # Documentation
+├── config.yaml              # Configuration file
+├── requirements.txt         # Runtime dependencies
+└── requirements-dev.txt     # Development dependencies
 ```
 
-## 轴配置
+## Axis Configuration
 
-默认配置支持 XYG321-A 三轴平台:
+The default configuration supports the XYG321-A 3-axis platform:
 
-| 轴 | 从站地址 | 型号 | 功率 | 行程 | 最大速度 | 特性 |
+| Axis | Slave Address | Model | Power | Stroke | Max Speed | Features |
 |---|---------|-----|-----|-----|---------|-----|
 | X | 1 | CFG8 | 200W | 50-1100mm | 1000mm/s | - |
 | Y | 2 | CFG5 | 100W | 100-500mm | 500mm/s | - |
-| Z | 3 | CFG4 | 100W | 0-100mm | 500mm/s | 带抱闸 |
+| Z | 3 | CFG4 | 100W | 0-100mm | 500mm/s | With brake |
 
-## API 文档
+## API Documentation
 
-### ServoService 主要方法
+### Main ServoService Methods
 
-| 方法 | 描述 |
+| Method | Description |
 |-----|-----|
-| `connect(port, baudrate)` | 连接到伺服系统 |
-| `disconnect()` | 断开连接 |
-| `enable(axis)` | 使能指定轴 |
-| `disable(axis)` | 禁用指定轴 |
-| `home(axis)` | 执行回零 |
-| `move_to(position, velocity, axis)` | 绝对位置移动 |
-| `move_by(distance, velocity, axis)` | 相对位置移动 |
-| `jog(velocity, axis)` | 点动运行 |
-| `stop(axis)` | 停止运动 |
-| `quick_stop(axis)` | 快速停止 |
-| `get_position(axis)` | 获取当前位置 |
-| `get_velocity(axis)` | 获取当前速度 |
-| `get_axis_status(axis)` | 获取轴状态 |
+| `connect(port, baudrate)` | Connect to the servo system |
+| `disconnect()` | Disconnect |
+| `enable(axis)` | Enable the specified axis |
+| `disable(axis)` | Disable the specified axis |
+| `home(axis)` | Perform homing |
+| `move_to(position, velocity, axis)` | Absolute position move |
+| `move_by(distance, velocity, axis)` | Relative position move |
+| `jog(velocity, axis)` | Jog operation |
+| `stop(axis)` | Stop motion |
+| `quick_stop(axis)` | Quick stop |
+| `get_position(axis)` | Get current position |
+| `get_velocity(axis)` | Get current velocity |
+| `get_axis_status(axis)` | Get axis status |
 
-### 驱动器状态
+### Drive State
 
-基于 CiA402 标准的状态机:
+State machine based on the CiA402 standard:
 
 ```
 Not ready to switch on
@@ -203,55 +203,55 @@ Operation enabled ←→ Quick stop active
       Fault
 ```
 
-## 通信协议
+## Communication Protocol
 
-### Modbus RTU 配置
+### Modbus RTU Configuration
 
-- 默认波特率: 115200
-- 数据位: 8
-- 校验: 无
-- 停止位: 1
+- Default baud rate: 115200
+- Data bits: 8
+- Parity: none
+- Stop bits: 1
 
-### 支持的功能码
+### Supported Function Codes
 
-| 功能码 | 描述 |
+| Function Code | Description |
 |-------|-----|
-| 0x03 | 读取保持寄存器 |
-| 0x04 | 读取输入寄存器 |
-| 0x06 | 写入单个寄存器 |
-| 0x10 | 写入多个寄存器 |
+| 0x03 | Read holding register |
+| 0x04 | Read input register |
+| 0x06 | Write single register |
+| 0x10 | Write multiple registers |
 
-## 开发
+## Development
 
-### 运行测试
+### Running Tests
 
 ```bash
-# 使用 pytest
+# Using pytest
 pytest tests/ -v
 
-# 或使用简单测试
+# Or using simple tests
 python -m pytest tests/
 ```
 
-### 代码格式化
+### Code Formatting
 
 ```bash
-# 格式化
+# Format
 black .
 isort .
 
-# 检查
+# Check
 flake8
 mypy servo_service/
 ```
 
-## 许可证
+## License
 
 MIT License
 
-## 相关文档
+## Related Documentation
 
-- [需求文档](docs/requirements.md)
-- [设计文档](docs/design.md)
-- [API 参考](docs/api_reference.md)
-- [编码规范](docs/coding_standards.md)
+- [Requirements Document](docs/requirements.md)
+- [Design Document](docs/design.md)
+- [API Reference](docs/api_reference.md)
+- [Coding Standards](docs/coding_standards.md)

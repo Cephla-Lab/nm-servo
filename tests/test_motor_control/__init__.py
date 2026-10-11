@@ -1,1 +1,1 @@
-"""电机控制模块测试"""
+"""Motor control module tests"""

@@ -1,83 +1,83 @@
-# API 接口文档
+# API Reference
 
-## 文档信息
+## Document Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 项目名称 | NiMotion 伺服电机控制系统 |
-| 文档版本 | 1.0 |
-| 创建日期 | 2026-01-09 |
+| Project Name | NiMotion Servo Motor Control System |
+| Document Version | 1.0 |
+| Creation Date | 2026-01-09 |
 
 ---
 
-## 目录
+## Table of Contents
 
-1. [概述](#1-概述)
-2. [ServoService 服务类](#2-servoservice-服务类)
-3. [Motor 电机控制类](#3-motor-电机控制类)
-4. [轴配置](#4-轴配置)
-5. [数据类型](#5-数据类型)
-6. [异常类型](#6-异常类型)
-7. [Modbus 底层接口](#7-modbus-底层接口)
-8. [使用示例](#8-使用示例)
+1. [Overview](#1-overview)
+2. [ServoService Service Class](#2-servoservice-service-class)
+3. [Motor Control Class](#3-motor-control-class)
+4. [Axis Configuration](#4-axis-configuration)
+5. [Data Types](#5-data-types)
+6. [Exception Types](#6-exception-types)
+7. [Modbus Low-Level API](#7-modbus-low-level-api)
+8. [Usage Examples](#8-usage-examples)
 
 ---
 
-## 1. 概述
+## 1. Overview
 
-### 1.1 模块结构
+### 1.1 Module Structure
 
 ```
 servo_service/
-├── __init__.py              # 导出主要类
-├── service.py               # ServoService 类
-├── serial_comm/             # 串口通信 (Layer 1)
-├── modbus_rtu/              # Modbus 协议 (Layer 2)
-├── motor_control/           # 电机控制 (Layer 3)
-└── high_level_api/          # 高级 API (Layer 4)
-    ├── motor.py             # Motor 类
-    ├── axis_config.py       # 轴配置
-    └── types.py             # 数据类型
+├── __init__.py              # Exports the main classes
+├── service.py               # ServoService class
+├── serial_comm/             # Serial communication (Layer 1)
+├── modbus_rtu/              # Modbus protocol (Layer 2)
+├── motor_control/           # Motor control (Layer 3)
+└── high_level_api/          # High-level API (Layer 4)
+    ├── motor.py             # Motor class
+    ├── axis_config.py       # Axis configuration
+    └── types.py             # Data types
 ```
 
-### 1.2 快速开始
+### 1.2 Quick Start
 
 ```python
 from servo_service import ServoService, Axis
 
-# 创建服务并连接
+# Create service and connect
 service = ServoService()
 service.connect('/dev/ttyUSB0', baudrate=115200)
 
-# 获取 Z 轴电机（默认）
+# Get the Z-axis motor (default)
 motor = service.get_motor_by_axis(Axis.Z)
 
-# 使能电机
+# Enable the motor
 motor.enable()
 
-# 位置运动
+# Position motion
 motor.set_position_mode()
 motor.move_absolute(position=50.0, velocity=100.0)
 motor.wait_for_position_reached(timeout=10.0)
 
-# 断开连接
+# Disconnect
 motor.disable()
 service.disconnect()
 ```
 
-### 1.3 导入
+### 1.3 Imports
 
 ```python
-# 主要类
+# Main classes
 from servo_service import ServoService, Motor
 
-# 枚举类型
+# Enum types
 from servo_service import Axis, OperationMode, HomingMethod
 
-# 数据类型
+# Data types
 from servo_service import MotorStatus, AxisConfig, FaultInfo
 
-# 异常类型
+# Exception types
 from servo_service import (
     ServoMotorError,
     CommunicationError,
@@ -85,26 +85,27 @@ from servo_service import (
     MotorFaultError
 )
 
-# 轴配置
+# Axis configuration
 from servo_service import AXIS_CONFIGS
 ```
 
 ---
 
-## 2. ServoService 服务类
+## 2. ServoService Service Class
 
-### 2.1 类定义
+### 2.1 Class Definition
 
 ```python
 class ServoService:
     """
-    伺服电机服务类
+    Servo motor service class
 
-    提供统一的服务接口，封装底层通信和控制功能。
-    支持多轴控制（X/Y/Z），默认控制 Z 轴。
+    Provides a unified service interface that encapsulates the low-level
+    communication and control functions.
+    Supports multi-axis control (X/Y/Z); controls the Z axis by default.
 
     Attributes:
-        is_connected (bool): 连接状态
+        is_connected (bool): Connection status
 
     Example:
         >>> service = ServoService()
@@ -115,7 +116,7 @@ class ServoService:
     """
 ```
 
-### 2.2 连接管理
+### 2.2 Connection Management
 
 #### connect
 
@@ -127,23 +128,23 @@ def connect(
     timeout: float = 0.1
 ) -> bool:
     """
-    连接到串口设备
+    Connect to the serial port device
 
     Args:
-        port: 串口名称
+        port: Serial port name
             - Linux: '/dev/ttyUSB0', '/dev/ttyACM0'
             - Windows: 'COM3', 'COM4'
             - macOS: '/dev/tty.usbserial-xxx'
-        baudrate: 波特率，默认 115200
-            支持: 9600, 19200, 38400, 57600, 115200, 256000, 500000, 1000000
-        timeout: 通信超时时间（秒），默认 0.1
+        baudrate: Baud rate, default 115200
+            Supported: 9600, 19200, 38400, 57600, 115200, 256000, 500000, 1000000
+        timeout: Communication timeout (seconds), default 0.1
 
     Returns:
-        连接成功返回 True
+        Returns True on successful connection
 
     Raises:
-        SerialPortError: 串口打开失败
-        ValueError: 参数无效
+        SerialPortError: Failed to open the serial port
+        ValueError: Invalid parameter
 
     Example:
         >>> service.connect('/dev/ttyUSB0', baudrate=115200)
@@ -156,9 +157,10 @@ def connect(
 ```python
 def disconnect(self) -> None:
     """
-    断开连接
+    Disconnect
 
-    关闭串口，释放资源。调用前建议先去使能所有电机。
+    Closes the serial port and releases resources. It is recommended to
+    disable all motors before calling this.
 
     Example:
         >>> motor.disable()
@@ -172,10 +174,10 @@ def disconnect(self) -> None:
 @property
 def is_connected(self) -> bool:
     """
-    获取连接状态
+    Get the connection status
 
     Returns:
-        已连接返回 True，否则返回 False
+        Returns True if connected, otherwise False
     """
 ```
 
@@ -185,10 +187,10 @@ def is_connected(self) -> bool:
 @staticmethod
 def scan_ports() -> List[PortInfo]:
     """
-    扫描可用串口
+    Scan for available serial ports
 
     Returns:
-        可用串口信息列表
+        List of available serial port information
 
     Example:
         >>> ports = ServoService.scan_ports()
@@ -198,26 +200,26 @@ def scan_ports() -> List[PortInfo]:
     """
 ```
 
-### 2.3 电机获取
+### 2.3 Motor Retrieval
 
 #### get_motor_by_axis
 
 ```python
 def get_motor_by_axis(self, axis: Axis = Axis.Z) -> Motor:
     """
-    按轴获取电机实例
+    Get a motor instance by axis
 
     Args:
-        axis: 轴类型，默认 Z 轴
-            - Axis.X: X 轴 (从站 1, 200W, 1000mm/s)
-            - Axis.Y: Y 轴 (从站 2, 100W, 500mm/s)
-            - Axis.Z: Z 轴 (从站 3, 100W+抱闸, 500mm/s)
+        axis: Axis type, default Z axis
+            - Axis.X: X axis (slave 1, 200W, 1000mm/s)
+            - Axis.Y: Y axis (slave 2, 100W, 500mm/s)
+            - Axis.Z: Z axis (slave 3, 100W + brake, 500mm/s)
 
     Returns:
-        Motor 实例
+        Motor instance
 
     Raises:
-        ConnectionError: 未连接
+        ConnectionError: Not connected
 
     Example:
         >>> motor_z = service.get_motor_by_axis(Axis.Z)
@@ -230,17 +232,17 @@ def get_motor_by_axis(self, axis: Axis = Axis.Z) -> Motor:
 ```python
 def get_motor(self, slave_id: int) -> Motor:
     """
-    按从站地址获取电机实例
+    Get a motor instance by slave address
 
     Args:
-        slave_id: 从站地址 (1-247)
+        slave_id: Slave address (1-247)
 
     Returns:
-        Motor 实例
+        Motor instance
 
     Raises:
-        ConnectionError: 未连接
-        ValueError: 从站地址无效
+        ConnectionError: Not connected
+        ValueError: Invalid slave address
 
     Example:
         >>> motor = service.get_motor(slave_id=3)
@@ -252,10 +254,10 @@ def get_motor(self, slave_id: int) -> Motor:
 ```python
 def get_all_motors(self) -> Dict[Axis, Motor]:
     """
-    获取所有轴的电机实例
+    Get the motor instances for all axes
 
     Returns:
-        轴到电机的映射字典
+        Dictionary mapping axes to motors
 
     Example:
         >>> motors = service.get_all_motors()
@@ -264,45 +266,46 @@ def get_all_motors(self) -> Dict[Axis, Motor]:
     """
 ```
 
-### 2.4 轴配置
+### 2.4 Axis Configuration
 
 #### get_axis_config
 
 ```python
 def get_axis_config(self, axis: Axis) -> AxisConfig:
     """
-    获取轴配置参数
+    Get the axis configuration parameters
 
     Args:
-        axis: 轴类型
+        axis: Axis type
 
     Returns:
-        AxisConfig 配置对象
+        AxisConfig configuration object
 
     Example:
         >>> config = service.get_axis_config(Axis.Z)
-        >>> print(f"最大速度: {config.max_velocity} mm/s")
-        >>> print(f"行程: {config.stroke_min}~{config.stroke_max} mm")
+        >>> print(f"Max speed: {config.max_velocity} mm/s")
+        >>> print(f"Stroke: {config.stroke_min}~{config.stroke_max} mm")
     """
 ```
 
 ---
 
-## 3. Motor 电机控制类
+## 3. Motor Control Class
 
-### 3.1 类定义
+### 3.1 Class Definition
 
 ```python
 class Motor:
     """
-    电机高级控制类
+    High-level motor control class
 
-    提供用户友好的电机控制接口，封装底层 Modbus 通信和状态机管理。
+    Provides a user-friendly motor control interface that encapsulates the
+    low-level Modbus communication and state machine management.
 
     Attributes:
-        axis (Axis): 所属轴
-        slave_id (int): 从站地址
-        is_connected (bool): 连接状态
+        axis (Axis): The axis this motor belongs to
+        slave_id (int): Slave address
+        is_connected (bool): Connection status
 
     Example:
         >>> motor = service.get_motor_by_axis(Axis.Z)
@@ -315,17 +318,17 @@ class Motor:
     """
 ```
 
-### 3.2 轴信息
+### 3.2 Axis Information
 
 #### get_axis
 
 ```python
 def get_axis(self) -> Axis:
     """
-    获取轴类型
+    Get the axis type
 
     Returns:
-        Axis 枚举值
+        Axis enum value
 
     Example:
         >>> motor.get_axis()
@@ -338,16 +341,16 @@ def get_axis(self) -> Axis:
 ```python
 def get_axis_config(self) -> AxisConfig:
     """
-    获取轴配置参数
+    Get the axis configuration parameters
 
     Returns:
-        AxisConfig 配置对象
+        AxisConfig configuration object
 
     Example:
         >>> config = motor.get_axis_config()
-        >>> print(f"型号: {config.model}")
-        >>> print(f"电机功率: {config.motor_power}W")
-        >>> print(f"丝杠导程: {config.ball_screw_lead}mm")
+        >>> print(f"Model: {config.model}")
+        >>> print(f"Motor power: {config.motor_power}W")
+        >>> print(f"Ball screw lead: {config.ball_screw_lead}mm")
     """
 ```
 
@@ -356,10 +359,10 @@ def get_axis_config(self) -> AxisConfig:
 ```python
 def get_max_velocity(self) -> float:
     """
-    获取最大速度
+    Get the maximum speed
 
     Returns:
-        最大速度 (mm/s)
+        Maximum speed (mm/s)
 
     Example:
         >>> motor.get_max_velocity()
@@ -372,35 +375,35 @@ def get_max_velocity(self) -> float:
 ```python
 def get_stroke_range(self) -> Tuple[float, float]:
     """
-    获取行程范围
+    Get the stroke range
 
     Returns:
-        元组 (最小位置, 最大位置)，单位 mm
+        Tuple (min position, max position), in mm
 
     Example:
         >>> min_pos, max_pos = motor.get_stroke_range()
-        >>> print(f"行程范围: {min_pos}~{max_pos} mm")
+        >>> print(f"Stroke range: {min_pos}~{max_pos} mm")
     """
 ```
 
-### 3.3 抱闸控制 (Z 轴)
+### 3.3 Brake Control (Z Axis)
 
 #### has_brake
 
 ```python
 def has_brake(self) -> bool:
     """
-    判断是否有抱闸
+    Determine whether a brake is present
 
     Returns:
-        有抱闸返回 True
+        Returns True if a brake is present
 
     Note:
-        仅 Z 轴配有抱闸
+        Only the Z axis is equipped with a brake
 
     Example:
         >>> if motor.has_brake():
-        ...     print("此轴配有抱闸")
+        ...     print("This axis is equipped with a brake")
     """
 ```
 
@@ -409,15 +412,15 @@ def has_brake(self) -> bool:
 ```python
 def release_brake(self) -> bool:
     """
-    释放抱闸
+    Release the brake
 
-    仅 Z 轴有效。使能时会自动释放抱闸。
+    Only valid for the Z axis. The brake is released automatically on enable.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorError: 轴无抱闸或释放失败
+        MotorError: The axis has no brake, or release failed
 
     Example:
         >>> motor.release_brake()
@@ -430,18 +433,18 @@ def release_brake(self) -> bool:
 ```python
 def engage_brake(self) -> bool:
     """
-    锁定抱闸
+    Engage the brake
 
-    仅 Z 轴有效。去使能时会自动锁定抱闸。
+    Only valid for the Z axis. The brake is engaged automatically on disable.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorError: 轴无抱闸或锁定失败
+        MotorError: The axis has no brake, or engagement failed
 
     Warning:
-        锁定抱闸前请确保电机已停止运动
+        Make sure the motor has stopped moving before engaging the brake
 
     Example:
         >>> motor.stop()
@@ -450,35 +453,35 @@ def engage_brake(self) -> bool:
     """
 ```
 
-### 3.4 使能控制
+### 3.4 Enable Control
 
 #### enable
 
 ```python
 def enable(self) -> bool:
     """
-    使能电机
+    Enable the motor
 
-    自动执行 CiA402 状态机转换:
-    1. 如有故障，先尝试故障复位
-    2. 如有抱闸（Z轴），先释放抱闸
-    3. 执行状态转换到 Operation Enabled
+    Automatically performs the CiA402 state machine transitions:
+    1. If there is a fault, first attempt a fault reset
+    2. If there is a brake (Z axis), first release the brake
+    3. Perform the state transition to Operation Enabled
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorFaultError: 故障复位失败
-        CommunicationError: 通信错误
+        MotorFaultError: Fault reset failed
+        CommunicationError: Communication error
 
     Example:
         >>> if motor.enable():
-        ...     print("使能成功")
+        ...     print("Enable succeeded")
         ... else:
-        ...     print("使能失败")
+        ...     print("Enable failed")
 
     Warning:
-        使能前请确保电机和负载处于安全状态
+        Make sure the motor and load are in a safe state before enabling
     """
 ```
 
@@ -487,13 +490,13 @@ def enable(self) -> bool:
 ```python
 def disable(self) -> bool:
     """
-    去使能电机
+    Disable the motor
 
-    执行状态机转换到 Switch On Disabled 状态。
-    如有抱闸（Z轴），会自动锁定抱闸。
+    Performs the state machine transition to the Switch On Disabled state.
+    If there is a brake (Z axis), the brake is engaged automatically.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.disable()
@@ -506,10 +509,10 @@ def disable(self) -> bool:
 ```python
 def is_enabled(self) -> bool:
     """
-    查询使能状态
+    Query the enable status
 
     Returns:
-        已使能返回 True
+        Returns True if enabled
 
     Example:
         >>> if motor.is_enabled():
@@ -522,15 +525,15 @@ def is_enabled(self) -> bool:
 ```python
 def reset_fault(self) -> bool:
     """
-    故障复位
+    Reset the fault
 
-    发送故障复位命令（控制字 Bit7 上升沿）。
+    Sends the fault reset command (rising edge on control word Bit7).
 
     Returns:
-        复位成功返回 True
+        Returns True if the reset succeeds
 
     Note:
-        部分故障（如硬件故障）无法通过软件复位
+        Some faults (such as hardware faults) cannot be reset via software
 
     Example:
         >>> if motor.is_fault():
@@ -543,15 +546,15 @@ def reset_fault(self) -> bool:
 ```python
 def emergency_stop(self) -> bool:
     """
-    紧急停止
+    Emergency stop
 
-    立即停止电机运动，进入 Quick Stop 状态。
+    Stops the motor motion immediately, entering the Quick Stop state.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Warning:
-        紧急停止后需要重新使能才能继续运动
+        After an emergency stop, the motor must be re-enabled to resume motion
 
     Example:
         >>> motor.emergency_stop()
@@ -559,29 +562,30 @@ def emergency_stop(self) -> bool:
     """
 ```
 
-### 3.5 运动方向控制
+### 3.5 Motion Direction Control
 
 #### jog_forward
 
 ```python
 def jog_forward(self, velocity: float) -> bool:
     """
-    正向点动
+    Jog forward
 
-    电机以指定速度正向连续运动，直到调用 stop()。
+    Moves the motor continuously in the forward direction at the specified
+    speed until stop() is called.
 
     Args:
-        velocity: 速度 (mm/s)，正值
-            自动限制在最大速度范围内
+        velocity: Speed (mm/s), positive value
+            Automatically clamped to the maximum speed range
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorNotEnabledError: 电机未使能
+        MotorNotEnabledError: The motor is not enabled
 
     Example:
-        >>> motor.jog_forward(100)  # 100 mm/s 正转
+        >>> motor.jog_forward(100)  # 100 mm/s forward
         >>> time.sleep(2)
         >>> motor.stop()
     """
@@ -592,22 +596,23 @@ def jog_forward(self, velocity: float) -> bool:
 ```python
 def jog_reverse(self, velocity: float) -> bool:
     """
-    反向点动
+    Jog reverse
 
-    电机以指定速度反向连续运动，直到调用 stop()。
+    Moves the motor continuously in the reverse direction at the specified
+    speed until stop() is called.
 
     Args:
-        velocity: 速度 (mm/s)，正值
-            自动限制在最大速度范围内
+        velocity: Speed (mm/s), positive value
+            Automatically clamped to the maximum speed range
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorNotEnabledError: 电机未使能
+        MotorNotEnabledError: The motor is not enabled
 
     Example:
-        >>> motor.jog_reverse(100)  # 100 mm/s 反转
+        >>> motor.jog_reverse(100)  # 100 mm/s reverse
         >>> time.sleep(2)
         >>> motor.stop()
     """
@@ -618,12 +623,12 @@ def jog_reverse(self, velocity: float) -> bool:
 ```python
 def stop(self) -> bool:
     """
-    停止运动
+    Stop motion
 
-    减速停止当前运动，使用配置的减速度。
+    Decelerates the current motion to a stop using the configured deceleration.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.jog_forward(100)
@@ -637,34 +642,34 @@ def stop(self) -> bool:
 ```python
 def quick_stop(self) -> bool:
     """
-    快速停止
+    Quick stop
 
-    使用快速停止减速度立即停止。
+    Stops immediately using the quick stop deceleration.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Note:
-        快速停止后电机仍保持使能状态
+        The motor remains enabled after a quick stop
 
     Example:
         >>> motor.quick_stop()
     """
 ```
 
-### 3.6 运行模式
+### 3.6 Operating Modes
 
 #### set_position_mode
 
 ```python
 def set_position_mode(self) -> bool:
     """
-    设置位置模式
+    Set position mode
 
-    切换到 Profile Position (PP) 模式。
+    Switches to Profile Position (PP) mode.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_position_mode()
@@ -677,12 +682,12 @@ def set_position_mode(self) -> bool:
 ```python
 def set_velocity_mode(self) -> bool:
     """
-    设置速度模式
+    Set velocity mode
 
-    切换到 Profile Velocity (PV) 模式。
+    Switches to Profile Velocity (PV) mode.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_velocity_mode()
@@ -695,16 +700,16 @@ def set_velocity_mode(self) -> bool:
 ```python
 def set_torque_mode(self) -> bool:
     """
-    设置力矩模式
+    Set torque mode
 
-    切换到 Profile Torque (PT) 模式。
+    Switches to Profile Torque (PT) mode.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_torque_mode()
-        >>> motor.set_torque(100)  # 10% 额定力矩
+        >>> motor.set_torque(100)  # 10% of rated torque
     """
 ```
 
@@ -713,12 +718,12 @@ def set_torque_mode(self) -> bool:
 ```python
 def set_homing_mode(self) -> bool:
     """
-    设置回零模式
+    Set homing mode
 
-    切换到 Homing (HM) 模式。
+    Switches to Homing (HM) mode.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_homing_mode()
@@ -731,19 +736,19 @@ def set_homing_mode(self) -> bool:
 ```python
 def get_current_mode(self) -> OperationMode:
     """
-    获取当前运行模式
+    Get the current operating mode
 
     Returns:
-        OperationMode 枚举值
+        OperationMode enum value
 
     Example:
         >>> mode = motor.get_current_mode()
         >>> if mode == OperationMode.PROFILE_POSITION:
-        ...     print("当前为位置模式")
+        ...     print("Currently in position mode")
     """
 ```
 
-### 3.7 位置控制
+### 3.7 Position Control
 
 #### move_absolute
 
@@ -758,35 +763,35 @@ def move_absolute(
     timeout: float = 30.0
 ) -> bool:
     """
-    绝对位置移动
+    Absolute position move
 
-    移动到指定的绝对位置。
+    Moves to the specified absolute position.
 
     Args:
-        position: 目标位置 (mm)
-            自动限制在行程范围内
-        velocity: 速度 (mm/s)，None 使用默认值
-            自动限制在最大速度范围内
-        acceleration: 加速度 (mm/s²)，None 使用默认值
-        deceleration: 减速度 (mm/s²)，None 使用默认值
-        wait: 是否等待运动完成
-        timeout: 等待超时时间（秒）
+        position: Target position (mm)
+            Automatically clamped to the stroke range
+        velocity: Speed (mm/s); None uses the default value
+            Automatically clamped to the maximum speed range
+        acceleration: Acceleration (mm/s²); None uses the default value
+        deceleration: Deceleration (mm/s²); None uses the default value
+        wait: Whether to wait for the motion to complete
+        timeout: Wait timeout (seconds)
 
     Returns:
-        命令发送成功返回 True
-        如果 wait=True，运动完成返回 True
+        Returns True if the command was sent successfully
+        If wait=True, returns True when the motion completes
 
     Raises:
-        MotorNotEnabledError: 电机未使能
-        PositionOutOfRangeError: 位置超出行程范围
-        TimeoutError: 等待超时
+        MotorNotEnabledError: The motor is not enabled
+        PositionOutOfRangeError: The position is outside the stroke range
+        TimeoutError: Wait timed out
 
     Example:
-        >>> # 非阻塞移动
+        >>> # Non-blocking move
         >>> motor.move_absolute(100)
         >>> motor.wait_for_position_reached()
 
-        >>> # 阻塞移动
+        >>> # Blocking move
         >>> motor.move_absolute(100, wait=True, timeout=10)
     """
 ```
@@ -804,29 +809,29 @@ def move_relative(
     timeout: float = 30.0
 ) -> bool:
     """
-    相对位置移动
+    Relative position move
 
-    从当前位置移动指定距离。
+    Moves the specified distance from the current position.
 
     Args:
-        distance: 移动距离 (mm)
-            正值正向移动，负值反向移动
-        velocity: 速度 (mm/s)
-        acceleration: 加速度 (mm/s²)
-        deceleration: 减速度 (mm/s²)
-        wait: 是否等待运动完成
-        timeout: 等待超时时间（秒）
+        distance: Move distance (mm)
+            Positive value moves forward, negative value moves in reverse
+        velocity: Speed (mm/s)
+        acceleration: Acceleration (mm/s²)
+        deceleration: Deceleration (mm/s²)
+        wait: Whether to wait for the motion to complete
+        timeout: Wait timeout (seconds)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorNotEnabledError: 电机未使能
-        PositionOutOfRangeError: 目标位置超出行程范围
+        MotorNotEnabledError: The motor is not enabled
+        PositionOutOfRangeError: The target position is outside the stroke range
 
     Example:
-        >>> motor.move_relative(10)   # 正向移动 10mm
-        >>> motor.move_relative(-10)  # 反向移动 10mm
+        >>> motor.move_relative(10)   # Move forward 10mm
+        >>> motor.move_relative(-10)  # Move in reverse 10mm
     """
 ```
 
@@ -835,14 +840,14 @@ def move_relative(
 ```python
 def get_current_position(self) -> float:
     """
-    获取当前位置
+    Get the current position
 
     Returns:
-        当前位置 (mm)
+        Current position (mm)
 
     Example:
         >>> pos = motor.get_current_position()
-        >>> print(f"当前位置: {pos:.2f} mm")
+        >>> print(f"Current position: {pos:.2f} mm")
     """
 ```
 
@@ -851,15 +856,15 @@ def get_current_position(self) -> float:
 ```python
 def set_position_zero(self) -> bool:
     """
-    设置当前位置为零点
+    Set the current position as the zero point
 
-    将当前位置设为坐标原点 (0)。
+    Sets the current position as the coordinate origin (0).
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Warning:
-        此操作会改变位置参考，请谨慎使用
+        This operation changes the position reference; use with caution
 
     Example:
         >>> motor.set_position_zero()
@@ -871,18 +876,18 @@ def set_position_zero(self) -> bool:
 ```python
 def is_in_position(self) -> bool:
     """
-    判断是否到达目标位置
+    Determine whether the target position has been reached
 
-    检查状态字的目标到达位 (Bit10)。
+    Checks the target reached bit (Bit10) of the status word.
 
     Returns:
-        已到达返回 True
+        Returns True if reached
 
     Example:
         >>> motor.move_absolute(100)
         >>> while not motor.is_in_position():
         ...     time.sleep(0.1)
-        >>> print("已到达目标位置")
+        >>> print("Target position reached")
     """
 ```
 
@@ -891,55 +896,55 @@ def is_in_position(self) -> bool:
 ```python
 def wait_for_position_reached(self, timeout: float = 30.0) -> bool:
     """
-    等待位置到达
+    Wait for the position to be reached
 
-    阻塞等待电机到达目标位置。
+    Blocks until the motor reaches the target position.
 
     Args:
-        timeout: 超时时间（秒）
+        timeout: Timeout (seconds)
 
     Returns:
-        到达返回 True，超时返回 False
+        Returns True if reached, False on timeout
 
     Raises:
-        MotorFaultError: 运动过程中发生故障
+        MotorFaultError: A fault occurred during the motion
 
     Example:
         >>> motor.move_absolute(100)
         >>> if motor.wait_for_position_reached(timeout=10):
-        ...     print("到达")
+        ...     print("Reached")
         ... else:
-        ...     print("超时")
+        ...     print("Timed out")
     """
 ```
 
-### 3.8 速度控制
+### 3.8 Speed Control
 
 #### set_velocity
 
 ```python
 def set_velocity(self, velocity: float) -> bool:
     """
-    设置目标速度
+    Set the target speed
 
-    在速度模式下设置目标速度。
+    Sets the target speed in velocity mode.
 
     Args:
-        velocity: 目标速度 (mm/s)
-            正值正转，负值反转
-            自动限制在最大速度范围内
+        velocity: Target speed (mm/s)
+            Positive value = forward, negative value = reverse
+            Automatically clamped to the maximum speed range
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorNotEnabledError: 电机未使能
+        MotorNotEnabledError: The motor is not enabled
 
     Example:
         >>> motor.set_velocity_mode()
-        >>> motor.set_velocity(100)   # 正转 100 mm/s
-        >>> motor.set_velocity(-100)  # 反转 100 mm/s
-        >>> motor.set_velocity(0)     # 停止
+        >>> motor.set_velocity(100)   # Forward 100 mm/s
+        >>> motor.set_velocity(-100)  # Reverse 100 mm/s
+        >>> motor.set_velocity(0)     # Stop
     """
 ```
 
@@ -948,13 +953,13 @@ def set_velocity(self, velocity: float) -> bool:
 ```python
 def set_acceleration(self, acceleration: float) -> bool:
     """
-    设置加速度
+    Set the acceleration
 
     Args:
-        acceleration: 加速度 (mm/s²)
+        acceleration: Acceleration (mm/s²)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_acceleration(500)
@@ -966,13 +971,13 @@ def set_acceleration(self, acceleration: float) -> bool:
 ```python
 def set_deceleration(self, deceleration: float) -> bool:
     """
-    设置减速度
+    Set the deceleration
 
     Args:
-        deceleration: 减速度 (mm/s²)
+        deceleration: Deceleration (mm/s²)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_deceleration(500)
@@ -984,41 +989,41 @@ def set_deceleration(self, deceleration: float) -> bool:
 ```python
 def get_current_velocity(self) -> float:
     """
-    获取当前速度
+    Get the current speed
 
     Returns:
-        当前速度 (mm/s)，正值正转，负值反转
+        Current speed (mm/s); positive = forward, negative = reverse
 
     Example:
         >>> vel = motor.get_current_velocity()
-        >>> print(f"当前速度: {vel:.1f} mm/s")
+        >>> print(f"Current speed: {vel:.1f} mm/s")
     """
 ```
 
-### 3.9 力矩控制
+### 3.9 Torque Control
 
 #### set_torque
 
 ```python
 def set_torque(self, torque: int) -> bool:
     """
-    设置目标力矩
+    Set the target torque
 
-    在力矩模式下设置目标力矩。
+    Sets the target torque in torque mode.
 
     Args:
-        torque: 目标力矩 (0.1% 额定力矩)
-            范围 -1000 ~ 1000 (即 -100% ~ 100%)
+        torque: Target torque (0.1% of rated torque)
+            Range -1000 to 1000 (i.e. -100% to 100%)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Raises:
-        MotorNotEnabledError: 电机未使能
+        MotorNotEnabledError: The motor is not enabled
 
     Example:
         >>> motor.set_torque_mode()
-        >>> motor.set_torque(100)  # 10% 额定力矩
+        >>> motor.set_torque(100)  # 10% of rated torque
     """
 ```
 
@@ -1027,17 +1032,17 @@ def set_torque(self, torque: int) -> bool:
 ```python
 def set_torque_limit(self, positive: int, negative: int) -> bool:
     """
-    设置力矩限制
+    Set the torque limits
 
     Args:
-        positive: 正向力矩限制 (0.1%)
-        negative: 反向力矩限制 (0.1%)
+        positive: Forward torque limit (0.1%)
+        negative: Reverse torque limit (0.1%)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
-        >>> motor.set_torque_limit(500, 500)  # 限制为 ±50%
+        >>> motor.set_torque_limit(500, 500)  # Limit to ±50%
     """
 ```
 
@@ -1046,42 +1051,42 @@ def set_torque_limit(self, positive: int, negative: int) -> bool:
 ```python
 def get_current_torque(self) -> int:
     """
-    获取当前力矩
+    Get the current torque
 
     Returns:
-        当前力矩 (0.1% 额定力矩)
+        Current torque (0.1% of rated torque)
 
     Example:
         >>> torque = motor.get_current_torque()
-        >>> print(f"当前力矩: {torque/10:.1f}%")
+        >>> print(f"Current torque: {torque/10:.1f}%")
     """
 ```
 
-### 3.10 回零控制
+### 3.10 Homing Control
 
 #### start_homing
 
 ```python
 def start_homing(self, method: HomingMethod = HomingMethod.NEGATIVE_LIMIT) -> bool:
     """
-    开始回零
+    Start homing
 
-    启动回零操作。
+    Starts the homing operation.
 
     Args:
-        method: 回零方式
-            - HomingMethod.NEGATIVE_LIMIT (17): 负限位开关
-            - HomingMethod.POSITIVE_LIMIT (18): 正限位开关
-            - HomingMethod.NEGATIVE_LIMIT_INDEX (19): 负限位+Index
-            - HomingMethod.POSITIVE_LIMIT_INDEX (20): 正限位+Index
-            - HomingMethod.CURRENT_POSITION (35): 当前位置
-            - HomingMethod.STALL (37): 堵转回零
+        method: Homing method
+            - HomingMethod.NEGATIVE_LIMIT (17): Negative limit switch
+            - HomingMethod.POSITIVE_LIMIT (18): Positive limit switch
+            - HomingMethod.NEGATIVE_LIMIT_INDEX (19): Negative limit + Index
+            - HomingMethod.POSITIVE_LIMIT_INDEX (20): Positive limit + Index
+            - HomingMethod.CURRENT_POSITION (35): Current position
+            - HomingMethod.STALL (37): Stall (blocking) homing
 
     Returns:
-        成功启动返回 True
+        Returns True if started successfully
 
     Raises:
-        MotorNotEnabledError: 电机未使能
+        MotorNotEnabledError: The motor is not enabled
 
     Example:
         >>> motor.set_homing_mode()
@@ -1095,14 +1100,14 @@ def start_homing(self, method: HomingMethod = HomingMethod.NEGATIVE_LIMIT) -> bo
 ```python
 def set_homing_velocity(self, high_speed: float, low_speed: float) -> bool:
     """
-    设置回零速度
+    Set the homing speeds
 
     Args:
-        high_speed: 高速寻找开关 (mm/s)
-        low_speed: 低速寻找零点 (mm/s)
+        high_speed: High speed to search for the switch (mm/s)
+        low_speed: Low speed to search for the home point (mm/s)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_homing_velocity(high_speed=50, low_speed=10)
@@ -1114,13 +1119,13 @@ def set_homing_velocity(self, high_speed: float, low_speed: float) -> bool:
 ```python
 def set_homing_acceleration(self, acceleration: float) -> bool:
     """
-    设置回零加速度
+    Set the homing acceleration
 
     Args:
-        acceleration: 加速度 (mm/s²)
+        acceleration: Acceleration (mm/s²)
 
     Returns:
-        成功返回 True
+        Returns True on success
     """
 ```
 
@@ -1129,15 +1134,15 @@ def set_homing_acceleration(self, acceleration: float) -> bool:
 ```python
 def set_home_offset(self, offset: float) -> bool:
     """
-    设置原点偏移
+    Set the home offset
 
-    回零完成后的位置偏移量。
+    The position offset applied after homing completes.
 
     Args:
-        offset: 偏移量 (mm)
+        offset: Offset (mm)
 
     Returns:
-        成功返回 True
+        Returns True on success
     """
 ```
 
@@ -1146,14 +1151,14 @@ def set_home_offset(self, offset: float) -> bool:
 ```python
 def is_homing_completed(self) -> bool:
     """
-    判断回零是否完成
+    Determine whether homing has completed
 
     Returns:
-        完成返回 True
+        Returns True if completed
 
     Example:
         >>> if motor.is_homing_completed():
-        ...     print("回零完成")
+        ...     print("Homing completed")
     """
 ```
 
@@ -1162,25 +1167,25 @@ def is_homing_completed(self) -> bool:
 ```python
 def wait_for_homing_done(self, timeout: float = 60.0) -> bool:
     """
-    等待回零完成
+    Wait for homing to complete
 
     Args:
-        timeout: 超时时间（秒）
+        timeout: Timeout (seconds)
 
     Returns:
-        完成返回 True，超时返回 False
+        Returns True if completed, False on timeout
 
     Raises:
-        HomingError: 回零过程中发生错误
+        HomingError: An error occurred during homing
 
     Example:
         >>> motor.start_homing()
         >>> if motor.wait_for_homing_done(timeout=60):
-        ...     print("回零成功")
+        ...     print("Homing succeeded")
     """
 ```
 
-### 3.11 限位开关配置
+### 3.11 Limit Switch Configuration
 
 #### set_positive_limit_switch
 
@@ -1191,16 +1196,16 @@ def set_positive_limit_switch(
     logic: int = 0
 ) -> bool:
     """
-    设置正向限位开关
+    Set the positive limit switch
 
     Args:
-        di_number: DI 端口号 (1-3)
-        logic: 逻辑
-            - 0: 常闭 (低电平有效)
-            - 1: 常开 (高电平有效)
+        di_number: DI port number (1-3)
+        logic: Logic
+            - 0: Normally closed (active low)
+            - 1: Normally open (active high)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.set_positive_limit_switch(di_number=1, logic=0)
@@ -1216,14 +1221,14 @@ def set_negative_limit_switch(
     logic: int = 0
 ) -> bool:
     """
-    设置负向限位开关
+    Set the negative limit switch
 
     Args:
-        di_number: DI 端口号 (1-3)
-        logic: 逻辑 (0=常闭, 1=常开)
+        di_number: DI port number (1-3)
+        logic: Logic (0=normally closed, 1=normally open)
 
     Returns:
-        成功返回 True
+        Returns True on success
     """
 ```
 
@@ -1236,14 +1241,14 @@ def set_home_switch(
     logic: int = 0
 ) -> bool:
     """
-    设置原点开关
+    Set the home switch
 
     Args:
-        di_number: DI 端口号 (1-3)
-        logic: 逻辑 (0=常闭, 1=常开)
+        di_number: DI port number (1-3)
+        logic: Logic (0=normally closed, 1=normally open)
 
     Returns:
-        成功返回 True
+        Returns True on success
     """
 ```
 
@@ -1252,14 +1257,14 @@ def set_home_switch(
 ```python
 def enable_software_limit(self, min_pos: float, max_pos: float) -> bool:
     """
-    启用软件限位
+    Enable the software limits
 
     Args:
-        min_pos: 最小位置限制 (mm)
-        max_pos: 最大位置限制 (mm)
+        min_pos: Minimum position limit (mm)
+        max_pos: Maximum position limit (mm)
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Example:
         >>> motor.enable_software_limit(min_pos=0, max_pos=100)
@@ -1271,10 +1276,10 @@ def enable_software_limit(self, min_pos: float, max_pos: float) -> bool:
 ```python
 def disable_software_limit(self) -> bool:
     """
-    禁用软件限位
+    Disable the software limits
 
     Returns:
-        成功返回 True
+        Returns True on success
     """
 ```
 
@@ -1283,39 +1288,39 @@ def disable_software_limit(self) -> bool:
 ```python
 def get_limit_switch_status(self) -> Dict[str, bool]:
     """
-    获取限位开关状态
+    Get the limit switch status
 
     Returns:
-        状态字典，包含:
-        - 'positive': 正限位状态
-        - 'negative': 负限位状态
-        - 'home': 原点开关状态
+        Status dictionary containing:
+        - 'positive': Positive limit status
+        - 'negative': Negative limit status
+        - 'home': Home switch status
 
     Example:
         >>> status = motor.get_limit_switch_status()
         >>> if status['positive']:
-        ...     print("正限位触发")
+        ...     print("Positive limit triggered")
     """
 ```
 
-### 3.12 状态查询
+### 3.12 Status Query
 
 #### get_status
 
 ```python
 def get_status(self) -> MotorStatus:
     """
-    获取电机综合状态
+    Get the comprehensive motor status
 
     Returns:
-        MotorStatus 状态对象
+        MotorStatus status object
 
     Example:
         >>> status = motor.get_status()
-        >>> print(f"位置: {status.position:.2f} mm")
-        >>> print(f"速度: {status.velocity:.1f} mm/s")
-        >>> print(f"使能: {status.enabled}")
-        >>> print(f"故障: {status.fault}")
+        >>> print(f"Position: {status.position:.2f} mm")
+        >>> print(f"Speed: {status.velocity:.1f} mm/s")
+        >>> print(f"Enabled: {status.enabled}")
+        >>> print(f"Fault: {status.fault}")
     """
 ```
 
@@ -1324,15 +1329,15 @@ def get_status(self) -> MotorStatus:
 ```python
 def get_fault_code(self) -> int:
     """
-    获取故障代码
+    Get the fault code
 
     Returns:
-        故障代码，0 表示无故障
+        Fault code; 0 means no fault
 
     Example:
         >>> code = motor.get_fault_code()
         >>> if code != 0:
-        ...     print(f"故障码: 0x{code:04X}")
+        ...     print(f"Fault code: 0x{code:04X}")
     """
 ```
 
@@ -1341,17 +1346,17 @@ def get_fault_code(self) -> int:
 ```python
 def get_fault_info(self) -> Optional[FaultInfo]:
     """
-    获取故障详细信息
+    Get detailed fault information
 
     Returns:
-        FaultInfo 对象，无故障返回 None
+        FaultInfo object; returns None if there is no fault
 
     Example:
         >>> info = motor.get_fault_info()
         >>> if info:
-        ...     print(f"故障: {info.name}")
-        ...     print(f"说明: {info.description}")
-        ...     print(f"建议: {info.suggestion}")
+        ...     print(f"Fault: {info.name}")
+        ...     print(f"Description: {info.description}")
+        ...     print(f"Suggestion: {info.suggestion}")
     """
 ```
 
@@ -1360,14 +1365,14 @@ def get_fault_info(self) -> Optional[FaultInfo]:
 ```python
 def get_temperature(self) -> int:
     """
-    获取驱动器温度
+    Get the drive temperature
 
     Returns:
-        温度 (°C)
+        Temperature (°C)
 
     Example:
         >>> temp = motor.get_temperature()
-        >>> print(f"温度: {temp}°C")
+        >>> print(f"Temperature: {temp}°C")
     """
 ```
 
@@ -1376,14 +1381,14 @@ def get_temperature(self) -> int:
 ```python
 def get_bus_voltage(self) -> float:
     """
-    获取母线电压
+    Get the bus voltage
 
     Returns:
-        电压 (V)
+        Voltage (V)
 
     Example:
         >>> voltage = motor.get_bus_voltage()
-        >>> print(f"电压: {voltage:.1f}V")
+        >>> print(f"Voltage: {voltage:.1f}V")
     """
 ```
 
@@ -1392,10 +1397,10 @@ def get_bus_voltage(self) -> float:
 ```python
 def is_fault(self) -> bool:
     """
-    判断是否处于故障状态
+    Determine whether the motor is in a fault state
 
     Returns:
-        有故障返回 True
+        Returns True if there is a fault
     """
 ```
 
@@ -1404,29 +1409,29 @@ def is_fault(self) -> bool:
 ```python
 def is_running(self) -> bool:
     """
-    判断电机是否正在运动
+    Determine whether the motor is moving
 
     Returns:
-        运动中返回 True
+        Returns True if moving
     """
 ```
 
-### 3.13 参数管理
+### 3.13 Parameter Management
 
 #### save_parameters
 
 ```python
 def save_parameters(self) -> bool:
     """
-    保存参数到 EEPROM
+    Save parameters to EEPROM
 
-    将当前参数保存到非易失性存储器。
+    Saves the current parameters to non-volatile storage.
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Warning:
-        EEPROM 写入次数有限，避免频繁保存
+        The EEPROM has a limited number of write cycles; avoid frequent saves
 
     Example:
         >>> motor.set_acceleration(500)
@@ -1439,13 +1444,13 @@ def save_parameters(self) -> bool:
 ```python
 def restore_factory_defaults(self) -> bool:
     """
-    恢复出厂设置
+    Restore factory defaults
 
     Returns:
-        成功返回 True
+        Returns True on success
 
     Warning:
-        此操作会清除所有用户配置
+        This operation clears all user configuration
 
     Example:
         >>> motor.restore_factory_defaults()
@@ -1453,21 +1458,21 @@ def restore_factory_defaults(self) -> bool:
     """
 ```
 
-### 3.14 事件回调
+### 3.14 Event Callbacks
 
 #### on_position_reached
 
 ```python
 def on_position_reached(self, callback: Callable[[], None]) -> None:
     """
-    注册位置到达回调
+    Register a position-reached callback
 
     Args:
-        callback: 回调函数，无参数
+        callback: Callback function, no arguments
 
     Example:
         >>> def on_reached():
-        ...     print("位置到达!")
+        ...     print("Position reached!")
         >>> motor.on_position_reached(on_reached)
     """
 ```
@@ -1477,14 +1482,14 @@ def on_position_reached(self, callback: Callable[[], None]) -> None:
 ```python
 def on_fault_occurred(self, callback: Callable[[int], None]) -> None:
     """
-    注册故障发生回调
+    Register a fault-occurred callback
 
     Args:
-        callback: 回调函数，参数为故障码
+        callback: Callback function; the argument is the fault code
 
     Example:
         >>> def on_fault(code):
-        ...     print(f"故障: 0x{code:04X}")
+        ...     print(f"Fault: 0x{code:04X}")
         >>> motor.on_fault_occurred(on_fault)
     """
 ```
@@ -1494,10 +1499,10 @@ def on_fault_occurred(self, callback: Callable[[int], None]) -> None:
 ```python
 def on_homing_completed(self, callback: Callable[[], None]) -> None:
     """
-    注册回零完成回调
+    Register a homing-completed callback
 
     Args:
-        callback: 回调函数
+        callback: Callback function
     """
 ```
 
@@ -1506,50 +1511,50 @@ def on_homing_completed(self, callback: Callable[[], None]) -> None:
 ```python
 def on_limit_triggered(self, callback: Callable[[str], None]) -> None:
     """
-    注册限位触发回调
+    Register a limit-triggered callback
 
     Args:
-        callback: 回调函数，参数为限位类型 ('positive'/'negative')
+        callback: Callback function; the argument is the limit type ('positive'/'negative')
     """
 ```
 
 ---
 
-## 4. 轴配置
+## 4. Axis Configuration
 
-### 4.1 Axis 枚举
+### 4.1 Axis Enum
 
 ```python
 class Axis(Enum):
-    """轴类型枚举"""
-    X = "X"  # X 轴
-    Y = "Y"  # Y 轴
-    Z = "Z"  # Z 轴
+    """Axis type enum"""
+    X = "X"  # X axis
+    Y = "Y"  # Y axis
+    Z = "Z"  # Z axis
 ```
 
-### 4.2 AxisConfig 数据类
+### 4.2 AxisConfig Data Class
 
 ```python
 @dataclass
 class AxisConfig:
-    """轴配置参数"""
+    """Axis configuration parameters"""
 
-    axis: Axis                     # 轴类型
-    model: str                     # 型号 (CFG4/CFG5/CFG8)
-    motor_power: int               # 电机功率 (W)
-    has_brake: bool                # 是否有抱闸
-    ball_screw_lead: float         # 丝杠导程 (mm)
-    max_velocity: float            # 最大速度 (mm/s)
-    stroke_min: float              # 最小行程 (mm)
-    stroke_max: float              # 最大行程 (mm)
-    positioning_accuracy: float    # 定位精度 (mm)
-    repeat_accuracy: float         # 重复定位精度 (mm)
-    max_payload_horizontal: float  # 水平最大负载 (kg)
-    max_payload_vertical: float    # 垂直最大负载 (kg)
-    slave_id: int                  # 默认从站地址
+    axis: Axis                     # Axis type
+    model: str                     # Model (CFG4/CFG5/CFG8)
+    motor_power: int               # Motor power (W)
+    has_brake: bool                # Whether a brake is present
+    ball_screw_lead: float         # Ball screw lead (mm)
+    max_velocity: float            # Maximum speed (mm/s)
+    stroke_min: float              # Minimum stroke (mm)
+    stroke_max: float              # Maximum stroke (mm)
+    positioning_accuracy: float    # Positioning accuracy (mm)
+    repeat_accuracy: float         # Repeatability (mm)
+    max_payload_horizontal: float  # Maximum horizontal payload (kg)
+    max_payload_vertical: float    # Maximum vertical payload (kg)
+    slave_id: int                  # Default slave address
 ```
 
-### 4.3 预定义配置
+### 4.3 Predefined Configurations
 
 ```python
 AXIS_CONFIGS: Dict[Axis, AxisConfig] = {
@@ -1601,147 +1606,147 @@ AXIS_CONFIGS: Dict[Axis, AxisConfig] = {
 }
 ```
 
-### 4.4 轴参数对照表
+### 4.4 Axis Parameter Comparison Table
 
-| 参数 | X 轴 | Y 轴 | Z 轴 |
+| Parameter | X Axis | Y Axis | Z Axis |
 |------|------|------|------|
-| 型号 | CFG8 | CFG5 | CFG4 |
-| 电机功率 | 200W | 100W | 100W+抱闸 |
-| 丝杠导程 | 20 mm | 10 mm | 10 mm |
-| 最大速度 | 1000 mm/s | 500 mm/s | 500 mm/s |
-| 行程范围 | 50~1100 mm | 100~500 mm | 50~100 mm |
-| 定位精度 | ±0.02 mm | ±0.015 mm | ±0.01 mm |
-| 重复精度 | ±0.005 mm | ±0.005 mm | ±0.005 mm |
-| 水平负载 | 75 kg | 30 kg | 20 kg |
-| 垂直负载 | 30 kg | 15 kg | 10 kg |
-| 从站地址 | 1 | 2 | 3 |
+| Model | CFG8 | CFG5 | CFG4 |
+| Motor power | 200W | 100W | 100W + brake |
+| Ball screw lead | 20 mm | 10 mm | 10 mm |
+| Maximum speed | 1000 mm/s | 500 mm/s | 500 mm/s |
+| Stroke range | 50~1100 mm | 100~500 mm | 50~100 mm |
+| Positioning accuracy | ±0.02 mm | ±0.015 mm | ±0.01 mm |
+| Repeatability | ±0.005 mm | ±0.005 mm | ±0.005 mm |
+| Horizontal payload | 75 kg | 30 kg | 20 kg |
+| Vertical payload | 30 kg | 15 kg | 10 kg |
+| Slave address | 1 | 2 | 3 |
 
 ---
 
-## 5. 数据类型
+## 5. Data Types
 
-### 5.1 OperationMode 枚举
+### 5.1 OperationMode Enum
 
 ```python
 class OperationMode(IntEnum):
-    """运行模式"""
+    """Operating mode"""
     NO_MODE = 0x00
-    PROFILE_POSITION = 0x01   # PP - 轮廓位置模式
-    VELOCITY_MODE = 0x02      # VM - 速度模式
-    PROFILE_VELOCITY = 0x03   # PV - 轮廓速度模式
-    PROFILE_TORQUE = 0x04     # PT - 轮廓力矩模式
-    HOMING = 0x06             # HM - 回零模式
-    INTERPOLATION = 0x07      # IP - 插补模式
-    CSP = 0x08                # 周期同步位置模式
-    CSV = 0x09                # 周期同步速度模式
-    CST = 0x0A                # 周期同步力矩模式
+    PROFILE_POSITION = 0x01   # PP - Profile Position mode
+    VELOCITY_MODE = 0x02      # VM - Velocity mode
+    PROFILE_VELOCITY = 0x03   # PV - Profile Velocity mode
+    PROFILE_TORQUE = 0x04     # PT - Profile Torque mode
+    HOMING = 0x06             # HM - Homing mode
+    INTERPOLATION = 0x07      # IP - Interpolation mode
+    CSP = 0x08                # Cyclic Synchronous Position mode
+    CSV = 0x09                # Cyclic Synchronous Velocity mode
+    CST = 0x0A                # Cyclic Synchronous Torque mode
 ```
 
-### 5.2 HomingMethod 枚举
+### 5.2 HomingMethod Enum
 
 ```python
 class HomingMethod(IntEnum):
-    """回零方式"""
-    NEGATIVE_LIMIT = 17       # 负限位开关
-    POSITIVE_LIMIT = 18       # 正限位开关
-    NEGATIVE_LIMIT_INDEX = 19 # 负限位 + Index
-    POSITIVE_LIMIT_INDEX = 20 # 正限位 + Index
-    NEGATIVE_INDEX = 33       # 负向 Index
-    POSITIVE_INDEX = 34       # 正向 Index
-    CURRENT_POSITION = 35     # 当前位置
-    STALL = 37                # 堵转回零
+    """Homing method"""
+    NEGATIVE_LIMIT = 17       # Negative limit switch
+    POSITIVE_LIMIT = 18       # Positive limit switch
+    NEGATIVE_LIMIT_INDEX = 19 # Negative limit + Index
+    POSITIVE_LIMIT_INDEX = 20 # Positive limit + Index
+    NEGATIVE_INDEX = 33       # Negative Index
+    POSITIVE_INDEX = 34       # Positive Index
+    CURRENT_POSITION = 35     # Current position
+    STALL = 37                # Stall (blocking) homing
 ```
 
-### 5.3 MotorStatus 数据类
+### 5.3 MotorStatus Data Class
 
 ```python
 @dataclass
 class MotorStatus:
-    """电机状态"""
+    """Motor status"""
 
-    enabled: bool           # 使能状态
-    fault: bool             # 故障状态
-    running: bool           # 运行状态
-    in_position: bool       # 到位状态
-    homing_done: bool       # 回零完成
-    position: float         # 当前位置 (mm)
-    velocity: float         # 当前速度 (mm/s)
-    torque: int             # 当前力矩 (0.1%)
-    state_machine: int      # 状态机状态值
-    fault_code: int         # 故障代码
-    temperature: int        # 温度 (°C)
-    bus_voltage: float      # 母线电压 (V)
-    axis: Axis              # 所属轴
+    enabled: bool           # Enable status
+    fault: bool             # Fault status
+    running: bool           # Running status
+    in_position: bool       # In-position status
+    homing_done: bool       # Homing completed
+    position: float         # Current position (mm)
+    velocity: float         # Current speed (mm/s)
+    torque: int             # Current torque (0.1%)
+    state_machine: int      # State machine state value
+    fault_code: int         # Fault code
+    temperature: int        # Temperature (°C)
+    bus_voltage: float      # Bus voltage (V)
+    axis: Axis              # The axis this status belongs to
 ```
 
-### 5.4 FaultInfo 数据类
+### 5.4 FaultInfo Data Class
 
 ```python
 @dataclass
 class FaultInfo:
-    """故障信息"""
+    """Fault information"""
 
-    code: int               # 故障码
-    name: str               # 故障名称 (英文)
-    description: str        # 故障描述 (中文)
-    severity: str           # 严重程度: 'warning', 'error', 'critical'
-    auto_recover: bool      # 是否可自动恢复
-    suggestion: str         # 处理建议
+    code: int               # Fault code
+    name: str               # Fault name (English)
+    description: str        # Fault description (English)
+    severity: str           # Severity: 'warning', 'error', 'critical'
+    auto_recover: bool      # Whether it can auto-recover
+    suggestion: str         # Handling suggestion
 ```
 
-### 5.5 常见故障码
+### 5.5 Common Fault Codes
 
-| 故障码 | 名称 | 说明 | 严重程度 |
+| Fault Code | Name | Description | Severity |
 |--------|------|------|----------|
-| 0x0000 | No error | 无故障 | - |
-| 0x2300 | Overcurrent | 电机过流 | critical |
-| 0x3110 | Overvoltage | 母线过压 | critical |
-| 0x3120 | Undervoltage | 母线欠压 | critical |
-| 0x4210 | Over temperature | 驱动器过温 | critical |
-| 0x7310 | Overspeed | 电机超速 | critical |
-| 0x8611 | Following error | 跟随误差 | critical |
-| 0x8612 | Homing error | 回零错误 | error |
+| 0x0000 | No error | No fault | - |
+| 0x2300 | Overcurrent | Motor overcurrent | critical |
+| 0x3110 | Overvoltage | Bus overvoltage | critical |
+| 0x3120 | Undervoltage | Bus undervoltage | critical |
+| 0x4210 | Over temperature | Drive over temperature | critical |
+| 0x7310 | Overspeed | Motor overspeed | critical |
+| 0x8611 | Following error | Following error | critical |
+| 0x8612 | Homing error | Homing error | error |
 
 ---
 
-## 6. 异常类型
+## 6. Exception Types
 
-### 6.1 异常层次
+### 6.1 Exception Hierarchy
 
 ```
-ServoMotorError (基类)
-├── CommunicationError (通信错误)
-│   ├── SerialPortError (串口错误)
-│   ├── ModbusTimeoutError (通信超时)
-│   ├── ModbusCRCError (CRC 校验失败)
-│   └── ModbusExceptionError (从站异常响应)
-├── MotorError (电机错误)
-│   ├── MotorFaultError (电机故障)
-│   ├── MotorNotEnabledError (电机未使能)
-│   └── StateMachineError (状态机错误)
-├── MotionError (运动错误)
-│   ├── PositionOutOfRangeError (位置超限)
-│   ├── VelocityExceededError (速度超限)
-│   └── HomingError (回零错误)
-└── ConfigurationError (配置错误)
-    ├── InvalidParameterError (参数无效)
-    └── AxisNotFoundError (轴不存在)
+ServoMotorError (base class)
+├── CommunicationError (communication error)
+│   ├── SerialPortError (serial port error)
+│   ├── ModbusTimeoutError (communication timeout)
+│   ├── ModbusCRCError (CRC check failed)
+│   └── ModbusExceptionError (slave exception response)
+├── MotorError (motor error)
+│   ├── MotorFaultError (motor fault)
+│   ├── MotorNotEnabledError (motor not enabled)
+│   └── StateMachineError (state machine error)
+├── MotionError (motion error)
+│   ├── PositionOutOfRangeError (position out of range)
+│   ├── VelocityExceededError (speed out of range)
+│   └── HomingError (homing error)
+└── ConfigurationError (configuration error)
+    ├── InvalidParameterError (invalid parameter)
+    └── AxisNotFoundError (axis not found)
 ```
 
-### 6.2 异常详情
+### 6.2 Exception Details
 
 #### ServoMotorError
 
 ```python
 class ServoMotorError(Exception):
-    """基础异常类"""
+    """Base exception class"""
 
     def __init__(self, message: str, code: int = 0, details: dict = None):
         """
         Args:
-            message: 错误消息
-            code: 错误代码
-            details: 详细信息字典
+            message: Error message
+            code: Error code
+            details: Detailed information dictionary
         """
         self.code = code
         self.details = details or {}
@@ -1752,14 +1757,14 @@ class ServoMotorError(Exception):
 
 ```python
 class ModbusTimeoutError(CommunicationError):
-    """通信超时"""
+    """Communication timeout"""
 
     def __init__(self, slave_id: int, function_code: int, timeout: float):
         """
         Args:
-            slave_id: 从站地址
-            function_code: 功能码
-            timeout: 超时时间
+            slave_id: Slave address
+            function_code: Function code
+            timeout: Timeout
         """
 ```
 
@@ -1767,18 +1772,18 @@ class ModbusTimeoutError(CommunicationError):
 
 ```python
 class MotorFaultError(MotorError):
-    """电机故障"""
+    """Motor fault"""
 
     def __init__(self, fault_code: int, axis: Axis = None):
         """
         Args:
-            fault_code: 故障代码
-            axis: 所属轴
+            fault_code: Fault code
+            axis: The axis this fault belongs to
         """
         self.fault_info = get_fault_info(fault_code)
 ```
 
-### 6.3 异常处理示例
+### 6.3 Exception Handling Example
 
 ```python
 from servo_service import (
@@ -1792,18 +1797,18 @@ try:
     service.connect('/dev/ttyUSB0')
     motor = service.get_motor_by_axis(Axis.Z)
     motor.enable()
-    motor.move_absolute(200)  # 可能超出行程
+    motor.move_absolute(200)  # May exceed the stroke
 
 except ModbusTimeoutError as e:
-    print(f"通信超时: 从站 {e.details['slave_id']}")
+    print(f"Communication timeout: slave {e.details['slave_id']}")
 
 except MotorFaultError as e:
-    print(f"电机故障: {e.fault_info.description}")
-    print(f"处理建议: {e.fault_info.suggestion}")
+    print(f"Motor fault: {e.fault_info.description}")
+    print(f"Handling suggestion: {e.fault_info.suggestion}")
 
 except PositionOutOfRangeError as e:
-    print(f"位置超限: {e.details['position']}mm")
-    print(f"有效范围: {e.details['min']}~{e.details['max']}mm")
+    print(f"Position out of range: {e.details['position']}mm")
+    print(f"Valid range: {e.details['min']}~{e.details['max']}mm")
 
 finally:
     service.disconnect()
@@ -1811,13 +1816,13 @@ finally:
 
 ---
 
-## 7. Modbus 底层接口
+## 7. Modbus Low-Level API
 
-### 7.1 ModbusClient 类
+### 7.1 ModbusClient Class
 
 ```python
 class ModbusClient:
-    """Modbus RTU 客户端"""
+    """Modbus RTU client"""
 
     def read_holding_registers(
         self,
@@ -1826,20 +1831,20 @@ class ModbusClient:
         count: int
     ) -> List[int]:
         """
-        读取保持寄存器 (功能码 0x03)
+        Read holding registers (function code 0x03)
 
         Args:
-            slave_id: 从站地址 (1-247)
-            address: 起始地址
-            count: 寄存器数量 (1-125)
+            slave_id: Slave address (1-247)
+            address: Starting address
+            count: Number of registers (1-125)
 
         Returns:
-            寄存器值列表
+            List of register values
 
         Raises:
-            ModbusTimeoutError: 超时
-            ModbusCRCError: CRC 错误
-            ModbusExceptionError: 从站异常
+            ModbusTimeoutError: Timeout
+            ModbusCRCError: CRC error
+            ModbusExceptionError: Slave exception
         """
 
     def read_input_registers(
@@ -1848,7 +1853,7 @@ class ModbusClient:
         address: int,
         count: int
     ) -> List[int]:
-        """读取输入寄存器 (功能码 0x04)"""
+        """Read input registers (function code 0x04)"""
 
     def write_single_register(
         self,
@@ -1856,7 +1861,7 @@ class ModbusClient:
         address: int,
         value: int
     ) -> bool:
-        """写单个寄存器 (功能码 0x06)"""
+        """Write a single register (function code 0x06)"""
 
     def write_multiple_registers(
         self,
@@ -1864,89 +1869,89 @@ class ModbusClient:
         address: int,
         values: List[int]
     ) -> bool:
-        """写多个寄存器 (功能码 0x10)"""
+        """Write multiple registers (function code 0x10)"""
 ```
 
-### 7.2 寄存器地址
+### 7.2 Register Addresses
 
 ```python
 class Registers:
-    """寄存器地址常量"""
+    """Register address constants"""
 
-    # 控制相关
-    CONTROL_WORD = 0x0380          # 控制字
-    STATUS_WORD = 0x0381           # 状态字
-    OPERATION_MODE = 0x03C3        # 运行模式
+    # Control-related
+    CONTROL_WORD = 0x0380          # Control word
+    STATUS_WORD = 0x0381           # Status word
+    OPERATION_MODE = 0x03C3        # Operating mode
 
-    # 位置相关
-    TARGET_POSITION = 0x03C5       # 目标位置 (32位)
-    POSITION_ACTUAL = 0x03C8       # 实际位置 (32位)
+    # Position-related
+    TARGET_POSITION = 0x03C5       # Target position (32-bit)
+    POSITION_ACTUAL = 0x03C8       # Actual position (32-bit)
 
-    # 速度相关
-    TARGET_VELOCITY = 0x03D2       # 目标速度 (32位)
-    VELOCITY_ACTUAL = 0x03D5       # 实际速度 (32位)
-    PROFILE_VELOCITY = 0x03CD      # 轮廓速度
+    # Velocity-related
+    TARGET_VELOCITY = 0x03D2       # Target velocity (32-bit)
+    VELOCITY_ACTUAL = 0x03D5       # Actual velocity (32-bit)
+    PROFILE_VELOCITY = 0x03CD      # Profile velocity
 
-    # 加减速
-    PROFILE_ACCELERATION = 0x03D0  # 加速度
-    PROFILE_DECELERATION = 0x03D1  # 减速度
+    # Acceleration/deceleration
+    PROFILE_ACCELERATION = 0x03D0  # Acceleration
+    PROFILE_DECELERATION = 0x03D1  # Deceleration
 
-    # 力矩相关
-    TARGET_TORQUE = 0x03DB         # 目标力矩
-    TORQUE_ACTUAL = 0x03DC         # 实际力矩
+    # Torque-related
+    TARGET_TORQUE = 0x03DB         # Target torque
+    TORQUE_ACTUAL = 0x03DC         # Actual torque
 
-    # 回零相关
-    HOMING_METHOD = 0x03E3         # 回零方式
-    HOMING_SPEED_HIGH = 0x03E4     # 回零高速
-    HOMING_SPEED_LOW = 0x03E5      # 回零低速
+    # Homing-related
+    HOMING_METHOD = 0x03E3         # Homing method
+    HOMING_SPEED_HIGH = 0x03E4     # Homing high speed
+    HOMING_SPEED_LOW = 0x03E5      # Homing low speed
 
-    # 故障相关
-    FAULT_CODE = 0x0398            # 故障代码
+    # Fault-related
+    FAULT_CODE = 0x0398            # Fault code
 ```
 
 ---
 
-## 8. 使用示例
+## 8. Usage Examples
 
-### 8.1 基本位置控制
+### 8.1 Basic Position Control
 
 ```python
 from servo_service import ServoService, Axis
 
-# 创建服务并连接
+# Create service and connect
 service = ServoService()
 service.connect('/dev/ttyUSB0', baudrate=115200)
 
 try:
-    # 获取 Z 轴电机
+    # Get the Z-axis motor
     motor = service.get_motor_by_axis(Axis.Z)
 
-    # 使能
+    # Enable
     motor.enable()
 
-    # 设置位置模式
+    # Set position mode
     motor.set_position_mode()
 
-    # 设置运动参数
+    # Set motion parameters
     motor.set_acceleration(500)
     motor.set_deceleration(500)
 
-    # 绝对位置移动
+    # Absolute position move
     motor.move_absolute(position=50, velocity=100)
     motor.wait_for_position_reached(timeout=10)
-    print(f"当前位置: {motor.get_current_position():.2f} mm")
+    print(f"Current position: {motor.get_current_position():.2f} mm")
 
-    # 相对位置移动
+    # Relative position move
     motor.move_relative(distance=10)
     motor.wait_for_position_reached()
-    print(f"当前位置: {motor.get_current_position():.2f} mm")
+    print(f"Current position: {motor.get_current_position():.2f} mm")
 
 finally:
     motor.disable()
     service.disconnect()
 ```
 
-### 8.2 速度控制
+### 8.2 Speed Control
 
 ```python
 from servo_service import ServoService, Axis
@@ -1959,20 +1964,20 @@ motor = service.get_motor_by_axis(Axis.Z)
 motor.enable()
 
 try:
-    # 设置速度模式
+    # Set velocity mode
     motor.set_velocity_mode()
 
-    # 正转
-    print("正转 100 mm/s")
+    # Forward
+    print("Forward 100 mm/s")
     motor.set_velocity(100)
     time.sleep(2)
 
-    # 反转
-    print("反转 100 mm/s")
+    # Reverse
+    print("Reverse 100 mm/s")
     motor.set_velocity(-100)
     time.sleep(2)
 
-    # 停止
+    # Stop
     motor.set_velocity(0)
 
 finally:
@@ -1980,7 +1985,7 @@ finally:
     service.disconnect()
 ```
 
-### 8.3 点动控制
+### 8.3 Jog Control
 
 ```python
 from servo_service import ServoService, Axis
@@ -1993,16 +1998,16 @@ motor = service.get_motor_by_axis(Axis.Z)
 motor.enable()
 
 try:
-    # 正向点动
-    print("正向点动...")
+    # Jog forward
+    print("Jogging forward...")
     motor.jog_forward(velocity=50)
     time.sleep(1)
     motor.stop()
 
     time.sleep(0.5)
 
-    # 反向点动
-    print("反向点动...")
+    # Jog reverse
+    print("Jogging in reverse...")
     motor.jog_reverse(velocity=50)
     time.sleep(1)
     motor.stop()
@@ -2012,7 +2017,7 @@ finally:
     service.disconnect()
 ```
 
-### 8.4 回零操作
+### 8.4 Homing Operation
 
 ```python
 from servo_service import ServoService, Axis, HomingMethod
@@ -2023,36 +2028,36 @@ service.connect('/dev/ttyUSB0')
 motor = service.get_motor_by_axis(Axis.Z)
 
 try:
-    # 配置限位开关
+    # Configure the limit switches
     motor.set_negative_limit_switch(di_number=1, logic=0)
     motor.set_positive_limit_switch(di_number=2, logic=0)
 
-    # 使能并设置回零模式
+    # Enable and set homing mode
     motor.enable()
     motor.set_homing_mode()
 
-    # 配置回零参数
+    # Configure the homing parameters
     motor.set_homing_velocity(high_speed=50, low_speed=10)
     motor.set_homing_acceleration(100)
     motor.set_home_offset(0)
 
-    # 开始回零
-    print("开始回零...")
+    # Start homing
+    print("Starting homing...")
     motor.start_homing(method=HomingMethod.NEGATIVE_LIMIT)
 
-    # 等待完成
+    # Wait for completion
     if motor.wait_for_homing_done(timeout=60):
-        print("回零完成!")
-        print(f"当前位置: {motor.get_current_position():.2f} mm")
+        print("Homing completed!")
+        print(f"Current position: {motor.get_current_position():.2f} mm")
     else:
-        print("回零超时!")
+        print("Homing timed out!")
 
 finally:
     motor.disable()
     service.disconnect()
 ```
 
-### 8.5 多轴控制
+### 8.5 Multi-Axis Control
 
 ```python
 from servo_service import ServoService, Axis
@@ -2061,18 +2066,18 @@ import threading
 service = ServoService()
 service.connect('/dev/ttyUSB0')
 
-# 获取所有轴
+# Get all axes
 motors = service.get_all_motors()
 
 def move_axis(motor, position):
-    """移动单轴"""
+    """Move a single axis"""
     motor.enable()
     motor.set_position_mode()
     motor.move_absolute(position)
     motor.wait_for_position_reached()
 
 try:
-    # 并行移动所有轴
+    # Move all axes in parallel
     threads = []
     positions = {Axis.X: 500, Axis.Y: 200, Axis.Z: 50}
 
@@ -2084,16 +2089,16 @@ try:
         threads.append(t)
         t.start()
 
-    # 等待所有轴完成
+    # Wait for all axes to complete
     for t in threads:
         t.join()
 
-    print("所有轴移动完成")
+    print("All axes have finished moving")
 
-    # 打印各轴位置
+    # Print the position of each axis
     for axis, motor in motors.items():
         pos = motor.get_current_position()
-        print(f"{axis.value}轴位置: {pos:.2f} mm")
+        print(f"{axis.value} axis position: {pos:.2f} mm")
 
 finally:
     for motor in motors.values():
@@ -2101,7 +2106,7 @@ finally:
     service.disconnect()
 ```
 
-### 8.6 状态监控
+### 8.6 Status Monitoring
 
 ```python
 from servo_service import ServoService, Axis
@@ -2112,12 +2117,12 @@ service.connect('/dev/ttyUSB0')
 
 motor = service.get_motor_by_axis(Axis.Z)
 
-# 注册回调
+# Register a callback
 def on_fault(code):
     info = motor.get_fault_info()
-    print(f"故障! 代码: 0x{code:04X}")
-    print(f"说明: {info.description}")
-    print(f"建议: {info.suggestion}")
+    print(f"Fault! Code: 0x{code:04X}")
+    print(f"Description: {info.description}")
+    print(f"Suggestion: {info.suggestion}")
 
 motor.on_fault_occurred(on_fault)
 
@@ -2126,13 +2131,13 @@ try:
     motor.set_velocity_mode()
     motor.set_velocity(100)
 
-    # 监控状态
+    # Monitor status
     for _ in range(20):
         status = motor.get_status()
-        print(f"位置: {status.position:8.2f} mm | "
-              f"速度: {status.velocity:6.1f} mm/s | "
-              f"力矩: {status.torque/10:5.1f}% | "
-              f"温度: {status.temperature}°C")
+        print(f"Position: {status.position:8.2f} mm | "
+              f"Speed: {status.velocity:6.1f} mm/s | "
+              f"Torque: {status.torque/10:5.1f}% | "
+              f"Temperature: {status.temperature}°C")
         time.sleep(0.5)
 
     motor.stop()
@@ -2142,7 +2147,7 @@ finally:
     service.disconnect()
 ```
 
-### 8.7 异常处理
+### 8.7 Exception Handling
 
 ```python
 from servo_service import (
@@ -2158,38 +2163,38 @@ logger = logging.getLogger(__name__)
 service = ServoService()
 
 try:
-    # 连接
+    # Connect
     service.connect('/dev/ttyUSB0')
     motor = service.get_motor_by_axis(Axis.Z)
 
-    # 使能（可能有故障）
+    # Enable (there may be a fault)
     if motor.is_fault():
-        logger.warning("检测到故障，尝试复位...")
+        logger.warning("Fault detected, attempting reset...")
         motor.reset_fault()
 
     motor.enable()
 
-    # 获取行程范围
+    # Get the stroke range
     min_pos, max_pos = motor.get_stroke_range()
-    logger.info(f"行程范围: {min_pos}~{max_pos} mm")
+    logger.info(f"Stroke range: {min_pos}~{max_pos} mm")
 
-    # 尝试移动到超出范围的位置
+    # Attempt to move to a position outside the range
     try:
-        motor.move_absolute(position=200)  # 可能超限
+        motor.move_absolute(position=200)  # May be out of range
     except PositionOutOfRangeError as e:
-        logger.error(f"位置超限: {e}")
-        # 移动到安全位置
+        logger.error(f"Position out of range: {e}")
+        # Move to a safe position
         motor.move_absolute(position=max_pos)
 
 except ModbusTimeoutError as e:
-    logger.error(f"通信超时: {e}")
+    logger.error(f"Communication timeout: {e}")
 
 except MotorFaultError as e:
-    logger.error(f"电机故障: {e.fault_info.description}")
-    logger.info(f"处理建议: {e.fault_info.suggestion}")
+    logger.error(f"Motor fault: {e.fault_info.description}")
+    logger.info(f"Handling suggestion: {e.fault_info.suggestion}")
 
 except ServoMotorError as e:
-    logger.error(f"伺服错误: {e}")
+    logger.error(f"Servo error: {e}")
 
 finally:
     try:
@@ -2202,47 +2207,47 @@ finally:
 
 ---
 
-## 附录
+## Appendix
 
-### A. 单位说明
+### A. Unit Descriptions
 
-| 物理量 | 单位 | 说明 |
+| Quantity | Unit | Description |
 |--------|------|------|
-| 位置 | mm | 毫米 |
-| 速度 | mm/s | 毫米/秒 |
-| 加速度 | mm/s² | 毫米/秒² |
-| 力矩 | 0.1% | 额定力矩的千分之一 |
-| 温度 | °C | 摄氏度 |
-| 电压 | V | 伏特 |
-| 时间 | s | 秒 |
+| Position | mm | Millimeters |
+| Speed | mm/s | Millimeters/second |
+| Acceleration | mm/s² | Millimeters/second² |
+| Torque | 0.1% | One-thousandth of rated torque |
+| Temperature | °C | Degrees Celsius |
+| Voltage | V | Volts |
+| Time | s | Seconds |
 
-### B. 状态字位定义
+### B. Status Word Bit Definitions
 
-| 位 | 名称 | 说明 |
+| Bit | Name | Description |
 |----|------|------|
-| 0 | Ready to switch on | 准备就绪 |
-| 1 | Switched on | 已上电 |
-| 2 | Operation enabled | 运行使能 |
-| 3 | Fault | 故障 |
-| 4 | Voltage enabled | 电压使能 |
-| 5 | Quick stop | 快速停止 (低有效) |
-| 6 | Switch on disabled | 禁止上电 |
-| 7 | Warning | 警告 |
-| 10 | Target reached | 目标到达 |
-| 12 | Set-point ack | 设定点确认 |
-| 13 | Following error | 跟随误差 |
+| 0 | Ready to switch on | Ready |
+| 1 | Switched on | Powered on |
+| 2 | Operation enabled | Operation enabled |
+| 3 | Fault | Fault |
+| 4 | Voltage enabled | Voltage enabled |
+| 5 | Quick stop | Quick stop (active low) |
+| 6 | Switch on disabled | Switch on disabled |
+| 7 | Warning | Warning |
+| 10 | Target reached | Target reached |
+| 12 | Set-point ack | Set-point acknowledge |
+| 13 | Following error | Following error |
 
-### C. 控制字命令
+### C. Control Word Commands
 
-| 命令 | 值 | 目标状态 |
+| Command | Value | Target State |
 |------|-----|----------|
 | Shutdown | 0x0006 | Ready to Switch On |
 | Switch On | 0x0007 | Switched On |
 | Enable Operation | 0x000F | Operation Enabled |
 | Disable Voltage | 0x0000 | Switch On Disabled |
 | Quick Stop | 0x0002 | Quick Stop Active |
-| Fault Reset | 0x0080 | (上升沿触发) |
+| Fault Reset | 0x0080 | (rising edge triggered) |
 
 ---
 
-*文档结束*
+*End of document*

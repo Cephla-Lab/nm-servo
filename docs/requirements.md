@@ -1,663 +1,664 @@
-# 电机控制系统需求文档
+# Motor Control System Requirements Document
 
-## 1. 项目概述
+## 1. Project Overview
 
-### 1.1 项目名称
-NiMotion 伺服电机控制系统
+### 1.1 Project Name
+NiMotion Servo Motor Control System
 
-### 1.2 项目目标
-开发一个基于 Modbus RTU 协议的伺服电机控制系统，提供图形化界面进行电机控制和协议调试。
+### 1.2 Project Goal
+Develop a servo motor control system based on the Modbus RTU protocol, providing a graphical interface for motor control and protocol debugging.
 
-### 1.3 技术栈
-- **开发语言**: Python 3.x
-- **GUI 框架**: PyQt5
-- **通信协议**: Modbus RTU
-- **硬件接口**: USB 转串口设备
+### 1.3 Technology Stack
+- **Development Language**: Python 3.x
+- **GUI Framework**: PyQt5
+- **Communication Protocol**: Modbus RTU
+- **Hardware Interface**: USB-to-serial device
 
 ---
 
-## 2. 系统架构
+## 2. System Architecture
 
-### 2.1 分层架构
+### 2.1 Layered Architecture
 
-系统采用五层架构设计：
+The system uses a five-layer architecture:
 
 ```
 ┌───────────────────────────────────────────────────┐
-│            Layer 5: 应用层 (Application)            │
-│           PyQt5 GUI / 界面显示与交互                │
+│            Layer 5: Application                     │
+│           PyQt5 GUI / display and interaction       │
 ├───────────────────────────────────────────────────┤
 │                                                   │
 │    ┌───────────────────────────────────────────┐  │
-│    │    Layer 4: 高级 API 层 (High-level API)   │  │
-│    │      用户友好的电机操作接口                  │  │
-│    │      使能/正反转/回零/限位等                 │  │
+│    │    Layer 4: High-level API                 │  │
+│    │      User-friendly motor operation API     │  │
+│    │      enable/forward-reverse/homing/limits  │  │
 │    ├───────────────────────────────────────────┤  │
-│    │    Layer 3: 电机控制层 (Motor Control)     │  │  服务模块
-│    │      底层电机控制、状态机、寄存器操作         │  │  (Service Module)
+│    │    Layer 3: Motor Control                  │  │  Service Module
+│    │      Low-level motor control, state machine,│ │
+│    │      register operations                    │  │
 │    ├───────────────────────────────────────────┤  │
-│    │    Layer 2: 协议层 (Modbus)               │  │
-│    │      Modbus RTU 协议处理                  │  │
+│    │    Layer 2: Modbus                        │  │
+│    │      Modbus RTU protocol handling          │  │
 │    ├───────────────────────────────────────────┤  │
-│    │    Layer 1: 通信层 (Serial)               │  │
-│    │      串口通信功能                          │  │
+│    │    Layer 1: Serial                        │  │
+│    │      Serial communication functions        │  │
 │    └───────────────────────────────────────────┘  │
 │                                                   │
 └───────────────────────────────────────────────────┘
 ```
 
-### 2.2 模块划分
+### 2.2 Module Breakdown
 
-| 层次 | 模块名称 | 职责 |
+| Layer | Module Name | Responsibility |
 |------|----------|------|
-| Layer 1 | `serial_comm` | 串口打开/关闭、数据收发、端口管理 |
-| Layer 2 | `modbus_rtu` | Modbus RTU 协议封装、CRC 校验、帧解析 |
-| Layer 3 | `motor_control` | 底层电机控制、状态机管理、寄存器读写 |
-| Layer 4 | `high_level_api` | 高级电机操作接口、运动控制、配置管理 |
-| Layer 5 | `app` | PyQt5 界面、用户交互、状态显示 |
+| Layer 1 | `serial_comm` | Serial open/close, data send/receive, port management |
+| Layer 2 | `modbus_rtu` | Modbus RTU protocol encapsulation, CRC check, frame parsing |
+| Layer 3 | `motor_control` | Low-level motor control, state machine management, register read/write |
+| Layer 4 | `high_level_api` | High-level motor operation API, motion control, configuration management |
+| Layer 5 | `app` | PyQt5 interface, user interaction, status display |
 
-### 2.3 服务模块封装
+### 2.3 Service Module Encapsulation
 
-Layer 1-4 封装为独立的服务模块 `servo_service`，具备以下特性：
+Layers 1-4 are encapsulated into an independent service module `servo_service`, with the following characteristics:
 
-- **独立性**: 可脱离 GUI 独立运行
-- **可测试性**: 支持 headless 模式测试
-- **可复用性**: 便于集成到其他应用程序
-- **接口清晰**: 提供统一的 API 接口
+- **Independence**: Can run independently of the GUI
+- **Testability**: Supports headless mode testing
+- **Reusability**: Easy to integrate into other applications
+- **Clear API**: Provides a unified API
 
 ---
 
-## 3. 功能需求
+## 3. Functional Requirements
 
-### 3.1 Layer 1: 串口通信层
+### 3.1 Layer 1: Serial Communication Layer
 
-#### 3.1.1 基本功能
-- [ ] 串口设备枚举和扫描
-- [ ] 串口打开/关闭
-- [ ] 串口参数配置（波特率、数据位、校验位、停止位）
-- [ ] 数据发送（同步/异步）
-- [ ] 数据接收（阻塞/非阻塞/回调）
-- [ ] 超时处理
-- [ ] 错误处理和重连机制
+#### 3.1.1 Basic Functions
+- [ ] Serial device enumeration and scanning
+- [ ] Serial open/close
+- [ ] Serial parameter configuration (baud rate, data bits, parity, stop bits)
+- [ ] Data transmission (synchronous/asynchronous)
+- [ ] Data reception (blocking/non-blocking/callback)
+- [ ] Timeout handling
+- [ ] Error handling and reconnection mechanism
 
-#### 3.1.2 配置参数
-| 参数 | 默认值 | 说明 |
+#### 3.1.2 Configuration Parameters
+| Parameter | Default | Description |
 |------|--------|------|
-| 波特率 | 115200 | 支持 9600~1500000 |
-| 数据位 | 8 | 固定 |
-| 校验位 | None | 支持 None/Even/Odd |
-| 停止位 | 1 | 支持 1/2 |
-| 超时 | 100ms | 可配置 |
+| Baud rate | 115200 | Supports 9600~1500000 |
+| Data bits | 8 | Fixed |
+| Parity | None | Supports None/Even/Odd |
+| Stop bits | 1 | Supports 1/2 |
+| Timeout | 100ms | Configurable |
 
-### 3.2 Layer 2: Modbus 协议层
+### 3.2 Layer 2: Modbus Protocol Layer
 
-#### 3.2.1 支持的功能码
-| 功能码 | 名称 | 说明 |
+#### 3.2.1 Supported Function Codes
+| Function Code | Name | Description |
 |--------|------|------|
-| 0x03 | Read Holding Registers | 读保持寄存器 |
-| 0x04 | Read Input Registers | 读输入寄存器 |
-| 0x06 | Write Single Register | 写单个寄存器 |
-| 0x10 | Write Multiple Registers | 写多个寄存器 |
+| 0x03 | Read Holding Registers | Read holding registers |
+| 0x04 | Read Input Registers | Read input registers |
+| 0x06 | Write Single Register | Write a single register |
+| 0x10 | Write Multiple Registers | Write multiple registers |
 
-#### 3.2.2 协议功能
-- [ ] Modbus RTU 帧构建
-- [ ] CRC-16 校验计算和验证
-- [ ] 请求/响应帧解析
-- [ ] 异常响应处理
-- [ ] 广播消息支持 (地址 0x00)
-- [ ] 帧超时检测 (t3.5)
+#### 3.2.2 Protocol Functions
+- [ ] Modbus RTU frame construction
+- [ ] CRC-16 check computation and verification
+- [ ] Request/response frame parsing
+- [ ] Exception response handling
+- [ ] Broadcast message support (address 0x00)
+- [ ] Frame timeout detection (t3.5)
 
-#### 3.2.3 扩展功能 (NiMotion 协议)
-- [ ] 同步消息支持 (0x8000/0x6688)
-- [ ] 过程数据写入 (R_PDO, 0x8300)
-- [ ] 过程数据读取 (T_PDO, 0x8380)
-- [ ] PDO 映射配置
+#### 3.2.3 Extended Functions (NiMotion Protocol)
+- [ ] Synchronization message support (0x8000/0x6688)
+- [ ] Process data write (R_PDO, 0x8300)
+- [ ] Process data read (T_PDO, 0x8380)
+- [ ] PDO mapping configuration
 
-### 3.3 Layer 3: 电机控制层 (底层)
+### 3.3 Layer 3: Motor Control Layer (Low-level)
 
-#### 3.3.1 状态机管理 (CiA402)
-- [ ] 状态机状态监控
-- [ ] 状态转换控制
-- [ ] 控制字 (6040h) 操作
-- [ ] 状态字 (6041h) 解析
+#### 3.3.1 State Machine Management (CiA402)
+- [ ] State machine status monitoring
+- [ ] State transition control
+- [ ] Control word (6040h) operations
+- [ ] Status word (6041h) parsing
 
-#### 3.3.2 运行模式支持
-| 模式 | 代码 | 优先级 |
+#### 3.3.2 Operating Mode Support
+| Mode | Code | Priority |
 |------|------|--------|
-| Profile Position (PP) | 0x01 | 高 |
-| Profile Velocity (PV) | 0x03 | 高 |
-| Profile Torque (PT) | 0x04 | 中 |
-| Homing (HM) | 0x06 | 高 |
-| Cyclic Sync Position (CSP) | 0x08 | 中 |
-| Cyclic Sync Velocity (CSV) | 0x09 | 中 |
-| Cyclic Sync Torque (CST) | 0x0A | 低 |
+| Profile Position (PP) | 0x01 | High |
+| Profile Velocity (PV) | 0x03 | High |
+| Profile Torque (PT) | 0x04 | Medium |
+| Homing (HM) | 0x06 | High |
+| Cyclic Sync Position (CSP) | 0x08 | Medium |
+| Cyclic Sync Velocity (CSV) | 0x09 | Medium |
+| Cyclic Sync Torque (CST) | 0x0A | Low |
 
-#### 3.3.3 底层寄存器操作
-- [ ] 控制字/状态字读写
-- [ ] 运行模式寄存器操作
-- [ ] 目标位置/速度/力矩寄存器操作
-- [ ] 实际位置/速度/力矩寄存器读取
-- [ ] 配置参数寄存器读写
-- [ ] 故障寄存器读取
+#### 3.3.3 Low-level Register Operations
+- [ ] Control word/status word read/write
+- [ ] Operating mode register operations
+- [ ] Target position/velocity/torque register operations
+- [ ] Actual position/velocity/torque register reading
+- [ ] Configuration parameter register read/write
+- [ ] Fault register reading
 
-#### 3.3.4 状态监控
-- [ ] 实时位置读取
-- [ ] 实时速度读取
-- [ ] 实时力矩读取
-- [ ] 故障状态读取
-- [ ] 电机温度读取
-- [ ] 母线电压读取
+#### 3.3.4 Status Monitoring
+- [ ] Real-time position reading
+- [ ] Real-time velocity reading
+- [ ] Real-time torque reading
+- [ ] Fault status reading
+- [ ] Motor temperature reading
+- [ ] Bus voltage reading
 
-### 3.4 Layer 4: 高级 API 层
+### 3.4 Layer 4: High-level API Layer
 
-高级 API 层提供用户友好的电机操作接口，封装底层复杂操作，简化应用层调用。
+The high-level API layer provides a user-friendly motor operation API, encapsulating complex low-level operations and simplifying calls from the application layer.
 
-#### 3.4.0 多轴支持 (XYG321-A)
+#### 3.4.0 Multi-axis Support (XYG321-A)
 
-系统支持 XYG321-A 三轴运动平台，默认控制 Z 轴。
+The system supports the XYG321-A 3-axis motion platform, controlling the Z axis by default.
 
-- [ ] `Axis` 枚举定义 (X, Y, Z)
-- [ ] `AxisConfig` 配置类（型号、功率、导程、速度、行程等）
-- [ ] 预定义轴配置 `AXIS_CONFIGS`
-- [ ] 按轴获取电机实例 `get_motor_by_axis(axis)`
-- [ ] 获取所有轴实例 `get_all_motors()`
-- [ ] 轴配置查询 `get_axis_config()`
-- [ ] Z 轴抱闸控制 `release_brake()` / `engage_brake()`
-- [ ] 轴参数自动限制（速度、行程范围）
+- [ ] `Axis` enum definition (X, Y, Z)
+- [ ] `AxisConfig` configuration class (model, power, lead, speed, stroke, etc.)
+- [ ] Predefined axis configurations `AXIS_CONFIGS`
+- [ ] Get motor instance by axis `get_motor_by_axis(axis)`
+- [ ] Get all axis instances `get_all_motors()`
+- [ ] Axis configuration query `get_axis_config()`
+- [ ] Z-axis brake control `release_brake()` / `engage_brake()`
+- [ ] Automatic axis parameter limiting (speed, stroke range)
 
-**轴默认配置**:
+**Default Axis Configuration**:
 
-| 轴 | 从站地址 | 型号 | 功率 | 导程 | 最大速度 | 行程 | 抱闸 |
+| Axis | Slave Address | Model | Power | Lead | Max Speed | Stroke | Brake |
 |----|----------|------|------|------|----------|------|------|
-| X | 0x01 | CFG8 | 200W | 20mm | 1000mm/s | 50~1100mm | 无 |
-| Y | 0x02 | CFG5 | 100W | 10mm | 500mm/s | 100~500mm | 无 |
-| Z | 0x03 | CFG4 | 100W | 10mm | 500mm/s | 0~100mm | 有 |
+| X | 0x01 | CFG8 | 200W | 20mm | 1000mm/s | 50~1100mm | None |
+| Y | 0x02 | CFG5 | 100W | 10mm | 500mm/s | 100~500mm | None |
+| Z | 0x03 | CFG4 | 100W | 10mm | 500mm/s | 0~100mm | Yes |
 
-#### 3.4.1 电机使能控制
-- [ ] `enable_motor()` - 电机使能（自动完成状态机转换）
-- [ ] `disable_motor()` - 电机去使能
-- [ ] `is_enabled()` - 查询使能状态
-- [ ] `reset_fault()` - 故障复位
-- [ ] `emergency_stop()` - 急停
+#### 3.4.1 Motor Enable Control
+- [ ] `enable_motor()` - Enable motor (automatically completes state machine transitions)
+- [ ] `disable_motor()` - Disable motor
+- [ ] `is_enabled()` - Query enable status
+- [ ] `reset_fault()` - Fault reset
+- [ ] `emergency_stop()` - Emergency stop
 
-#### 3.4.2 运动方向控制
-- [ ] `jog_forward(velocity)` - 正向点动/连续正转
-- [ ] `jog_reverse(velocity)` - 反向点动/连续反转
-- [ ] `stop()` - 停止运动（减速停止）
-- [ ] `quick_stop()` - 快速停止
+#### 3.4.2 Motion Direction Control
+- [ ] `jog_forward(velocity)` - Forward jog/continuous forward rotation
+- [ ] `jog_reverse(velocity)` - Reverse jog/continuous reverse rotation
+- [ ] `stop()` - Stop motion (decelerate to stop)
+- [ ] `quick_stop()` - Quick stop
 
-#### 3.4.3 运行模式设置
-- [ ] `set_position_mode()` - 设置位置模式
-- [ ] `set_velocity_mode()` - 设置速度模式
-- [ ] `set_torque_mode()` - 设置力矩模式
-- [ ] `set_homing_mode()` - 设置回零模式
-- [ ] `get_current_mode()` - 获取当前模式
+#### 3.4.3 Operating Mode Setting
+- [ ] `set_position_mode()` - Set position mode
+- [ ] `set_velocity_mode()` - Set velocity mode
+- [ ] `set_torque_mode()` - Set torque mode
+- [ ] `set_homing_mode()` - Set homing mode
+- [ ] `get_current_mode()` - Get current mode
 
-#### 3.4.4 位置控制
-- [ ] `move_absolute(position, velocity, acceleration)` - 绝对位置移动
-- [ ] `move_relative(distance, velocity, acceleration)` - 相对位置移动
-- [ ] `move_to_position(position)` - 移动到指定位置（使用默认速度）
-- [ ] `get_current_position()` - 获取当前位置
-- [ ] `set_position_zero()` - 设置当前位置为零点
-- [ ] `is_in_position()` - 判断是否到达目标位置
-- [ ] `wait_for_position_reached(timeout)` - 等待位置到达
+#### 3.4.4 Position Control
+- [ ] `move_absolute(position, velocity, acceleration)` - Absolute position move
+- [ ] `move_relative(distance, velocity, acceleration)` - Relative position move
+- [ ] `move_to_position(position)` - Move to specified position (using default speed)
+- [ ] `get_current_position()` - Get current position
+- [ ] `set_position_zero()` - Set current position as zero point
+- [ ] `is_in_position()` - Determine whether target position is reached
+- [ ] `wait_for_position_reached(timeout)` - Wait for position to be reached
 
-#### 3.4.5 速度控制
-- [ ] `set_velocity(velocity)` - 设置目标速度
-- [ ] `set_acceleration(acceleration)` - 设置加速度
-- [ ] `set_deceleration(deceleration)` - 设置减速度
-- [ ] `get_current_velocity()` - 获取当前速度
-- [ ] `is_velocity_reached()` - 判断是否达到目标速度
+#### 3.4.5 Velocity Control
+- [ ] `set_velocity(velocity)` - Set target velocity
+- [ ] `set_acceleration(acceleration)` - Set acceleration
+- [ ] `set_deceleration(deceleration)` - Set deceleration
+- [ ] `get_current_velocity()` - Get current velocity
+- [ ] `is_velocity_reached()` - Determine whether target velocity is reached
 
-#### 3.4.6 力矩控制
-- [ ] `set_torque(torque)` - 设置目标力矩
-- [ ] `set_torque_limit(positive, negative)` - 设置力矩限制
-- [ ] `get_current_torque()` - 获取当前力矩
+#### 3.4.6 Torque Control
+- [ ] `set_torque(torque)` - Set target torque
+- [ ] `set_torque_limit(positive, negative)` - Set torque limits
+- [ ] `get_current_torque()` - Get current torque
 
-#### 3.4.7 回零控制
-- [ ] `start_homing(method)` - 开始回零
-- [ ] `set_homing_method(method)` - 设置回零方式
-- [ ] `set_homing_velocity(high_speed, low_speed)` - 设置回零速度
-- [ ] `set_homing_acceleration(acceleration)` - 设置回零加速度
-- [ ] `set_home_offset(offset)` - 设置原点偏移
-- [ ] `is_homing_completed()` - 判断回零是否完成
-- [ ] `wait_for_homing_done(timeout)` - 等待回零完成
+#### 3.4.7 Homing Control
+- [ ] `start_homing(method)` - Start homing
+- [ ] `set_homing_method(method)` - Set homing method
+- [ ] `set_homing_velocity(high_speed, low_speed)` - Set homing speeds
+- [ ] `set_homing_acceleration(acceleration)` - Set homing acceleration
+- [ ] `set_home_offset(offset)` - Set home offset
+- [ ] `is_homing_completed()` - Determine whether homing is complete
+- [ ] `wait_for_homing_done(timeout)` - Wait for homing to complete
 
-#### 3.4.8 限位开关配置
-- [ ] `set_positive_limit_switch(di_number, logic)` - 设置正向限位开关
-- [ ] `set_negative_limit_switch(di_number, logic)` - 设置负向限位开关
-- [ ] `set_home_switch(di_number, logic)` - 设置原点开关
-- [ ] `enable_software_limit(min_pos, max_pos)` - 启用软件限位
-- [ ] `disable_software_limit()` - 禁用软件限位
-- [ ] `get_limit_switch_status()` - 获取限位开关状态
+#### 3.4.8 Limit Switch Configuration
+- [ ] `set_positive_limit_switch(di_number, logic)` - Set positive limit switch
+- [ ] `set_negative_limit_switch(di_number, logic)` - Set negative limit switch
+- [ ] `set_home_switch(di_number, logic)` - Set home switch
+- [ ] `enable_software_limit(min_pos, max_pos)` - Enable software limit
+- [ ] `disable_software_limit()` - Disable software limit
+- [ ] `get_limit_switch_status()` - Get limit switch status
 
-#### 3.4.9 数字 IO 控制
-- [ ] `configure_di(di_number, function, logic)` - 配置数字输入
-- [ ] `configure_do(do_number, function, logic)` - 配置数字输出
-- [ ] `read_di_status()` - 读取所有 DI 状态
-- [ ] `set_do_output(do_number, state)` - 设置 DO 输出
-- [ ] `configure_vdi(vdi_number, function, logic)` - 配置虚拟输入
-- [ ] `set_vdi_level(vdi_mask)` - 设置虚拟输入电平
+#### 3.4.9 Digital IO Control
+- [ ] `configure_di(di_number, function, logic)` - Configure digital input
+- [ ] `configure_do(do_number, function, logic)` - Configure digital output
+- [ ] `read_di_status()` - Read all DI states
+- [ ] `set_do_output(do_number, state)` - Set DO output
+- [ ] `configure_vdi(vdi_number, function, logic)` - Configure virtual input
+- [ ] `set_vdi_level(vdi_mask)` - Set virtual input level
 
-#### 3.4.10 参数管理
-- [ ] `save_parameters()` - 保存参数到 EEPROM
-- [ ] `restore_factory_defaults()` - 恢复出厂设置
-- [ ] `set_motor_parameters(rated_current, max_current, ...)` - 设置电机参数
-- [ ] `set_control_gains(kp, ki, kd)` - 设置控制增益
+#### 3.4.10 Parameter Management
+- [ ] `save_parameters()` - Save parameters to EEPROM
+- [ ] `restore_factory_defaults()` - Restore factory defaults
+- [ ] `set_motor_parameters(rated_current, max_current, ...)` - Set motor parameters
+- [ ] `set_control_gains(kp, ki, kd)` - Set control gains
 
-#### 3.4.11 状态查询
-- [ ] `get_motor_status()` - 获取电机综合状态
-- [ ] `get_fault_code()` - 获取故障代码
-- [ ] `get_fault_history()` - 获取故障历史
-- [ ] `get_temperature()` - 获取电机/驱动器温度
-- [ ] `get_bus_voltage()` - 获取母线电压
-- [ ] `is_fault()` - 判断是否处于故障状态
-- [ ] `is_running()` - 判断是否正在运行
+#### 3.4.11 Status Query
+- [ ] `get_motor_status()` - Get comprehensive motor status
+- [ ] `get_fault_code()` - Get fault code
+- [ ] `get_fault_history()` - Get fault history
+- [ ] `get_temperature()` - Get motor/drive temperature
+- [ ] `get_bus_voltage()` - Get bus voltage
+- [ ] `is_fault()` - Determine whether in fault state
+- [ ] `is_running()` - Determine whether running
 
-#### 3.4.12 回调与事件
-- [ ] `on_position_reached(callback)` - 位置到达回调
-- [ ] `on_fault_occurred(callback)` - 故障发生回调
-- [ ] `on_homing_completed(callback)` - 回零完成回调
-- [ ] `on_limit_triggered(callback)` - 限位触发回调
+#### 3.4.12 Callbacks and Events
+- [ ] `on_position_reached(callback)` - Position reached callback
+- [ ] `on_fault_occurred(callback)` - Fault occurred callback
+- [ ] `on_homing_completed(callback)` - Homing completed callback
+- [ ] `on_limit_triggered(callback)` - Limit triggered callback
 
-### 3.5 Layer 5: 应用层
+### 3.5 Layer 5: Application Layer
 
-#### 3.5.1 主窗口设计
+#### 3.5.1 Main Window Design
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│  NiMotion 伺服电机控制系统                                        [─][□][×] │
+│  NiMotion Servo Motor Control System                             [─][□][×] │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│  [电机控制]  [Modbus调试]                                                    │
+│  [Motor Control]  [Modbus Debug]                                             │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                             │
-│                          (Tab 页面内容区域)                                  │
+│                          (Tab page content area)                             │
 │                                                                             │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│  状态栏: 连接状态 | 通信统计 | 时间                                          │
+│  Status bar: connection status | communication statistics | time            │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**主窗口功能**:
-- [ ] Tab 页签切换（电机控制 / Modbus 调试）
-- [ ] 状态栏显示连接状态、通信统计
-- [ ] 窗口大小记忆
-- [ ] 界面语言切换（中/英）
+**Main Window Functions**:
+- [ ] Tab switching (Motor Control / Modbus Debug)
+- [ ] Status bar showing connection status, communication statistics
+- [ ] Window size memory
+- [ ] Interface language switching (Chinese/English)
 
-#### 3.5.2 电机控制界面
+#### 3.5.2 Motor Control Interface
 
-**整体布局**:
+**Overall Layout**:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ ┌─────────────────────────┐  ┌────────────────────────────────────────────┐ │
-│ │     连接配置面板         │  │              轴选择与状态面板               │ │
-│ │  串口/波特率/从站地址    │  │  轴: (○)X轴 (○)Y轴 (●)Z轴  ← 默认 Z 轴    │ │
-│ │  [连接] [断开]          │  │   状态机 | 使能 | 故障 | 位置 | 速度 | 力矩  │ │
-│ └─────────────────────────┘  │  轴参数: CFG4 | 100W | 10mm导程 | 500mm/s   │ │
+│ │   Connection Config     │  │         Axis Selection & Status Panel      │ │
+│ │  Port/baud/slave addr   │  │  Axis: (○)X (○)Y (●)Z  ← default Z axis   │ │
+│ │  [Connect] [Disconnect] │  │   State machine | Enable | Fault | Pos | Vel | Torque │ │
+│ └─────────────────────────┘  │  Axis params: CFG4 | 100W | 10mm lead | 500mm/s │ │
 │ ┌─────────────────────────┐  └────────────────────────────────────────────┘ │
-│ │     操作控制面板         │  ┌────────────────────────────────────────────┐ │
-│ │                         │  │              参数设置面板                   │ │
-│ │  [使能] [去能] [复位]   │  │  ┌──────────────────────────────────────┐  │ │
-│ │                         │  │  │  位置控制 | 速度控制 | 力矩控制 | 回零 │  │ │
-│ │  [正转 ▶] [◀ 反转]     │  │  ├──────────────────────────────────────┤  │ │
+│ │   Operation Control     │  ┌────────────────────────────────────────────┐ │
+│ │                         │  │              Parameter Settings Panel      │ │
+│ │  [Enable][Disable][Reset]│ │  ┌──────────────────────────────────────┐  │ │
+│ │                         │  │  │  Position | Velocity | Torque | Homing │  │ │
+│ │  [Forward ▶] [◀ Reverse]│  │  ├──────────────────────────────────────┤  │ │
 │ │                         │  │  │                                      │  │ │
-│ │     [■ 急停]           │  │  │         (参数设置区域)                │  │ │
+│ │     [■ E-Stop]          │  │  │       (Parameter settings area)      │  │ │
 │ │                         │  │  │                                      │  │ │
-│ │  点动速度: [____] rpm   │  │  └──────────────────────────────────────┘  │ │
-│ │  (限制: 500 mm/s)       │  │  [执行] [停止]                             │ │
+│ │  Jog speed: [____] rpm  │  │  └──────────────────────────────────────┘  │ │
+│ │  (Limit: 500 mm/s)      │  │  [Execute] [Stop]                          │ │
 │ └─────────────────────────┘  └────────────────────────────────────────────┘ │
 │ ┌───────────────────────────────────────────────────────────────────────────┐│
-│ │                           实时监控曲线                                    ││
+│ │                           Real-time Monitoring Chart                      ││
 │ │  ┌─────────────────────────────────────────────────────────────────────┐ ││
-│ │  │ 位置 ─────────────────────────────────────────────────────────────  │ ││
-│ │  │ 速度 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -  │ ││
-│ │  │ 力矩 · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·  │ ││
+│ │  │ Position ─────────────────────────────────────────────────────────  │ ││
+│ │  │ Velocity - - - - - - - - - - - - - - - - - - - - - - - - - - - - -  │ ││
+│ │  │ Torque   · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·  │ ││
 │ │  └─────────────────────────────────────────────────────────────────────┘ ││
-│ │  [位置] [速度] [力矩]  时间范围: [10s ▼]  [暂停] [清除]                   ││
+│ │  [Position] [Velocity] [Torque]  Time range: [10s ▼]  [Pause] [Clear]    ││
 │ └───────────────────────────────────────────────────────────────────────────┘│
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-##### 3.5.2.1 连接配置面板
+##### 3.5.2.1 Connection Configuration Panel
 
-| 控件 | 类型 | 说明 |
+| Control | Type | Description |
 |------|------|------|
-| 串口选择 | ComboBox | 自动扫描可用串口，支持刷新 |
-| 波特率 | ComboBox | 9600/19200/38400/57600/115200/256000/500000/1000000 |
-| 从站地址 | SpinBox | 范围 1-247 |
-| 轴选择 | ComboBox | X轴/Y轴/Z轴 (默认 Z 轴) |
-| 连接按钮 | Button | 连接/断开切换 |
-| 连接指示 | LED | 绿色=已连接，红色=断开，黄色=连接中 |
+| Port selection | ComboBox | Auto-scans available serial ports, supports refresh |
+| Baud rate | ComboBox | 9600/19200/38400/57600/115200/256000/500000/1000000 |
+| Slave address | SpinBox | Range 1-247 |
+| Axis selection | ComboBox | X axis/Y axis/Z axis (default Z axis) |
+| Connect button | Button | Connect/disconnect toggle |
+| Connection indicator | LED | Green=connected, red=disconnected, yellow=connecting |
 
-##### 3.5.2.1.1 轴选择面板
+##### 3.5.2.1.1 Axis Selection Panel
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  轴选择                                                                  │
+│  Axis Selection                                                         │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  当前轴:  (○) X轴   (○) Y轴   (●) Z轴    ← 默认选择 Z 轴               │
+│  Current axis:  (○) X   (○) Y   (●) Z    ← Z axis selected by default  │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  轴参数信息:                                                             │
+│  Axis parameter info:                                                   │
 │  ┌─────────────────────────────────────────────────────────────────────┐│
-│  │  型号规格:       CFG4                                                ││
-│  │  电机功率:       100W + 抱闸                                         ││
-│  │  丝杠导程:       10 mm                                               ││
-│  │  最大速度:       500 mm/s                                            ││
-│  │  行程范围:       50 ~ 100 mm                                         ││
-│  │  最大负载 (水平): 20 kg                                              ││
-│  │  最大负载 (垂直): 10 kg                                              ││
+│  │  Model type:       CFG4                                              ││
+│  │  Motor power:      100W + brake                                      ││
+│  │  Ball screw lead:  10 mm                                            ││
+│  │  Max speed:        500 mm/s                                          ││
+│  │  Stroke range:     50 ~ 100 mm                                       ││
+│  │  Max load (horizontal): 20 kg                                        ││
+│  │  Max load (vertical):   10 kg                                        ││
 │  └─────────────────────────────────────────────────────────────────────┘│
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-**XYG321-A 三轴参数表**:
+**XYG321-A 3-Axis Parameter Table**:
 
-| 参数项 | X 轴 | Y 轴 | Z 轴 |
+| Parameter | X Axis | Y Axis | Z Axis |
 |--------|------|------|------|
-| 型号规格 | CFG8 | CFG5 | CFG4 |
-| 电机功率 | 200W | 100W | 100W+抱闸 |
-| 丝杠导程 | 20 mm | 10 mm | 10 mm |
-| 最大速度 | 1000 mm/s | 500 mm/s | 500 mm/s |
-| 行程范围 | 50~1100 mm | 100~500 mm | 50~100 mm |
-| 定位精度 | ±0.02 mm | ±0.015 mm | ±0.01 mm |
-| 重复定位精度 | ±0.005 mm | ±0.005 mm | ±0.005 mm |
+| Model type | CFG8 | CFG5 | CFG4 |
+| Motor power | 200W | 100W | 100W+brake |
+| Ball screw lead | 20 mm | 10 mm | 10 mm |
+| Max speed | 1000 mm/s | 500 mm/s | 500 mm/s |
+| Stroke range | 50~1100 mm | 100~500 mm | 50~100 mm |
+| Positioning accuracy | ±0.02 mm | ±0.015 mm | ±0.01 mm |
+| Repeatability | ±0.005 mm | ±0.005 mm | ±0.005 mm |
 
-**轴负载能力表**:
+**Axis Load Capacity Table**:
 
-| 轴 | 水平安装最大负载 | 垂直安装最大负载 |
+| Axis | Max load (horizontal mount) | Max load (vertical mount) |
 |----|------------------|------------------|
-| X轴 | 75 kg | 30 kg |
-| Y轴 | 30 kg | 15 kg |
-| Z轴 | 20 kg | 10 kg |
+| X axis | 75 kg | 30 kg |
+| Y axis | 30 kg | 15 kg |
+| Z axis | 20 kg | 10 kg |
 
-**轴选择功能说明**:
+**Axis Selection Function Description**:
 
-| 功能 | 说明 |
+| Function | Description |
 |------|------|
-| 切换轴 | 切换控制目标轴，界面参数自动更新 |
-| 参数联动 | 切换轴时自动加载该轴的限速、限位等默认参数 |
-| 从站地址 | 每轴可配置不同从站地址 (默认: X=1, Y=2, Z=3) |
-| 状态独立 | 各轴状态独立显示和控制 |
+| Switch axis | Switch the target axis to control; interface parameters update automatically |
+| Parameter linkage | When switching axes, the axis's default speed limit, limit switch, etc. are loaded automatically |
+| Slave address | Each axis can be configured with a different slave address (default: X=1, Y=2, Z=3) |
+| Independent status | Each axis's status is displayed and controlled independently |
 
-**默认从站地址分配**:
+**Default Slave Address Assignment**:
 
-| 轴 | 从站地址 | 说明 |
+| Axis | Slave Address | Description |
 |----|----------|------|
-| X 轴 | 0x01 | 长行程轴 |
-| Y 轴 | 0x02 | 中行程轴 |
-| Z 轴 | 0x03 | 短行程轴 (默认控制) |
+| X axis | 0x01 | Long-stroke axis |
+| Y axis | 0x02 | Medium-stroke axis |
+| Z axis | 0x03 | Short-stroke axis (default control) |
 
-##### 3.5.2.2 状态显示面板
+##### 3.5.2.2 Status Display Panel
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  状态机: [Ready to Switch On]     使能: [●] 已使能              │
-│  故障:   [●] 无故障  故障码: 0x0000                            │
+│  State machine: [Ready to Switch On]  Enable: [●] Enabled       │
+│  Fault:   [●] No fault  Fault code: 0x0000                     │
 ├────────────────────────────────────────────────────────────────┤
-│  当前位置:     12345      用户单位    目标位置:     12345       │
-│  当前速度:       500      rpm         目标速度:       500       │
-│  当前力矩:       120      (0.1%)      温度: 45°C  电压: 48.2V   │
+│  Current position: 12345    user units   Target position: 12345 │
+│  Current velocity:   500    rpm          Target velocity:   500 │
+│  Current torque:     120    (0.1%)       Temp: 45°C  Voltage: 48.2V │
 └────────────────────────────────────────────────────────────────┘
 ```
 
-| 显示项 | 更新频率 | 说明 |
+| Display Item | Update Rate | Description |
 |--------|----------|------|
-| 状态机状态 | 100ms | 显示 CiA402 状态机当前状态 |
-| 使能状态 | 100ms | LED 指示灯 + 文字 |
-| 故障状态 | 100ms | LED 指示灯 + 故障码 + 故障描述 |
-| 当前位置 | 50ms | 实时位置，用户单位 |
-| 当前速度 | 50ms | 实时速度，rpm |
-| 当前力矩 | 50ms | 实时力矩，0.1% |
-| 温度 | 1000ms | 驱动器温度 |
-| 母线电压 | 1000ms | DC 母线电压 |
+| State machine status | 100ms | Shows the current CiA402 state machine state |
+| Enable status | 100ms | LED indicator + text |
+| Fault status | 100ms | LED indicator + fault code + fault description |
+| Current position | 50ms | Real-time position, user units |
+| Current velocity | 50ms | Real-time velocity, rpm |
+| Current torque | 50ms | Real-time torque, 0.1% |
+| Temperature | 1000ms | Drive temperature |
+| Bus voltage | 1000ms | DC bus voltage |
 
-**状态字 (6041h) 位定义**:
+**Status Word (6041h) Bit Definitions**:
 
-| 位 | 名称 | 值=0 | 值=1 |
+| Bit | Name | Value=0 | Value=1 |
 |----|------|------|------|
-| 0 | Ready to switch on | 未就绪 | 就绪 |
-| 1 | Switched on | 未上电 | 已上电 |
-| 2 | Operation enabled | 操作禁用 | 操作使能 |
-| 3 | Fault | 无故障 | 故障 |
-| 4 | Voltage enabled | 电压禁用 | 电压使能 |
-| 5 | Quick stop | 快速停止激活 | 正常 |
-| 6 | Switch on disabled | 允许上电 | 禁止上电 |
-| 7 | Warning | 无警告 | 警告 |
+| 0 | Ready to switch on | Not ready | Ready |
+| 1 | Switched on | Not powered | Powered on |
+| 2 | Operation enabled | Operation disabled | Operation enabled |
+| 3 | Fault | No fault | Fault |
+| 4 | Voltage enabled | Voltage disabled | Voltage enabled |
+| 5 | Quick stop | Quick stop active | Normal |
+| 6 | Switch on disabled | Power-on allowed | Power-on disabled |
+| 7 | Warning | No warning | Warning |
 | 8 | Reserved | - | - |
-| 9 | Remote | 本地控制 | 远程控制 |
-| 10 | Target reached | 未到达 | 目标到达 |
-| 11 | Internal limit active | 无限制 | 内部限制激活 |
-| 12 | Operation mode specific | 模式相关位 | 模式相关位 |
-| 13 | Operation mode specific | 模式相关位 | 模式相关位 |
+| 9 | Remote | Local control | Remote control |
+| 10 | Target reached | Not reached | Target reached |
+| 11 | Internal limit active | No limit | Internal limit active |
+| 12 | Operation mode specific | Mode-specific bit | Mode-specific bit |
+| 13 | Operation mode specific | Mode-specific bit | Mode-specific bit |
 | 14-15 | Reserved | - | - |
 
-**CiA402 状态机状态解析**:
+**CiA402 State Machine State Parsing**:
 
-| 状态字值 (低7位) | 状态名称 | 中文说明 | LED 颜色 |
+| Status Word Value (low 7 bits) | State Name | Description | LED Color |
 |------------------|----------|----------|----------|
-| 0x00 | Not ready to switch on | 初始化中 | 灰色 |
-| 0x40 | Switch on disabled | 等待上电命令 | 黄色 |
-| 0x21 | Ready to switch on | 准备就绪 | 黄色 |
-| 0x23 | Switched on | 已上电 | 黄色 |
-| 0x27 | Operation enabled | 运行中 | 绿色 |
-| 0x07 | Quick stop active | 快速停止中 | 橙色 |
-| 0x0F/0x08 | Fault | 故障 | 红色 |
+| 0x00 | Not ready to switch on | Initializing | Gray |
+| 0x40 | Switch on disabled | Waiting for power-on command | Yellow |
+| 0x21 | Ready to switch on | Ready | Yellow |
+| 0x23 | Switched on | Powered on | Yellow |
+| 0x27 | Operation enabled | Running | Green |
+| 0x07 | Quick stop active | Quick stopping | Orange |
+| 0x0F/0x08 | Fault | Fault | Red |
 
-**Bit12-13 模式相关位说明**:
+**Bit12-13 Mode-Specific Bit Description**:
 
-| 模式 | Bit12 | Bit13 | 说明 |
+| Mode | Bit12 | Bit13 | Description |
 |------|-------|-------|------|
-| PP (位置模式) | Set-point ack | Following error | 位置确认/跟随误差 |
-| PV (速度模式) | Speed=0 | Max slippage | 零速/最大滑差 |
-| HM (回零模式) | Homing attained | Homing error | 回零完成/回零错误 |
-| IP (插补模式) | IP mode active | - | 插补激活 |
-| CSP/CSV/CST | Drive follows cmd | Following error | 跟随命令/跟随误差 |
+| PP (position mode) | Set-point ack | Following error | Set-point acknowledge/following error |
+| PV (velocity mode) | Speed=0 | Max slippage | Zero speed/max slippage |
+| HM (homing mode) | Homing attained | Homing error | Homing complete/homing error |
+| IP (interpolation mode) | IP mode active | - | Interpolation active |
+| CSP/CSV/CST | Drive follows cmd | Following error | Follows command/following error |
 
-**故障码 (603Fh) 定义**:
+**Fault Code (603Fh) Definitions**:
 
-| 故障码 | 名称 | 中文说明 | 严重程度 | 自动恢复 |
+| Fault Code | Name | Description | Severity | Auto-Recovery |
 |--------|------|----------|----------|----------|
-| 0x0000 | No error | 无故障 | - | - |
-| 0x2300 | Overcurrent | 电机过流 | 严重 | 否 |
-| 0x2311 | Motor overload | 电机过载 (I²t) | 警告 | 是 |
-| 0x2312 | Motor stalling | 电机堵转 | 严重 | 否 |
-| 0x3110 | DC link overvoltage | 母线过压 | 严重 | 是 |
-| 0x3120 | DC link undervoltage | 母线欠压 | 严重 | 是 |
-| 0x4210 | Over temperature drive | 驱动器过温 | 严重 | 是 |
-| 0x4220 | Under temperature drive | 驱动器低温 | 严重 | 是 |
-| 0x5113 | Logic supply voltage | 逻辑电源电压异常 | 严重 | 否 |
-| 0x6320 | Parameter error | 参数设置错误 | 严重 | 是 |
-| 0x7121 | Motor blocked | 电机堵转保护 | 严重 | 否 |
-| 0x7301 | Encoder battery low | 编码器电池电压低 | 严重 | 否 |
-| 0x7302 | Encoder battery warning | 编码器电池警告 | 警告 | 是 |
-| 0x7303 | Encoder communication | 编码器通信错误 | 严重 | 否 |
-| 0x7304 | Encoder multi-turn error | 多圈编码器错误 | 严重 | 否 |
-| 0x7309 | Encoder internal fault | 编码器内部故障 | 严重 | 否 |
-| 0x7310 | Overspeed | 电机超速 | 严重 | 是 |
-| 0x7501 | Communication watchdog | 通信看门狗超时 | 警告 | 是 |
-| 0x8611 | Following error | 位置跟随误差过大 | 严重 | 否 |
-| 0x8612 | Homing error | 回零错误 | 严重 | 否 |
-| 0x8613 | Software position limit | 软件限位触发 | 警告 | 否 |
-| 0x8614 | Hardware limit switch | 硬件限位触发 | 警告 | 否 |
-| 0xFF01 | STO active | 安全转矩关闭激活 | 严重 | 否 |
-| 0xFF05 | STO_1 error | STO1 信号异常 | 严重 | 否 |
-| 0xFF06 | STO_1 enable error | STO1 使能异常 | 严重 | 否 |
-| 0xFF07 | STO_2 error | STO2 信号异常 | 严重 | 否 |
-| 0xFF08 | STO_2 enable error | STO2 使能异常 | 严重 | 否 |
-| 0xFF09 | STO input mismatch | STO 输入不匹配 | 严重 | 否 |
+| 0x0000 | No error | No fault | - | - |
+| 0x2300 | Overcurrent | Motor overcurrent | Critical | No |
+| 0x2311 | Motor overload | Motor overload (I²t) | Warning | Yes |
+| 0x2312 | Motor stalling | Motor stall | Critical | No |
+| 0x3110 | DC link overvoltage | Bus overvoltage | Critical | Yes |
+| 0x3120 | DC link undervoltage | Bus undervoltage | Critical | Yes |
+| 0x4210 | Over temperature drive | Drive over temperature | Critical | Yes |
+| 0x4220 | Under temperature drive | Drive low temperature | Critical | Yes |
+| 0x5113 | Logic supply voltage | Logic power supply voltage abnormal | Critical | No |
+| 0x6320 | Parameter error | Parameter setting error | Critical | Yes |
+| 0x7121 | Motor blocked | Motor stall protection | Critical | No |
+| 0x7301 | Encoder battery low | Encoder battery voltage low | Critical | No |
+| 0x7302 | Encoder battery warning | Encoder battery warning | Warning | Yes |
+| 0x7303 | Encoder communication | Encoder communication error | Critical | No |
+| 0x7304 | Encoder multi-turn error | Multi-turn encoder error | Critical | No |
+| 0x7309 | Encoder internal fault | Encoder internal fault | Critical | No |
+| 0x7310 | Overspeed | Motor overspeed | Critical | Yes |
+| 0x7501 | Communication watchdog | Communication watchdog timeout | Warning | Yes |
+| 0x8611 | Following error | Position following error too large | Critical | No |
+| 0x8612 | Homing error | Homing error | Critical | No |
+| 0x8613 | Software position limit | Software limit triggered | Warning | No |
+| 0x8614 | Hardware limit switch | Hardware limit triggered | Warning | No |
+| 0xFF01 | STO active | Safe Torque Off active | Critical | No |
+| 0xFF05 | STO_1 error | STO1 signal abnormal | Critical | No |
+| 0xFF06 | STO_1 enable error | STO1 enable abnormal | Critical | No |
+| 0xFF07 | STO_2 error | STO2 signal abnormal | Critical | No |
+| 0xFF08 | STO_2 enable error | STO2 enable abnormal | Critical | No |
+| 0xFF09 | STO input mismatch | STO input mismatch | Critical | No |
 
-**故障显示格式**:
+**Fault Display Format**:
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  故障状态                                               │
+│  Fault Status                                           │
 ├─────────────────────────────────────────────────────────┤
-│  [●] 故障    故障码: 0x7310                            │
+│  [●] Fault    Fault code: 0x7310                       │
 │                                                         │
-│  故障名称: Overspeed                                    │
-│  故障说明: 电机超速                                     │
-│  严重程度: 严重                                         │
-│  处理建议: 检查负载和速度设置，降低运行速度             │
+│  Fault name: Overspeed                                  │
+│  Fault description: Motor overspeed                     │
+│  Severity: Critical                                     │
+│  Recommendation: Check load and speed settings, reduce operating speed │
 │                                                         │
-│  [清除故障]  [查看故障历史]                             │
+│  [Clear Fault]  [View Fault History]                    │
 └─────────────────────────────────────────────────────────┘
 ```
 
-**故障处理建议表**:
+**Fault Handling Recommendation Table**:
 
-| 故障类型 | 处理建议 |
+| Fault Type | Recommendation |
 |----------|----------|
-| 过流/过载 | 1. 检查负载是否过重 2. 检查机械是否卡死 3. 降低加速度 |
-| 过压 | 1. 检查电源电压 2. 降低减速度 3. 增加制动电阻 |
-| 欠压 | 1. 检查电源电压 2. 检查电源容量 3. 检查接线 |
-| 过温 | 1. 改善散热条件 2. 降低运行负荷 3. 检查环境温度 |
-| 编码器错误 | 1. 检查编码器接线 2. 更换编码器电池 3. 重新校准 |
-| 跟随误差 | 1. 降低运行速度 2. 调整增益参数 3. 检查机械负载 |
-| 限位触发 | 1. 检查限位开关 2. 调整软件限位值 3. 检查机械行程 |
-| 通信超时 | 1. 检查通信线缆 2. 调整看门狗时间 3. 检查主站程序 |
+| Overcurrent/overload | 1. Check if the load is too heavy 2. Check for mechanical jamming 3. Reduce acceleration |
+| Overvoltage | 1. Check power supply voltage 2. Reduce deceleration 3. Add a braking resistor |
+| Undervoltage | 1. Check power supply voltage 2. Check power supply capacity 3. Check wiring |
+| Over temperature | 1. Improve heat dissipation 2. Reduce operating load 3. Check ambient temperature |
+| Encoder error | 1. Check encoder wiring 2. Replace encoder battery 3. Recalibrate |
+| Following error | 1. Reduce operating speed 2. Adjust gain parameters 3. Check mechanical load |
+| Limit triggered | 1. Check limit switches 2. Adjust software limit values 3. Check mechanical stroke |
+| Communication timeout | 1. Check communication cable 2. Adjust watchdog time 3. Check master program |
 
-##### 3.5.2.3 操作控制面板
+##### 3.5.2.3 Operation Control Panel
 
 ```
 ┌─────────────────────────────┐
 │  ┌───────┐ ┌───────┐       │
-│  │ 使 能 │ │ 去 能 │       │
+│  │Enable │ │Disable│       │
 │  └───────┘ └───────┘       │
 │  ┌───────┐ ┌───────┐       │
-│  │ 复 位 │ │ 清除故障│      │
+│  │ Reset │ │Clear Fault│    │
 │  └───────┘ └───────┘       │
 │ ─────────────────────────── │
-│  点动控制:                  │
+│  Jog control:               │
 │  ┌─────────┐ ┌─────────┐   │
-│  │  ◀ 反转 │ │ 正转 ▶  │   │
+│  │ ◀ Reverse│ │Forward ▶ │  │
 │  └─────────┘ └─────────┘   │
-│  点动速度: [  500  ] rpm    │
+│  Jog speed: [  500  ] rpm   │
 │ ─────────────────────────── │
 │       ┌─────────────┐       │
-│       │   ■ 急 停   │       │
+│       │  ■ E-Stop   │       │
 │       └─────────────┘       │
-│       (红色大按钮)          │
+│       (large red button)    │
 └─────────────────────────────┘
 ```
 
-| 按钮 | 功能 | 交互说明 |
+| Button | Function | Interaction Description |
 |------|------|----------|
-| 使能 | 电机上电使能 | 点击后自动完成状态机转换 |
-| 去能 | 电机去使能 | 电机停止并释放 |
-| 复位 | 故障复位 | 清除故障状态 |
-| 正转 | 正向点动 | 按下持续转动，松开停止 (长按模式) |
-| 反转 | 反向点动 | 按下持续转动，松开停止 (长按模式) |
-| 急停 | 紧急停止 | 立即停止所有运动，红色醒目按钮 |
+| Enable | Power on and enable motor | Automatically completes state machine transitions on click |
+| Disable | Disable motor | Motor stops and releases |
+| Reset | Fault reset | Clears fault status |
+| Forward | Forward jog | Rotates while pressed, stops on release (press-and-hold mode) |
+| Reverse | Reverse jog | Rotates while pressed, stops on release (press-and-hold mode) |
+| E-Stop | Emergency stop | Immediately stops all motion, prominent red button |
 
-##### 3.5.2.4 参数设置面板 - 位置控制
+##### 3.5.2.4 Parameter Settings Panel - Position Control
 
 ```
 ┌─────────────────────────────────────────────────┐
-│  位置控制模式                                    │
+│  Position Control Mode                           │
 ├─────────────────────────────────────────────────┤
-│  位置类型:  (●) 绝对位置  ( ) 相对位置           │
+│  Position type:  (●) Absolute  ( ) Relative      │
 │                                                 │
-│  目标位置:  [      10000      ] 用户单位        │
-│  运行速度:  [       1000      ] 用户单位/s      │
-│  加速度:    [       5000      ] 用户单位/s²     │
-│  减速度:    [       5000      ] 用户单位/s²     │
+│  Target position: [    10000    ] user units    │
+│  Running speed:   [     1000     ] user units/s  │
+│  Acceleration:    [     5000     ] user units/s² │
+│  Deceleration:    [     5000     ] user units/s² │
 │                                                 │
-│  运动曲线:  (●) 梯形  ( ) S曲线                 │
+│  Motion profile: (●) Trapezoidal ( ) S-curve    │
 │                                                 │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐      │
-│  │   执行   │  │   停止   │  │  回零点  │      │
+│  │  Execute │  │   Stop   │  │  Homing  │      │
 │  └──────────┘  └──────────┘  └──────────┘      │
 └─────────────────────────────────────────────────┘
 ```
 
-##### 3.5.2.5 参数设置面板 - 速度控制
+##### 3.5.2.5 Parameter Settings Panel - Velocity Control
 
 ```
 ┌─────────────────────────────────────────────────┐
-│  速度控制模式                                    │
+│  Velocity Control Mode                           │
 ├─────────────────────────────────────────────────┤
-│  目标速度:  [       1000      ] rpm             │
+│  Target speed:  [       1000     ] rpm          │
 │             ◀──────────●──────────▶             │
 │             -3000              3000             │
 │                                                 │
-│  加速时间:  [        100      ] ms              │
-│  减速时间:  [        100      ] ms              │
+│  Accel time:  [        100      ] ms            │
+│  Decel time:  [        100      ] ms            │
 │                                                 │
-│  速度限制:  正向 [  3000 ] rpm                  │
-│             反向 [  3000 ] rpm                  │
+│  Speed limit:  Forward [  3000 ] rpm            │
+│                Reverse [  3000 ] rpm            │
 │                                                 │
 │  ┌──────────┐  ┌──────────┐                    │
-│  │   启动   │  │   停止   │                    │
+│  │  Start   │  │   Stop   │                    │
 │  └──────────┘  └──────────┘                    │
 └─────────────────────────────────────────────────┘
 ```
 
-##### 3.5.2.6 参数设置面板 - 力矩控制
+##### 3.5.2.6 Parameter Settings Panel - Torque Control
 
 ```
 ┌─────────────────────────────────────────────────┐
-│  力矩控制模式                                    │
+│  Torque Control Mode                             │
 ├─────────────────────────────────────────────────┤
-│  目标力矩:  [        500      ] (0.1%)          │
+│  Target torque: [        500     ] (0.1%)       │
 │             ◀──────────●──────────▶             │
 │             -1000              1000             │
 │                                                 │
-│  力矩限制:  正向 [  1000 ] (0.1%)               │
-│             反向 [  1000 ] (0.1%)               │
+│  Torque limit: Forward [  1000 ] (0.1%)         │
+│                Reverse [  1000 ] (0.1%)         │
 │                                                 │
-│  速度限制:  正向 [  3000 ] rpm                  │
-│             反向 [  3000 ] rpm                  │
+│  Speed limit:  Forward [  3000 ] rpm            │
+│                Reverse [  3000 ] rpm            │
 │                                                 │
 │  ┌──────────┐  ┌──────────┐                    │
-│  │   启动   │  │   停止   │                    │
+│  │  Start   │  │   Stop   │                    │
 │  └──────────┘  └──────────┘                    │
 └─────────────────────────────────────────────────┘
 ```
 
-##### 3.5.2.7 参数设置面板 - 回零控制
+##### 3.5.2.7 Parameter Settings Panel - Homing Control
 
 ```
 ┌─────────────────────────────────────────────────┐
-│  回零控制                                        │
+│  Homing Control                                  │
 ├─────────────────────────────────────────────────┤
-│  回零方式:  [ 方式20: 负限位+Index ▼]           │
+│  Homing method: [ Method 20: Positive limit+Index ▼] │
 │                                                 │
-│  回零速度:  高速 [  10000 ] 用户单位/s          │
-│             低速 [   2730 ] 用户单位/s          │
-│  回零加速度:     [ 409600 ] 用户单位/s²         │
-│  原点偏移:       [      0 ] 用户单位            │
+│  Homing speed: High [  10000 ] user units/s     │
+│                Low  [   2730 ] user units/s     │
+│  Homing accel:      [ 409600 ] user units/s²    │
+│  Home offset:       [      0 ] user units       │
 │                                                 │
-│  限位开关配置:                                   │
+│  Limit switch config:                            │
 │  ┌─────────────────────────────────────────┐   │
-│  │ 正限位: DI[1▼] 逻辑[常闭▼]  状态: [●]  │   │
-│  │ 负限位: DI[2▼] 逻辑[常闭▼]  状态: [○]  │   │
-│  │ 原点:   DI[3▼] 逻辑[常闭▼]  状态: [○]  │   │
+│  │ Pos limit: DI[1▼] Logic[NC▼]  State: [●] │   │
+│  │ Neg limit: DI[2▼] Logic[NC▼]  State: [○] │   │
+│  │ Home:      DI[3▼] Logic[NC▼]  State: [○] │   │
 │  └─────────────────────────────────────────┘   │
 │                                                 │
-│  回零状态: [等待启动]                           │
+│  Homing status: [Waiting to start]              │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐      │
-│  │ 开始回零 │  │ 停止回零 │  │ 设为零点 │      │
+│  │Start Home│  │Stop Home │  │Set as Zero│     │
 │  └──────────┘  └──────────┘  └──────────┘      │
 └─────────────────────────────────────────────────┘
 ```
 
-**回零方式选项**:
-| 方式 | 描述 |
+**Homing Method Options**:
+| Method | Description |
 |------|------|
-| 17 | 负限位开关 |
-| 18 | 正限位开关 |
-| 19 | 负限位+Index |
-| 20 | 正限位+Index |
-| 33 | 负向Index |
-| 34 | 正向Index |
-| 35 | 当前位置 |
-| 37 | 堵转回零 |
+| 17 | Negative limit switch |
+| 18 | Positive limit switch |
+| 19 | Negative limit+Index |
+| 20 | Positive limit+Index |
+| 33 | Negative direction Index |
+| 34 | Positive direction Index |
+| 35 | Current position |
+| 37 | Blocking homing |
 
-##### 3.5.2.8 实时监控曲线
+##### 3.5.2.8 Real-time Monitoring Chart
 
 ```
 ┌───────────────────────────────────────────────────────────────────┐
-│  ■ 位置  ■ 速度  ■ 力矩              时间范围: [10s▼]  [暂停][清除]│
+│  ■ Position  ■ Velocity  ■ Torque   Time range: [10s▼] [Pause][Clear]│
 ├───────────────────────────────────────────────────────────────────┤
 │ 15000 ┤                                                           │
 │       │            ╭────────────────────                          │
@@ -667,354 +668,355 @@ Layer 1-4 封装为独立的服务模块 `servo_service`，具备以下特性：
 │       ├╯                                                          │
 │     0 ┼───────┬───────┬───────┬───────┬───────┬───────┬───────┬──│
 │       0       2       4       6       8      10      12      14   │
-│                              时间 (s)                              │
+│                              Time (s)                             │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-| 功能 | 说明 |
+| Function | Description |
 |------|------|
-| 曲线选择 | 复选框选择显示位置/速度/力矩曲线 |
-| 时间范围 | 下拉选择 5s/10s/30s/60s |
-| 暂停 | 暂停曲线更新，便于观察 |
-| 清除 | 清除历史数据，重新开始记录 |
-| 缩放 | 鼠标滚轮缩放，拖拽平移 |
-| 数值显示 | 鼠标悬停显示具体数值 |
+| Curve selection | Checkboxes to select display of position/velocity/torque curves |
+| Time range | Dropdown to select 5s/10s/30s/60s |
+| Pause | Pause curve updates for easier observation |
+| Clear | Clear historical data and restart recording |
+| Zoom | Mouse wheel to zoom, drag to pan |
+| Value display | Hover with mouse to show specific values |
 
-#### 3.5.3 Modbus 调试界面
+#### 3.5.3 Modbus Debug Interface
 
-**整体布局**:
+**Overall Layout**:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ ┌─────────────────────────┐  ┌────────────────────────────────────────────┐ │
-│ │     连接配置面板         │  │              快捷操作面板                   │ │
-│ │  (同电机控制界面)        │  │  [读状态字] [读位置] [读速度] [读故障]      │ │
+│ │   Connection Config     │  │            Quick Operations Panel          │ │
+│ │  (same as Motor Control)│  │  [Read Status][Read Pos][Read Vel][Read Fault]│ │
 │ └─────────────────────────┘  └────────────────────────────────────────────┘ │
 │ ┌───────────────────────────────────────────────────────────────────────────┐│
-│ │                            手动发送区域                                   ││
-│ │  从站地址: [  1  ]   功能码: [03-读保持寄存器 ▼]                          ││
-│ │  寄存器地址: [ 0380 ] (十六进制)   数量/数据: [    1    ]                 ││
+│ │                            Manual Send Area                               ││
+│ │  Slave addr: [  1  ]   Function code: [03-Read Holding Registers ▼]       ││
+│ │  Register addr: [ 0380 ] (hex)   Count/Data: [    1    ]                  ││
 │ │                                                                          ││
-│ │  发送帧预览: 01 03 03 80 00 01 84 6E                                     ││
+│ │  Frame preview: 01 03 03 80 00 01 84 6E                                  ││
 │ │  ┌──────────┐  ┌──────────┐  ┌──────────┐                               ││
-│ │  │   发送   │  │ 周期发送 │  │   清除   │   周期: [100]ms  [○] 启用     ││
+│ │  │   Send   │  │Periodic  │  │  Clear   │   Period: [100]ms  [○] Enable ││
 │ │  └──────────┘  └──────────┘  └──────────┘                               ││
 │ └───────────────────────────────────────────────────────────────────────────┘│
 │ ┌───────────────────────────────────────────────────────────────────────────┐│
-│ │                            通信日志                                       ││
+│ │                            Communication Log                              ││
 │ │ ┌─────────────────────────────────────────────────────────────────────┐  ││
-│ │ │ 时间        方向   数据                              解析            │  ││
-│ │ │ 12:30:01.123 TX   01 03 03 80 00 01 84 6E          读0380,1个寄存器 │  ││
-│ │ │ 12:30:01.135 RX   01 03 02 00 27 F9 B4             数据: 0x0027     │  ││
-│ │ │ 12:30:01.256 TX   01 03 03 C8 00 02 45 B7          读03C8,2个寄存器 │  ││
-│ │ │ 12:30:01.268 RX   01 03 04 00 00 27 10 B3 C4       数据: 0x00002710 │  ││
-│ │ │ 12:30:01.389 TX   01 06 03 80 00 06 C9 B2          写0380=0x0006    │  ││
-│ │ │ 12:30:01.401 RX   01 06 03 80 00 06 C9 B2          写入成功         │  ││
+│ │ │ Time        Dir    Data                              Parsed          │  ││
+│ │ │ 12:30:01.123 TX   01 03 03 80 00 01 84 6E          Read 0380, 1 reg │  ││
+│ │ │ 12:30:01.135 RX   01 03 02 00 27 F9 B4             Data: 0x0027     │  ││
+│ │ │ 12:30:01.256 TX   01 03 03 C8 00 02 45 B7          Read 03C8, 2 reg │  ││
+│ │ │ 12:30:01.268 RX   01 03 04 00 00 27 10 B3 C4       Data: 0x00002710 │  ││
+│ │ │ 12:30:01.389 TX   01 06 03 80 00 06 C9 B2          Write 0380=0x0006 │  ││
+│ │ │ 12:30:01.401 RX   01 06 03 80 00 06 C9 B2          Write success    │  ││
 │ │ └─────────────────────────────────────────────────────────────────────┘  ││
-│ │ [自动滚动] [显示时间戳] [显示解析]           [导出日志] [清除日志]        ││
+│ │ [Auto-scroll] [Show timestamp] [Show parsed]  [Export log] [Clear log]    ││
 │ └───────────────────────────────────────────────────────────────────────────┘│
 │ ┌───────────────────────────────────────────────────────────────────────────┐│
-│ │  通信统计:  发送: 1234  接收: 1234  错误: 0  超时: 2  成功率: 99.8%       ││
+│ │  Comm stats:  Sent: 1234  Received: 1234  Errors: 0  Timeouts: 2  Success: 99.8% ││
 │ └───────────────────────────────────────────────────────────────────────────┘│
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-##### 3.5.3.1 手动发送区域
+##### 3.5.3.1 Manual Send Area
 
-| 控件 | 类型 | 说明 |
+| Control | Type | Description |
 |------|------|------|
-| 从站地址 | SpinBox | 1-247, 0 为广播 |
-| 功能码 | ComboBox | 03/04/06/10 |
-| 寄存器地址 | LineEdit | 十六进制输入，自动补零 |
-| 数量/数据 | LineEdit | 读取数量或写入数据 |
-| 发送帧预览 | Label | 实时显示将要发送的完整帧 |
-| 发送按钮 | Button | 发送单次请求 |
-| 周期发送 | CheckBox + SpinBox | 周期性发送，可设置间隔 |
+| Slave address | SpinBox | 1-247, 0 for broadcast |
+| Function code | ComboBox | 03/04/06/10 |
+| Register address | LineEdit | Hexadecimal input, auto zero-padded |
+| Count/Data | LineEdit | Read count or write data |
+| Frame preview | Label | Displays the complete frame to be sent in real time |
+| Send button | Button | Send a single request |
+| Periodic send | CheckBox + SpinBox | Periodic sending with configurable interval |
 
-**功能码选项**:
-| 功能码 | 名称 | 参数说明 |
+**Function Code Options**:
+| Function Code | Name | Parameter Description |
 |--------|------|----------|
-| 03 | 读保持寄存器 | 数量 = 读取寄存器数 |
-| 04 | 读输入寄存器 | 数量 = 读取寄存器数 |
-| 06 | 写单个寄存器 | 数据 = 写入值 (16位) |
-| 10 | 写多个寄存器 | 数据 = 写入值 (空格分隔) |
+| 03 | Read holding registers | Count = number of registers to read |
+| 04 | Read input registers | Count = number of registers to read |
+| 06 | Write single register | Data = value to write (16-bit) |
+| 10 | Write multiple registers | Data = values to write (space-separated) |
 
-##### 3.5.3.2 快捷操作面板
+##### 3.5.3.2 Quick Operations Panel
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
-│  常用寄存器快捷读取:                                                │
+│  Common register quick read:                                       │
 │  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐           │
-│  │ 控制字 │ │ 状态字 │ │ 运行模式│ │ 当前位置│ │ 当前速度│          │
+│  │Control │ │Status  │ │Op Mode │ │Cur Pos │ │Cur Vel │          │
+│  │ Word   │ │ Word   │ │        │ │        │ │        │           │
 │  │ 0380h  │ │ 0381h  │ │ 03C2h  │ │ 03C8h  │ │ 03D5h  │           │
-│  │ [读取] │ │ [读取] │ │ [读取] │ │ [读取] │ │ [读取] │           │
+│  │ [Read] │ │ [Read] │ │ [Read] │ │ [Read] │ │ [Read] │           │
 │  │ 0x0027 │ │ 0x0237 │ │ 0x01   │ │ 12345  │ │ 500    │           │
 │  └────────┘ └────────┘ └────────┘ └────────┘ └────────┘           │
 │                                                                    │
-│  常用寄存器快捷写入:                                                │
-│  控制字写入: [    ] [Shutdown] [Switch On] [Enable] [Quick Stop]   │
-│  运行模式:   [ PP ▼] [设置]                                        │
+│  Common register quick write:                                      │
+│  Control word write: [    ] [Shutdown] [Switch On] [Enable] [Quick Stop] │
+│  Operation mode:   [ PP ▼] [Set]                                  │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-##### 3.5.3.3 寄存器浏览器 (可选功能)
+##### 3.5.3.3 Register Browser (Optional Feature)
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
-│  寄存器浏览器                                          [刷新] [导出]│
+│  Register Browser                                    [Refresh][Export]│
 ├────────────────────────────────────────────────────────────────────┤
-│  分组: [全部▼]  搜索: [____________] [搜索]                        │
+│  Group: [All▼]  Search: [____________] [Search]                   │
 ├──────────┬──────────┬────────────────────┬────────┬────────────────┤
-│  地址    │  名称    │  描述              │  当前值 │  操作          │
+│  Address │  Name    │  Description       │  Value │  Actions       │
 ├──────────┼──────────┼────────────────────┼────────┼────────────────┤
-│  0380h   │ 控制字   │ Control Word       │ 0x0027 │ [读] [写]      │
-│  0381h   │ 状态字   │ Status Word        │ 0x0237 │ [读]           │
-│  03C2h   │ 运行模式 │ Operation Mode     │ 0x01   │ [读] [写]      │
-│  03C8h   │ 实际位置 │ Position Actual    │ 12345  │ [读]           │
-│  03D5h   │ 实际速度 │ Velocity Actual    │ 500    │ [读]           │
-│  03DBh   │ 目标力矩 │ Target Torque      │ 100    │ [读] [写]      │
+│  0380h   │Control Wd│ Control Word       │ 0x0027 │ [Read][Write]  │
+│  0381h   │Status Wd │ Status Word        │ 0x0237 │ [Read]         │
+│  03C2h   │Op Mode   │ Operation Mode     │ 0x01   │ [Read][Write]  │
+│  03C8h   │Actual Pos│ Position Actual    │ 12345  │ [Read]         │
+│  03D5h   │Actual Vel│ Velocity Actual    │ 500    │ [Read]         │
+│  03DBh   │Target Tq │ Target Torque      │ 100    │ [Read][Write]  │
 │  ...     │ ...      │ ...                │ ...    │ ...            │
 └──────────┴──────────┴────────────────────┴────────┴────────────────┘
 ```
 
-##### 3.5.3.4 通信日志格式
+##### 3.5.3.4 Communication Log Format
 
-| 列 | 说明 | 示例 |
+| Column | Description | Example |
 |-----|------|------|
-| 时间 | 毫秒级时间戳 | 12:30:01.123 |
-| 方向 | TX=发送, RX=接收, ERR=错误 | TX |
-| 数据 | 十六进制原始数据 | 01 03 03 80 00 01 84 6E |
-| 解析 | 帧内容解析 | 读 0380h, 1 个寄存器 |
+| Time | Millisecond-precision timestamp | 12:30:01.123 |
+| Direction | TX=send, RX=receive, ERR=error | TX |
+| Data | Hexadecimal raw data | 01 03 03 80 00 01 84 6E |
+| Parsed | Frame content parsing | Read 0380h, 1 register |
 
-**日志颜色编码**:
-- TX (发送): 蓝色
-- RX (接收): 绿色
-- ERR (错误): 红色
-- TIMEOUT (超时): 橙色
+**Log Color Coding**:
+- TX (send): Blue
+- RX (receive): Green
+- ERR (error): Red
+- TIMEOUT: Orange
 
-#### 3.5.4 界面交互流程
+#### 3.5.4 Interface Interaction Flows
 
-##### 3.5.4.1 电机使能流程
-
-```
-用户点击[使能]按钮
-    │
-    ▼
-检查连接状态 ──否──▶ 提示"请先连接设备"
-    │是
-    ▼
-检查故障状态 ──是──▶ 提示"请先清除故障"
-    │否
-    ▼
-调用 motor.enable()
-    │
-    ▼
-显示使能进度
-    │
-    ▼
-更新状态显示
-    │
-    ▼
-使能成功/失败提示
-```
-
-##### 3.5.4.2 位置运动流程
+##### 3.5.4.1 Motor Enable Flow
 
 ```
-用户输入目标位置、速度、加速度
+User clicks [Enable] button
     │
     ▼
-点击[执行]按钮
+Check connection status ──No──▶ Prompt "Please connect device first"
+    │Yes
+    ▼
+Check fault status ──Yes──▶ Prompt "Please clear fault first"
+    │No
+    ▼
+Call motor.enable()
     │
     ▼
-参数有效性检查 ──否──▶ 提示参数错误
-    │是
-    ▼
-检查使能状态 ──否──▶ 提示"请先使能电机"
-    │是
-    ▼
-调用 motor.move_absolute() 或 move_relative()
+Show enable progress
     │
     ▼
-实时更新位置曲线
+Update status display
     │
     ▼
-到位后提示完成
+Enable success/failure prompt
 ```
 
-#### 3.5.5 界面状态管理
+##### 3.5.4.2 Position Motion Flow
 
-| 状态 | 可用操作 | 禁用操作 |
+```
+User enters target position, speed, acceleration
+    │
+    ▼
+Click [Execute] button
+    │
+    ▼
+Parameter validity check ──No──▶ Prompt parameter error
+    │Yes
+    ▼
+Check enable status ──No──▶ Prompt "Please enable motor first"
+    │Yes
+    ▼
+Call motor.move_absolute() or move_relative()
+    │
+    ▼
+Update position curve in real time
+    │
+    ▼
+Prompt completion when position reached
+```
+
+#### 3.5.5 Interface State Management
+
+| State | Available Operations | Disabled Operations |
 |------|----------|----------|
-| 未连接 | 连接 | 所有控制操作 |
-| 已连接未使能 | 断开、使能、复位、读取状态 | 运动控制 |
-| 已使能 | 所有操作 | - |
-| 故障状态 | 断开、复位、读取状态 | 运动控制、使能 |
-| 运动中 | 停止、急停 | 新的运动命令 |
+| Disconnected | Connect | All control operations |
+| Connected, not enabled | Disconnect, enable, reset, read status | Motion control |
+| Enabled | All operations | - |
+| Fault state | Disconnect, reset, read status | Motion control, enable |
+| Moving | Stop, e-stop | New motion commands |
 
-#### 3.5.6 键盘快捷键
+#### 3.5.6 Keyboard Shortcuts
 
-| 快捷键 | 功能 |
+| Shortcut | Function |
 |--------|------|
-| F5 | 刷新/重新连接 |
-| F6 | 使能电机 |
-| F7 | 去使能电机 |
-| F8 | 故障复位 |
-| Space | 急停 |
-| Ctrl+S | 保存参数 |
-| Ctrl+L | 清除日志 |
-| Ctrl+E | 导出日志 |
+| F5 | Refresh/reconnect |
+| F6 | Enable motor |
+| F7 | Disable motor |
+| F8 | Fault reset |
+| Space | Emergency stop |
+| Ctrl+S | Save parameters |
+| Ctrl+L | Clear log |
+| Ctrl+E | Export log |
 
-#### 3.5.7 界面视觉设计规范
+#### 3.5.7 Interface Visual Design Standards
 
-##### 3.5.7.1 字体规范
+##### 3.5.7.1 Font Standards
 
-**字体选择原则**：
-- 优先使用系统默认字体，确保跨平台兼容性
-- 中文使用无衬线字体，提高屏幕可读性
-- 数值显示使用等宽字体，便于对齐和阅读
+**Font Selection Principles**:
+- Prefer system default fonts to ensure cross-platform compatibility
+- Use sans-serif fonts for Chinese to improve on-screen readability
+- Use monospace fonts for numeric displays for easy alignment and reading
 
-**推荐字体**：
+**Recommended Fonts**:
 
-| 平台 | 中文字体 | 英文/数字字体 | 等宽字体 |
+| Platform | Chinese Font | English/Numeric Font | Monospace Font |
 |------|----------|---------------|----------|
 | Windows | Microsoft YaHei UI | Segoe UI | Consolas |
 | macOS | PingFang SC | SF Pro | SF Mono |
 | Linux | Noto Sans CJK SC | Noto Sans | Noto Sans Mono |
-| 备选 | Source Han Sans | Roboto | Source Code Pro |
+| Fallback | Source Han Sans | Roboto | Source Code Pro |
 
-**字体大小规范**：
+**Font Size Standards**:
 
-| 元素类型 | 字号 (pt) | 字重 | 行高 | 用途 |
+| Element Type | Size (pt) | Weight | Line Height | Usage |
 |----------|-----------|------|------|------|
-| 窗口标题 | 14 | Bold | 1.4 | 主窗口标题栏 |
-| 面板标题 | 12 | Semi-Bold | 1.4 | GroupBox 标题 |
-| 正文标签 | 10 | Regular | 1.5 | 普通标签文字 |
-| 输入框文字 | 10 | Regular | 1.4 | 输入控件内文字 |
-| 按钮文字 | 10 | Medium | 1.2 | 按钮文字 |
-| 数值显示 | 14 | Medium | 1.2 | 位置/速度/力矩数值 |
-| 大数值显示 | 18 | Bold | 1.2 | 重要状态数值 |
-| 状态栏 | 9 | Regular | 1.4 | 底部状态栏 |
-| 日志文字 | 9 | Regular | 1.3 | 通信日志 (等宽) |
-| 提示文字 | 9 | Regular | 1.4 | 次要提示信息 |
+| Window title | 14 | Bold | 1.4 | Main window title bar |
+| Panel title | 12 | Semi-Bold | 1.4 | GroupBox title |
+| Body label | 10 | Regular | 1.5 | Normal label text |
+| Input field text | 10 | Regular | 1.4 | Text inside input controls |
+| Button text | 10 | Medium | 1.2 | Button text |
+| Numeric display | 14 | Medium | 1.2 | Position/velocity/torque values |
+| Large numeric display | 18 | Bold | 1.2 | Important status values |
+| Status bar | 9 | Regular | 1.4 | Bottom status bar |
+| Log text | 9 | Regular | 1.3 | Communication log (monospace) |
+| Hint text | 9 | Regular | 1.4 | Secondary hint information |
 
-**字体样式示例**：
+**Font Style Example**:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  电机控制面板                    ← 12pt Semi-Bold 面板标题   │
+│  Motor Control Panel             ← 12pt Semi-Bold panel title │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
-│  当前位置:  ← 10pt Regular     12345.00  ← 14pt Medium 数值 │
-│  当前速度:                        500.0  rpm                │
+│  Current position: ← 10pt Regular  12345.00 ← 14pt Medium value │
+│  Current velocity:                    500.0  rpm            │
 │                                                             │
-│  目标位置: [  10000  ]  ← 10pt Regular 输入框               │
+│  Target position: [  10000  ] ← 10pt Regular input field   │
 │                                                             │
 │  ┌──────────┐                                               │
-│  │   执 行  │  ← 10pt Medium 按钮                          │
+│  │ Execute  │ ← 10pt Medium button                          │
 │  └──────────┘                                               │
 │                                                             │
-│  提示: 请先使能电机  ← 9pt Regular 灰色提示                  │
+│  Hint: Please enable motor first ← 9pt Regular gray hint    │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-##### 3.5.7.2 颜色规范
+##### 3.5.7.2 Color Standards
 
-**主题色板**：
+**Theme Palette**:
 
-| 颜色名称 | 色值 (Hex) | RGB | 用途 |
+| Color Name | Value (Hex) | RGB | Usage |
 |----------|------------|-----|------|
-| 主色调 | #1976D2 | 25, 118, 210 | 主要按钮、选中状态 |
-| 主色调-浅 | #BBDEFB | 187, 222, 251 | 悬停背景、选中背景 |
-| 主色调-深 | #0D47A1 | 13, 71, 161 | 按下状态 |
-| 成功色 | #4CAF50 | 76, 175, 80 | 使能状态、连接成功 |
-| 警告色 | #FF9800 | 255, 152, 0 | 警告状态、快速停止 |
-| 错误色 | #F44336 | 244, 67, 54 | 故障状态、急停按钮 |
-| 信息色 | #2196F3 | 33, 150, 243 | 提示信息 |
+| Primary | #1976D2 | 25, 118, 210 | Primary buttons, selected state |
+| Primary-light | #BBDEFB | 187, 222, 251 | Hover background, selected background |
+| Primary-dark | #0D47A1 | 13, 71, 161 | Pressed state |
+| Success | #4CAF50 | 76, 175, 80 | Enabled state, connection success |
+| Warning | #FF9800 | 255, 152, 0 | Warning state, quick stop |
+| Error | #F44336 | 244, 67, 54 | Fault state, e-stop button |
+| Info | #2196F3 | 33, 150, 243 | Informational messages |
 
-**文字颜色**：
+**Text Colors**:
 
-| 用途 | 色值 | 说明 |
+| Usage | Value | Description |
 |------|------|------|
-| 主要文字 | #212121 | 标题、重要标签 |
-| 次要文字 | #757575 | 描述、提示信息 |
-| 禁用文字 | #BDBDBD | 禁用状态文字 |
-| 链接文字 | #1976D2 | 可点击链接 |
-| 错误文字 | #D32F2F | 错误提示 |
-| 数值文字 | #263238 | 数值显示 |
+| Primary text | #212121 | Titles, important labels |
+| Secondary text | #757575 | Descriptions, hint information |
+| Disabled text | #BDBDBD | Text in disabled state |
+| Link text | #1976D2 | Clickable links |
+| Error text | #D32F2F | Error prompts |
+| Numeric text | #263238 | Numeric display |
 
-**背景颜色**：
+**Background Colors**:
 
-| 用途 | 色值 | 说明 |
+| Usage | Value | Description |
 |------|------|------|
-| 窗口背景 | #FAFAFA | 主窗口背景 |
-| 面板背景 | #FFFFFF | 内容面板背景 |
-| 输入框背景 | #FFFFFF | 输入控件背景 |
-| 禁用背景 | #EEEEEE | 禁用控件背景 |
-| 悬停背景 | #E3F2FD | 鼠标悬停 |
-| 选中背景 | #BBDEFB | 选中状态 |
+| Window background | #FAFAFA | Main window background |
+| Panel background | #FFFFFF | Content panel background |
+| Input field background | #FFFFFF | Input control background |
+| Disabled background | #EEEEEE | Disabled control background |
+| Hover background | #E3F2FD | Mouse hover |
+| Selected background | #BBDEFB | Selected state |
 
-**状态指示颜色**：
+**Status Indicator Colors**:
 
-| 状态 | LED 颜色 | 背景色 | 边框色 |
+| State | LED Color | Background | Border |
 |------|----------|--------|--------|
-| 正常/使能 | #4CAF50 (绿) | #E8F5E9 | #A5D6A7 |
-| 警告 | #FF9800 (橙) | #FFF3E0 | #FFCC80 |
-| 故障/错误 | #F44336 (红) | #FFEBEE | #EF9A9A |
-| 禁用/断开 | #9E9E9E (灰) | #F5F5F5 | #E0E0E0 |
-| 运行中 | #2196F3 (蓝) | #E3F2FD | #90CAF9 |
+| Normal/enabled | #4CAF50 (green) | #E8F5E9 | #A5D6A7 |
+| Warning | #FF9800 (orange) | #FFF3E0 | #FFCC80 |
+| Fault/error | #F44336 (red) | #FFEBEE | #EF9A9A |
+| Disabled/disconnected | #9E9E9E (gray) | #F5F5F5 | #E0E0E0 |
+| Running | #2196F3 (blue) | #E3F2FD | #90CAF9 |
 
-##### 3.5.7.3 间距与布局规范
+##### 3.5.7.3 Spacing and Layout Standards
 
-**间距单位**：以 4px 为基础单位
+**Spacing Unit**: Based on a 4px base unit
 
-| 间距类型 | 大小 | 用途 |
+| Spacing Type | Size | Usage |
 |----------|------|------|
-| xs | 4px | 紧凑元素间距 |
-| sm | 8px | 相关元素间距 |
-| md | 16px | 分组内元素间距 |
-| lg | 24px | 分组间间距 |
-| xl | 32px | 区域间间距 |
+| xs | 4px | Compact element spacing |
+| sm | 8px | Related element spacing |
+| md | 16px | Spacing within a group |
+| lg | 24px | Spacing between groups |
+| xl | 32px | Spacing between areas |
 
-**控件尺寸**：
+**Control Sizes**:
 
-| 控件类型 | 高度 | 最小宽度 | 内边距 |
+| Control Type | Height | Min Width | Padding |
 |----------|------|----------|--------|
-| 按钮 (普通) | 32px | 80px | 12px 16px |
-| 按钮 (大) | 40px | 100px | 12px 24px |
-| 急停按钮 | 60px | 120px | 16px 32px |
-| 输入框 | 28px | 80px | 4px 8px |
-| 下拉框 | 28px | 100px | 4px 8px |
-| 复选框 | 20px | - | - |
-| 滑块 | 24px | 120px | - |
+| Button (normal) | 32px | 80px | 12px 16px |
+| Button (large) | 40px | 100px | 12px 24px |
+| E-stop button | 60px | 120px | 16px 32px |
+| Input field | 28px | 80px | 4px 8px |
+| Dropdown | 28px | 100px | 4px 8px |
+| Checkbox | 20px | - | - |
+| Slider | 24px | 120px | - |
 
-**布局间距**：
+**Layout Spacing**:
 
 ```
-┌─ 窗口边距: 16px ─────────────────────────────────────────────┐
-│  ┌─ 面板 ──────────────────────────────────────────────────┐ │
-│  │  面板内边距: 12px                                        │ │
+┌─ Window margin: 16px ────────────────────────────────────────┐
+│  ┌─ Panel ─────────────────────────────────────────────────┐ │
+│  │  Panel padding: 12px                                     │ │
 │  │                                                          │ │
-│  │  标签  [输入框]     ← 标签与输入框间距: 8px              │ │
-│  │                     ← 行间距: 12px                       │ │
-│  │  标签  [输入框]                                          │ │
-│  │                     ← 按钮组上方间距: 16px               │ │
-│  │  [按钮1] [按钮2]    ← 按钮间距: 8px                      │ │
+│  │  Label  [Input]     ← Label to input spacing: 8px        │ │
+│  │                     ← Row spacing: 12px                  │ │
+│  │  Label  [Input]                                          │ │
+│  │                     ← Spacing above button group: 16px   │ │
+│  │  [Button1] [Button2] ← Button spacing: 8px               │ │
 │  │                                                          │ │
 │  └──────────────────────────────────────────────────────────┘ │
-│                        ← 面板间距: 16px                       │
-│  ┌─ 面板 ──────────────────────────────────────────────────┐ │
+│                        ← Panel spacing: 16px                  │
+│  ┌─ Panel ─────────────────────────────────────────────────┐ │
 │  │  ...                                                     │ │
 │  └──────────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-##### 3.5.7.4 控件样式
+##### 3.5.7.4 Control Styles
 
-**按钮样式**：
+**Button Styles**:
 
 ```css
-/* 主要按钮 */
+/* Primary button */
 QPushButton#primary {
     background-color: #1976D2;
     color: white;
@@ -1032,7 +1034,7 @@ QPushButton#primary:pressed {
     background-color: #0D47A1;
 }
 
-/* 急停按钮 */
+/* E-stop button */
 QPushButton#emergency {
     background-color: #F44336;
     color: white;
@@ -1043,7 +1045,7 @@ QPushButton#emergency {
 }
 ```
 
-**输入框样式**：
+**Input Field Styles**:
 
 ```css
 QLineEdit, QSpinBox, QDoubleSpinBox {
@@ -1064,7 +1066,7 @@ QLineEdit:disabled {
 }
 ```
 
-**数值显示样式**：
+**Numeric Display Styles**:
 
 ```css
 QLabel#value {
@@ -1083,567 +1085,567 @@ QLabel#value-large {
 }
 ```
 
-##### 3.5.7.5 响应式设计
+##### 3.5.7.5 Responsive Design
 
-**最小窗口尺寸**：1024 × 768 px
+**Minimum Window Size**: 1024 × 768 px
 
-**推荐窗口尺寸**：1280 × 800 px
+**Recommended Window Size**: 1280 × 800 px
 
-**自适应规则**：
+**Adaptive Rules**:
 
-| 窗口宽度 | 布局调整 |
+| Window Width | Layout Adjustment |
 |----------|----------|
-| < 1024px | 显示滚动条 |
-| 1024-1280px | 标准布局 |
-| 1280-1600px | 曲线区域扩展 |
-| > 1600px | 面板宽度固定，曲线区域扩展 |
+| < 1024px | Show scrollbars |
+| 1024-1280px | Standard layout |
+| 1280-1600px | Chart area expands |
+| > 1600px | Panel width fixed, chart area expands |
 
-##### 3.5.7.6 无障碍设计
+##### 3.5.7.6 Accessibility Design
 
-- 所有可交互元素支持键盘导航 (Tab 键)
-- 重要操作按钮有足够的点击区域 (最小 44×44 px)
-- 颜色对比度符合 WCAG 2.1 AA 标准
-- 状态变化不仅依赖颜色，同时有文字/图标提示
-- 支持系统高对比度模式
+- All interactive elements support keyboard navigation (Tab key)
+- Important operation buttons have sufficient click areas (minimum 44×44 px)
+- Color contrast meets WCAG 2.1 AA standard
+- State changes do not rely solely on color; text/icon indicators are also provided
+- Supports system high-contrast mode
 
 ---
 
-## 4. 非功能需求
+## 4. Non-functional Requirements
 
-### 4.1 可测试性
-- 服务模块支持 headless 模式运行
-- 提供单元测试框架
-- 支持模拟串口测试
-- 提供测试用例和测试脚本
+### 4.1 Testability
+- Service module supports headless mode operation
+- Provides a unit testing framework
+- Supports simulated serial port testing
+- Provides test cases and test scripts
 
-### 4.2 可扩展性
-- 模块化设计，便于添加新功能
-- 支持多电机控制扩展
-- 支持新的运行模式扩展
+### 4.2 Extensibility
+- Modular design for easy addition of new features
+- Supports multi-motor control extension
+- Supports new operating mode extensions
 
-### 4.3 可维护性
-- 清晰的代码结构
-- 完善的代码注释
-- 日志记录功能
-- 异常处理机制
+### 4.3 Maintainability
+- Clear code structure
+- Comprehensive code comments
+- Logging functionality
+- Exception handling mechanism
 
-### 4.4 性能要求
-| 指标 | 要求 |
+### 4.4 Performance Requirements
+| Metric | Requirement |
 |------|------|
-| 通信响应时间 | < 100ms |
-| 状态刷新频率 | ≥ 10Hz |
-| 界面响应时间 | < 200ms |
+| Communication response time | < 100ms |
+| Status refresh rate | ≥ 10Hz |
+| Interface response time | < 200ms |
 
 ---
 
-## 5. 目录结构
+## 5. Directory Structure
 
 ```
 servo_motor_control/
-├── servo_service/              # 服务模块 (Layer 1-4)
+├── servo_service/              # Service module (Layer 1-4)
 │   ├── __init__.py
-│   ├── serial_comm/            # Layer 1: 串口通信
+│   ├── serial_comm/            # Layer 1: serial communication
 │   │   ├── __init__.py
-│   │   ├── serial_port.py      # 串口操作类
-│   │   └── port_scanner.py     # 端口扫描
-│   ├── modbus_rtu/             # Layer 2: Modbus 协议
+│   │   ├── serial_port.py      # Serial operation class
+│   │   └── port_scanner.py     # Port scanning
+│   ├── modbus_rtu/             # Layer 2: Modbus protocol
 │   │   ├── __init__.py
-│   │   ├── modbus_client.py    # Modbus 客户端
-│   │   ├── frame_builder.py    # 帧构建
-│   │   ├── frame_parser.py     # 帧解析
-│   │   └── crc.py              # CRC 校验
-│   ├── motor_control/          # Layer 3: 底层电机控制
+│   │   ├── modbus_client.py    # Modbus client
+│   │   ├── frame_builder.py    # Frame construction
+│   │   ├── frame_parser.py     # Frame parsing
+│   │   └── crc.py              # CRC check
+│   ├── motor_control/          # Layer 3: low-level motor control
 │   │   ├── __init__.py
-│   │   ├── motor_controller.py # 底层电机控制器
-│   │   ├── state_machine.py    # CiA402 状态机管理
-│   │   ├── registers.py        # 寄存器地址定义
-│   │   └── constants.py        # 常量定义
-│   ├── high_level_api/         # Layer 4: 高级 API
+│   │   ├── motor_controller.py # Low-level motor controller
+│   │   ├── state_machine.py    # CiA402 state machine management
+│   │   ├── registers.py        # Register address definitions
+│   │   └── constants.py        # Constant definitions
+│   ├── high_level_api/         # Layer 4: high-level API
 │   │   ├── __init__.py
-│   │   ├── motor.py            # 电机高级接口类
-│   │   ├── axis_config.py      # 轴配置定义 (XYG321-A)
-│   │   ├── motion.py           # 运动控制 (位置/速度/力矩)
-│   │   ├── homing.py           # 回零控制
-│   │   ├── io_control.py       # IO 配置与控制
-│   │   ├── limits.py           # 限位开关配置
-│   │   ├── parameters.py       # 参数管理
-│   │   ├── brake.py            # 抱闸控制 (Z 轴)
-│   │   └── events.py           # 事件与回调
-│   └── service.py              # 统一服务接口
-├── app/                        # Layer 5: 应用层
+│   │   ├── motor.py            # Motor high-level API class
+│   │   ├── axis_config.py      # Axis configuration definition (XYG321-A)
+│   │   ├── motion.py           # Motion control (position/velocity/torque)
+│   │   ├── homing.py           # Homing control
+│   │   ├── io_control.py       # IO configuration and control
+│   │   ├── limits.py           # Limit switch configuration
+│   │   ├── parameters.py       # Parameter management
+│   │   ├── brake.py            # Brake control (Z axis)
+│   │   └── events.py           # Events and callbacks
+│   └── service.py              # Unified service interface
+├── app/                        # Layer 5: application layer
 │   ├── __init__.py
-│   ├── main.py                 # 主程序入口
-│   ├── main_window.py          # 主窗口
-│   ├── views/                  # 界面视图
+│   ├── main.py                 # Main program entry
+│   ├── main_window.py          # Main window
+│   ├── views/                  # Interface views
 │   │   ├── __init__.py
-│   │   ├── motor_control_view.py    # 电机控制界面
-│   │   └── modbus_debug_view.py     # Modbus 调试界面
-│   ├── widgets/                # 自定义控件
+│   │   ├── motor_control_view.py    # Motor control interface
+│   │   └── modbus_debug_view.py     # Modbus debug interface
+│   ├── widgets/                # Custom controls
 │   │   ├── __init__.py
-│   │   ├── serial_config.py    # 串口配置控件
-│   │   ├── axis_selector.py    # 轴选择控件 (X/Y/Z)
-│   │   ├── axis_info_panel.py  # 轴参数信息面板
-│   │   ├── status_panel.py     # 状态面板
-│   │   ├── jog_panel.py        # 点动控制面板
-│   │   ├── position_panel.py   # 位置控制面板
-│   │   ├── velocity_panel.py   # 速度控制面板
-│   │   ├── homing_panel.py     # 回零控制面板
-│   │   └── plot_widget.py      # 曲线绘图控件
-│   └── resources/              # 资源文件
+│   │   ├── serial_config.py    # Serial configuration control
+│   │   ├── axis_selector.py    # Axis selection control (X/Y/Z)
+│   │   ├── axis_info_panel.py  # Axis parameter info panel
+│   │   ├── status_panel.py     # Status panel
+│   │   ├── jog_panel.py        # Jog control panel
+│   │   ├── position_panel.py   # Position control panel
+│   │   ├── velocity_panel.py   # Velocity control panel
+│   │   ├── homing_panel.py     # Homing control panel
+│   │   └── plot_widget.py      # Curve plotting control
+│   └── resources/              # Resource files
 │       ├── icons/
 │       └── styles/
-├── tests/                      # 测试代码
+├── tests/                      # Test code
 │   ├── __init__.py
 │   ├── test_serial_comm.py
 │   ├── test_modbus_rtu.py
 │   ├── test_motor_control.py
-│   ├── test_high_level_api.py  # 高级 API 测试
-│   └── test_headless.py        # Headless 模式测试
-├── docs/                       # 文档
-│   ├── requirements.md         # 需求文档
-│   ├── api_reference.md        # API 参考
-│   └── user_guide.md           # 用户指南
-├── examples/                   # 示例代码
-│   ├── headless_example.py     # Headless 使用示例
-│   ├── motion_example.py       # 运动控制示例
-│   ├── homing_example.py       # 回零示例
-│   ├── multi_axis_example.py   # 多轴控制示例 (XYG321-A)
-│   ├── z_axis_brake_example.py # Z 轴抱闸控制示例
-│   └── integration_example.py  # 集成示例
-├── requirements.txt            # Python 依赖
-├── setup.py                    # 安装脚本
-└── README.md                   # 项目说明
+│   ├── test_high_level_api.py  # High-level API tests
+│   └── test_headless.py        # Headless mode tests
+├── docs/                       # Documentation
+│   ├── requirements.md         # Requirements document
+│   ├── api_reference.md        # API reference
+│   └── user_guide.md           # User guide
+├── examples/                   # Example code
+│   ├── headless_example.py     # Headless usage example
+│   ├── motion_example.py       # Motion control example
+│   ├── homing_example.py       # Homing example
+│   ├── multi_axis_example.py   # Multi-axis control example (XYG321-A)
+│   ├── z_axis_brake_example.py # Z-axis brake control example
+│   └── integration_example.py  # Integration example
+├── requirements.txt            # Python dependencies
+├── setup.py                    # Installation script
+└── README.md                   # Project description
 ```
 
 ---
 
-## 6. 接口设计
+## 6. API Design
 
-### 6.1 Layer 4 高级 API 接口
+### 6.1 Layer 4 High-level API
 
 ```python
 class Motor:
-    """电机高级控制接口类"""
+    """Motor high-level control API class"""
 
     def __init__(self, service: ServoService, axis: Axis = Axis.Z,
                  slave_id: int = None):
         """
-        初始化电机控制实例
+        Initialize a motor control instance
 
         Args:
-            service: ServoService 实例
-            axis: 轴类型 (默认 Z 轴)
-            slave_id: 从站地址 (默认使用轴配置中的地址)
+            service: ServoService instance
+            axis: Axis type (default Z axis)
+            slave_id: Slave address (defaults to the address in the axis config)
         """
         pass
 
-    # ==================== 轴配置 ====================
+    # ==================== Axis Configuration ====================
     def get_axis(self) -> Axis:
-        """获取当前轴类型"""
+        """Get the current axis type"""
         pass
 
     def get_axis_config(self) -> AxisConfig:
-        """获取当前轴配置参数"""
+        """Get the current axis configuration parameters"""
         pass
 
     def get_max_velocity(self) -> float:
-        """获取当前轴最大速度 (mm/s)"""
+        """Get the maximum speed of the current axis (mm/s)"""
         pass
 
     def get_stroke_range(self) -> Tuple[float, float]:
-        """获取当前轴行程范围 (min, max) mm"""
+        """Get the stroke range of the current axis (min, max) mm"""
         pass
 
     def get_ball_screw_lead(self) -> float:
-        """获取丝杠导程 (mm)"""
+        """Get the ball screw lead (mm)"""
         pass
 
     def has_brake(self) -> bool:
-        """判断当前轴是否有抱闸"""
+        """Determine whether the current axis has a brake"""
         pass
 
     def release_brake(self) -> bool:
-        """释放抱闸 (仅 Z 轴)"""
+        """Release the brake (Z axis only)"""
         pass
 
     def engage_brake(self) -> bool:
-        """锁定抱闸 (仅 Z 轴)"""
+        """Engage the brake (Z axis only)"""
         pass
 
-    # ==================== 使能控制 ====================
+    # ==================== Enable Control ====================
     def enable(self) -> bool:
-        """使能电机 (自动完成 CiA402 状态机转换)"""
+        """Enable the motor (automatically completes CiA402 state machine transitions)"""
         pass
 
     def disable(self) -> bool:
-        """去使能电机"""
+        """Disable the motor"""
         pass
 
     def is_enabled(self) -> bool:
-        """查询使能状态"""
+        """Query enable status"""
         pass
 
     def reset_fault(self) -> bool:
-        """故障复位"""
+        """Fault reset"""
         pass
 
     def emergency_stop(self) -> bool:
-        """急停"""
+        """Emergency stop"""
         pass
 
-    # ==================== 运动方向控制 ====================
+    # ==================== Motion Direction Control ====================
     def jog_forward(self, velocity: int) -> bool:
         """
-        正向点动/连续正转
+        Forward jog/continuous forward rotation
 
         Args:
-            velocity: 速度 (rpm)
+            velocity: Speed (rpm)
         """
         pass
 
     def jog_reverse(self, velocity: int) -> bool:
         """
-        反向点动/连续反转
+        Reverse jog/continuous reverse rotation
 
         Args:
-            velocity: 速度 (rpm), 正值
+            velocity: Speed (rpm), positive value
         """
         pass
 
     def stop(self) -> bool:
-        """停止运动 (减速停止)"""
+        """Stop motion (decelerate to stop)"""
         pass
 
     def quick_stop(self) -> bool:
-        """快速停止"""
+        """Quick stop"""
         pass
 
-    # ==================== 运行模式 ====================
+    # ==================== Operating Mode ====================
     def set_position_mode(self) -> bool:
-        """设置为位置模式 (Profile Position)"""
+        """Set to position mode (Profile Position)"""
         pass
 
     def set_velocity_mode(self) -> bool:
-        """设置为速度模式 (Profile Velocity)"""
+        """Set to velocity mode (Profile Velocity)"""
         pass
 
     def set_torque_mode(self) -> bool:
-        """设置为力矩模式 (Profile Torque)"""
+        """Set to torque mode (Profile Torque)"""
         pass
 
     def set_homing_mode(self) -> bool:
-        """设置为回零模式"""
+        """Set to homing mode"""
         pass
 
     def get_current_mode(self) -> OperationMode:
-        """获取当前运行模式"""
+        """Get the current operating mode"""
         pass
 
-    # ==================== 位置控制 ====================
+    # ==================== Position Control ====================
     def move_absolute(self, position: int, velocity: int = None,
                       acceleration: int = None) -> bool:
         """
-        绝对位置移动
+        Absolute position move
 
         Args:
-            position: 目标位置 (用户单位)
-            velocity: 速度 (用户单位/s), None 使用默认值
-            acceleration: 加速度 (用户单位/s²), None 使用默认值
+            position: Target position (user units)
+            velocity: Speed (user units/s), None uses the default value
+            acceleration: Acceleration (user units/s²), None uses the default value
         """
         pass
 
     def move_relative(self, distance: int, velocity: int = None,
                       acceleration: int = None) -> bool:
         """
-        相对位置移动
+        Relative position move
 
         Args:
-            distance: 移动距离 (用户单位), 正值正向, 负值反向
-            velocity: 速度 (用户单位/s)
-            acceleration: 加速度 (用户单位/s²)
+            distance: Distance to move (user units), positive = forward, negative = reverse
+            velocity: Speed (user units/s)
+            acceleration: Acceleration (user units/s²)
         """
         pass
 
     def get_current_position(self) -> int:
-        """获取当前位置 (用户单位)"""
+        """Get the current position (user units)"""
         pass
 
     def set_position_zero(self) -> bool:
-        """设置当前位置为零点"""
+        """Set the current position as the zero point"""
         pass
 
     def is_in_position(self) -> bool:
-        """判断是否到达目标位置"""
+        """Determine whether the target position is reached"""
         pass
 
     def wait_for_position_reached(self, timeout: float = 30.0) -> bool:
         """
-        等待位置到达
+        Wait for the position to be reached
 
         Args:
-            timeout: 超时时间 (秒)
+            timeout: Timeout (seconds)
 
         Returns:
-            True 如果到达, False 如果超时
+            True if reached, False if timed out
         """
         pass
 
-    # ==================== 速度控制 ====================
+    # ==================== Velocity Control ====================
     def set_velocity(self, velocity: int) -> bool:
         """
-        设置目标速度
+        Set the target velocity
 
         Args:
-            velocity: 目标速度 (rpm), 正值正转, 负值反转
+            velocity: Target velocity (rpm), positive = forward, negative = reverse
         """
         pass
 
     def set_acceleration(self, acceleration: int) -> bool:
-        """设置加速度 (ms, 从 0 加速到 1000rpm 所需时间)"""
+        """Set acceleration (ms, time required to accelerate from 0 to 1000rpm)"""
         pass
 
     def set_deceleration(self, deceleration: int) -> bool:
-        """设置减速度 (ms)"""
+        """Set deceleration (ms)"""
         pass
 
     def get_current_velocity(self) -> int:
-        """获取当前速度 (rpm)"""
+        """Get the current velocity (rpm)"""
         pass
 
-    # ==================== 力矩控制 ====================
+    # ==================== Torque Control ====================
     def set_torque(self, torque: int) -> bool:
         """
-        设置目标力矩
+        Set the target torque
 
         Args:
-            torque: 目标力矩 (0.1% 额定力矩)
+            torque: Target torque (0.1% of rated torque)
         """
         pass
 
     def set_torque_limit(self, positive: int, negative: int) -> bool:
         """
-        设置力矩限制
+        Set torque limits
 
         Args:
-            positive: 正向力矩限制 (0.1%)
-            negative: 反向力矩限制 (0.1%)
+            positive: Positive torque limit (0.1%)
+            negative: Negative torque limit (0.1%)
         """
         pass
 
     def get_current_torque(self) -> int:
-        """获取当前力矩 (0.1%)"""
+        """Get the current torque (0.1%)"""
         pass
 
-    # ==================== 回零控制 ====================
+    # ==================== Homing Control ====================
     def start_homing(self, method: int = 20) -> bool:
         """
-        开始回零
+        Start homing
 
         Args:
-            method: 回零方式 (17-45)
+            method: Homing method (17-45)
         """
         pass
 
     def set_homing_velocity(self, high_speed: int, low_speed: int) -> bool:
         """
-        设置回零速度
+        Set homing speeds
 
         Args:
-            high_speed: 高速寻找开关 (用户单位/s)
-            low_speed: 低速寻找零点 (用户单位/s)
+            high_speed: High speed to find the switch (user units/s)
+            low_speed: Low speed to find the zero point (user units/s)
         """
         pass
 
     def set_homing_acceleration(self, acceleration: int) -> bool:
-        """设置回零加速度"""
+        """Set homing acceleration"""
         pass
 
     def set_home_offset(self, offset: int) -> bool:
-        """设置原点偏移"""
+        """Set home offset"""
         pass
 
     def is_homing_completed(self) -> bool:
-        """判断回零是否完成"""
+        """Determine whether homing is complete"""
         pass
 
     def wait_for_homing_done(self, timeout: float = 60.0) -> bool:
-        """等待回零完成"""
+        """Wait for homing to complete"""
         pass
 
-    # ==================== 限位开关配置 ====================
+    # ==================== Limit Switch Configuration ====================
     def set_positive_limit_switch(self, di_number: int, logic: int = 0) -> bool:
         """
-        设置正向限位开关
+        Set the positive limit switch
 
         Args:
-            di_number: DI 端口号 (1-3)
-            logic: 逻辑 (0=常闭, 1=常开)
+            di_number: DI port number (1-3)
+            logic: Logic (0=normally closed, 1=normally open)
         """
         pass
 
     def set_negative_limit_switch(self, di_number: int, logic: int = 0) -> bool:
-        """设置负向限位开关"""
+        """Set the negative limit switch"""
         pass
 
     def set_home_switch(self, di_number: int, logic: int = 0) -> bool:
-        """设置原点开关"""
+        """Set the home switch"""
         pass
 
     def enable_software_limit(self, min_pos: int, max_pos: int) -> bool:
-        """启用软件限位"""
+        """Enable software limit"""
         pass
 
     def disable_software_limit(self) -> bool:
-        """禁用软件限位"""
+        """Disable software limit"""
         pass
 
     def get_limit_switch_status(self) -> Dict[str, bool]:
-        """获取限位开关状态"""
+        """Get limit switch status"""
         pass
 
-    # ==================== 状态查询 ====================
+    # ==================== Status Query ====================
     def get_status(self) -> MotorStatus:
-        """获取电机综合状态"""
+        """Get comprehensive motor status"""
         pass
 
     def get_fault_code(self) -> int:
-        """获取当前故障代码"""
+        """Get the current fault code"""
         pass
 
     def get_fault_history(self) -> List[int]:
-        """获取故障历史 (最近 16 条)"""
+        """Get fault history (most recent 16 entries)"""
         pass
 
     def get_temperature(self) -> int:
-        """获取驱动器温度 (°C)"""
+        """Get the drive temperature (°C)"""
         pass
 
     def get_bus_voltage(self) -> float:
-        """获取母线电压 (V)"""
+        """Get the bus voltage (V)"""
         pass
 
     def is_fault(self) -> bool:
-        """判断是否处于故障状态"""
+        """Determine whether in fault state"""
         pass
 
     def is_running(self) -> bool:
-        """判断电机是否正在运行"""
+        """Determine whether the motor is running"""
         pass
 
-    # ==================== 参数管理 ====================
+    # ==================== Parameter Management ====================
     def save_parameters(self) -> bool:
-        """保存参数到 EEPROM"""
+        """Save parameters to EEPROM"""
         pass
 
     def restore_factory_defaults(self) -> bool:
-        """恢复出厂设置"""
+        """Restore factory defaults"""
         pass
 
-    # ==================== 回调与事件 ====================
+    # ==================== Callbacks and Events ====================
     def on_position_reached(self, callback: Callable) -> None:
-        """注册位置到达回调"""
+        """Register a position reached callback"""
         pass
 
     def on_fault_occurred(self, callback: Callable[[int], None]) -> None:
-        """注册故障发生回调"""
+        """Register a fault occurred callback"""
         pass
 
     def on_homing_completed(self, callback: Callable) -> None:
-        """注册回零完成回调"""
+        """Register a homing completed callback"""
         pass
 
     def on_limit_triggered(self, callback: Callable[[str], None]) -> None:
-        """注册限位触发回调"""
+        """Register a limit triggered callback"""
         pass
 ```
 
-### 6.2 服务模块统一接口
+### 6.2 Service Module Unified Interface
 
 ```python
 class ServoService:
-    """伺服电机服务类 - 底层统一接口"""
+    """Servo motor service class - low-level unified interface"""
 
-    # 连接管理
+    # Connection management
     def connect(self, port: str, baudrate: int = 115200) -> bool
     def disconnect(self) -> None
     def is_connected(self) -> bool
 
-    # Modbus 底层操作
+    # Modbus low-level operations
     def read_registers(self, slave_id: int, address: int, count: int) -> List[int]
     def write_register(self, slave_id: int, address: int, value: int) -> bool
     def write_registers(self, slave_id: int, address: int, values: List[int]) -> bool
 
-    # 获取高级电机接口 (按从站地址)
+    # Get high-level motor API (by slave address)
     def get_motor(self, slave_id: int = 1) -> Motor:
-        """获取指定从站的 Motor 高级接口实例"""
+        """Get the Motor high-level API instance for the specified slave"""
         pass
 
-    # 获取高级电机接口 (按轴类型)
+    # Get high-level motor API (by axis type)
     def get_motor_by_axis(self, axis: Axis = Axis.Z) -> Motor:
         """
-        获取指定轴的 Motor 高级接口实例
+        Get the Motor high-level API instance for the specified axis
 
         Args:
-            axis: 轴类型 (默认 Z 轴)
+            axis: Axis type (default Z axis)
 
         Returns:
-            该轴对应的 Motor 实例 (使用轴配置中的默认从站地址)
+            The Motor instance for that axis (using the default slave address from the axis config)
         """
         pass
 
-    # 获取所有轴
+    # Get all axes
     def get_all_motors(self) -> Dict[Axis, Motor]:
-        """获取所有轴的 Motor 实例"""
+        """Get Motor instances for all axes"""
         pass
 
-    # 获取轴配置
+    # Get axis configuration
     def get_axis_config(self, axis: Axis) -> AxisConfig:
-        """获取指定轴的配置参数"""
+        """Get the configuration parameters for the specified axis"""
         pass
 ```
 
-### 6.3 Headless 模式使用示例
+### 6.3 Headless Mode Usage Examples
 
-#### 6.3.1 单轴控制示例 (Z 轴默认)
+#### 6.3.1 Single-Axis Control Example (Z axis default)
 
 ```python
 from servo_service import ServoService
 from servo_service.high_level_api import Axis
 
-# 创建服务实例
+# Create a service instance
 service = ServoService()
 
-# 连接电机
+# Connect to the motor
 service.connect('/dev/ttyUSB0', 115200)
 
-# 获取 Z 轴电机 (默认)
-motor_z = service.get_motor_by_axis(Axis.Z)  # 或 service.get_motor_by_axis() 默认 Z 轴
+# Get the Z-axis motor (default)
+motor_z = service.get_motor_by_axis(Axis.Z)  # or service.get_motor_by_axis() defaults to Z axis
 
-# 查看轴配置
+# View axis configuration
 config = motor_z.get_axis_config()
-print(f"轴: {config.axis.value}")
-print(f"型号: {config.model}")
-print(f"最大速度: {config.max_velocity} mm/s")
-print(f"行程范围: {config.stroke_min} ~ {config.stroke_max} mm")
-print(f"有抱闸: {config.has_brake}")
+print(f"Axis: {config.axis.value}")
+print(f"Model: {config.model}")
+print(f"Max speed: {config.max_velocity} mm/s")
+print(f"Stroke range: {config.stroke_min} ~ {config.stroke_max} mm")
+print(f"Has brake: {config.has_brake}")
 
-# 使能电机 (Z 轴有抱闸，会自动释放)
+# Enable the motor (Z axis has a brake, which is released automatically)
 motor_z.enable()
 
-# 设置位置模式并移动
+# Set position mode and move
 motor_z.set_position_mode()
 motor_z.move_absolute(position=10000, velocity=1000, acceleration=5000)
 
-# 等待到达
+# Wait for arrival
 if motor_z.wait_for_position_reached(timeout=10.0):
-    print("位置到达!")
+    print("Position reached!")
 
-# 正向点动
+# Forward jog
 motor_z.jog_forward(velocity=500)
 time.sleep(2)
 motor_z.stop()
 
-# 回零操作
+# Homing operation
 motor_z.set_homing_mode()
 motor_z.set_positive_limit_switch(di_number=1, logic=0)
 motor_z.set_negative_limit_switch(di_number=2, logic=0)
@@ -1651,71 +1653,71 @@ motor_z.set_home_switch(di_number=3, logic=0)
 motor_z.start_homing(method=20)
 motor_z.wait_for_homing_done(timeout=60.0)
 
-# 读取状态
+# Read status
 status = motor_z.get_status()
 print(f"Position: {status.position}, Velocity: {status.velocity}")
 print(f"Temperature: {motor_z.get_temperature()}°C")
 print(f"Bus Voltage: {motor_z.get_bus_voltage()}V")
 
-# 保存参数并断开
+# Save parameters and disconnect
 motor_z.save_parameters()
-motor_z.disable()  # Z 轴去使能时会自动锁定抱闸
+motor_z.disable()  # Disabling the Z axis automatically engages the brake
 service.disconnect()
 ```
 
-#### 6.3.2 多轴控制示例
+#### 6.3.2 Multi-Axis Control Example
 
 ```python
 from servo_service import ServoService
 from servo_service.high_level_api import Axis
 
-# 创建服务实例并连接
+# Create a service instance and connect
 service = ServoService()
 service.connect('/dev/ttyUSB0', 115200)
 
-# 获取所有轴
-motor_x = service.get_motor_by_axis(Axis.X)  # 从站地址 1
-motor_y = service.get_motor_by_axis(Axis.Y)  # 从站地址 2
-motor_z = service.get_motor_by_axis(Axis.Z)  # 从站地址 3
+# Get all axes
+motor_x = service.get_motor_by_axis(Axis.X)  # slave address 1
+motor_y = service.get_motor_by_axis(Axis.Y)  # slave address 2
+motor_z = service.get_motor_by_axis(Axis.Z)  # slave address 3
 
-# 或者一次性获取所有轴
+# Or get all axes at once
 motors = service.get_all_motors()  # {Axis.X: motor_x, Axis.Y: motor_y, Axis.Z: motor_z}
 
-# 使能所有轴
+# Enable all axes
 for axis, motor in motors.items():
     config = motor.get_axis_config()
-    print(f"使能 {axis.value} 轴 (从站 {config.slave_id})...")
+    print(f"Enabling {axis.value} axis (slave {config.slave_id})...")
     motor.enable()
 
-# 各轴移动到指定位置 (考虑各轴行程限制)
+# Move each axis to a specified position (considering each axis's stroke limits)
 motor_x.set_position_mode()
-motor_x.move_absolute(position=500, velocity=800)  # X轴最大 1000mm/s
+motor_x.move_absolute(position=500, velocity=800)  # X axis max 1000mm/s
 
 motor_y.set_position_mode()
-motor_y.move_absolute(position=200, velocity=400)  # Y轴最大 500mm/s
+motor_y.move_absolute(position=200, velocity=400)  # Y axis max 500mm/s
 
 motor_z.set_position_mode()
-motor_z.move_absolute(position=50, velocity=300)   # Z轴最大 500mm/s
+motor_z.move_absolute(position=50, velocity=300)   # Z axis max 500mm/s
 
-# 等待所有轴到位
+# Wait for all axes to reach position
 for axis, motor in motors.items():
     motor.wait_for_position_reached(timeout=30.0)
-    print(f"{axis.value} 轴到位")
+    print(f"{axis.value} axis in position")
 
-# 读取各轴状态
+# Read the status of each axis
 for axis, motor in motors.items():
     config = motor.get_axis_config()
     pos = motor.get_current_position()
-    print(f"{axis.value} 轴位置: {pos} (行程范围: {config.stroke_min}~{config.stroke_max} mm)")
+    print(f"{axis.value} axis position: {pos} (stroke range: {config.stroke_min}~{config.stroke_max} mm)")
 
-# 去使能所有轴
+# Disable all axes
 for motor in motors.values():
     motor.disable()
 
 service.disconnect()
 ```
 
-#### 6.3.3 Z 轴抱闸控制示例
+#### 6.3.3 Z-Axis Brake Control Example
 
 ```python
 from servo_service import ServoService
@@ -1724,44 +1726,44 @@ from servo_service.high_level_api import Axis
 service = ServoService()
 service.connect('/dev/ttyUSB0', 115200)
 
-# 获取 Z 轴
+# Get the Z axis
 motor_z = service.get_motor_by_axis(Axis.Z)
 
-# 检查是否有抱闸
+# Check whether it has a brake
 if motor_z.has_brake():
-    print("Z 轴配有抱闸")
+    print("Z axis is equipped with a brake")
 
-    # 使能时自动释放抱闸
+    # Brake is released automatically on enable
     motor_z.enable()
 
-    # 进行定位操作
+    # Perform a positioning operation
     motor_z.set_position_mode()
     motor_z.move_absolute(position=80, velocity=200)
     motor_z.wait_for_position_reached()
 
-    # 手动锁定抱闸 (不去使能)
+    # Manually engage the brake (without disabling)
     motor_z.engage_brake()
-    print("抱闸已锁定，电机仍保持使能")
+    print("Brake engaged, motor remains enabled")
 
-    # 手动释放抱闸
+    # Manually release the brake
     motor_z.release_brake()
-    print("抱闸已释放")
+    print("Brake released")
 
-    # 去使能 (自动锁定抱闸)
+    # Disable (brake engages automatically)
     motor_z.disable()
-    print("电机去使能，抱闸自动锁定")
+    print("Motor disabled, brake engaged automatically")
 
 service.disconnect()
 ```
 
-### 6.4 数据类型定义
+### 6.4 Data Type Definitions
 
 ```python
 from dataclasses import dataclass
 from enum import IntEnum
 
 class OperationMode(IntEnum):
-    """运行模式"""
+    """Operating mode"""
     PROFILE_POSITION = 0x01
     VELOCITY_MODE = 0x02
     PROFILE_VELOCITY = 0x03
@@ -1773,7 +1775,7 @@ class OperationMode(IntEnum):
     CST = 0x0A
 
 class DIFunction(IntEnum):
-    """数字输入功能"""
+    """Digital input function"""
     UNDEFINED = 0
     MOTOR_ENABLE = 1
     ALARM_RESET = 2
@@ -1785,7 +1787,7 @@ class DIFunction(IntEnum):
     SET_ORIGIN = 33
 
 class DILogic(IntEnum):
-    """数字输入逻辑"""
+    """Digital input logic"""
     ACTIVE_LOW = 0
     ACTIVE_HIGH = 1
     RISING_EDGE = 2
@@ -1793,29 +1795,29 @@ class DILogic(IntEnum):
     BOTH_EDGES = 4
 
 class Axis(Enum):
-    """轴类型"""
+    """Axis type"""
     X = "X"
     Y = "Y"
     Z = "Z"
 
 @dataclass
 class AxisConfig:
-    """轴配置参数"""
-    axis: Axis                    # 轴类型
-    model: str                    # 型号 (CFG4/CFG5/CFG8)
-    motor_power: int              # 电机功率 (W)
-    has_brake: bool               # 是否有抱闸
-    ball_screw_lead: float        # 丝杠导程 (mm)
-    max_velocity: float           # 最大速度 (mm/s)
-    stroke_min: float             # 最小行程 (mm)
-    stroke_max: float             # 最大行程 (mm)
-    positioning_accuracy: float   # 定位精度 (mm)
-    repeat_accuracy: float        # 重复定位精度 (mm)
-    max_payload_horizontal: float # 水平最大负载 (kg)
-    max_payload_vertical: float   # 垂直最大负载 (kg)
-    slave_id: int                 # 默认从站地址
+    """Axis configuration parameters"""
+    axis: Axis                    # Axis type
+    model: str                    # Model (CFG4/CFG5/CFG8)
+    motor_power: int              # Motor power (W)
+    has_brake: bool               # Whether it has a brake
+    ball_screw_lead: float        # Ball screw lead (mm)
+    max_velocity: float           # Max speed (mm/s)
+    stroke_min: float             # Minimum stroke (mm)
+    stroke_max: float             # Maximum stroke (mm)
+    positioning_accuracy: float   # Positioning accuracy (mm)
+    repeat_accuracy: float        # Repeatability (mm)
+    max_payload_horizontal: float # Max horizontal load (kg)
+    max_payload_vertical: float   # Max vertical load (kg)
+    slave_id: int                 # Default slave address
 
-# 预定义轴配置 (XYG321-A)
+# Predefined axis configurations (XYG321-A)
 AXIS_CONFIGS = {
     Axis.X: AxisConfig(
         axis=Axis.X,
@@ -1851,7 +1853,7 @@ AXIS_CONFIGS = {
         axis=Axis.Z,
         model="CFG4",
         motor_power=100,
-        has_brake=True,  # Z轴有抱闸
+        has_brake=True,  # Z axis has a brake
         ball_screw_lead=10.0,
         max_velocity=500.0,
         stroke_min=50.0,
@@ -1866,83 +1868,83 @@ AXIS_CONFIGS = {
 
 @dataclass
 class MotorStatus:
-    """电机状态"""
-    enabled: bool           # 使能状态
-    fault: bool             # 故障状态
-    running: bool           # 运行状态
-    in_position: bool       # 到位状态
-    homing_done: bool       # 回零完成
-    position: int           # 当前位置
-    velocity: int           # 当前速度
-    torque: int             # 当前力矩
-    state_machine: int      # 状态机状态
-    fault_code: int         # 故障代码
+    """Motor status"""
+    enabled: bool           # Enable status
+    fault: bool             # Fault status
+    running: bool           # Running status
+    in_position: bool       # In-position status
+    homing_done: bool       # Homing complete
+    position: int           # Current position
+    velocity: int           # Current velocity
+    torque: int             # Current torque
+    state_machine: int      # State machine status
+    fault_code: int         # Fault code
 ```
 
 ---
 
-## 7. 依赖项
+## 7. Dependencies
 
-### 7.1 Python 包
+### 7.1 Python Packages
 
 ```
 pyqt5>=5.15.0
 pyserial>=3.5
-pyqtgraph>=0.12.0      # 实时曲线绘制
-numpy>=1.20.0          # 数据处理
+pyqtgraph>=0.12.0      # Real-time curve plotting
+numpy>=1.20.0          # Data processing
 ```
 
-### 7.2 开发依赖
+### 7.2 Development Dependencies
 
 ```
-pytest>=7.0.0          # 单元测试
-pytest-qt>=4.0.0       # PyQt 测试
-black>=22.0.0          # 代码格式化
-mypy>=0.950            # 类型检查
+pytest>=7.0.0          # Unit testing
+pytest-qt>=4.0.0       # PyQt testing
+black>=22.0.0          # Code formatting
+mypy>=0.950            # Type checking
 ```
 
 ---
 
-## 8. 开发计划
+## 8. Development Plan
 
-### Phase 1: 基础框架
-- [ ] 项目结构搭建
-- [ ] Layer 1 串口通信实现
-- [ ] Layer 2 Modbus 协议实现
-- [ ] 单元测试框架
+### Phase 1: Basic Framework
+- [ ] Project structure setup
+- [ ] Layer 1 serial communication implementation
+- [ ] Layer 2 Modbus protocol implementation
+- [ ] Unit testing framework
 
-### Phase 2: 底层电机控制
-- [ ] Layer 3 底层电机控制实现
-- [ ] CiA402 状态机管理
-- [ ] 寄存器读写封装
+### Phase 2: Low-level Motor Control
+- [ ] Layer 3 low-level motor control implementation
+- [ ] CiA402 state machine management
+- [ ] Register read/write encapsulation
 
-### Phase 3: 高级 API
-- [ ] Layer 4 高级 API 实现
-- [ ] 使能/去能控制
-- [ ] 正转/反转/点动控制
-- [ ] 位置/速度/力矩控制封装
-- [ ] 回零控制封装
-- [ ] 限位开关配置
-- [ ] 服务模块封装
-- [ ] Headless 测试
+### Phase 3: High-level API
+- [ ] Layer 4 high-level API implementation
+- [ ] Enable/disable control
+- [ ] Forward/reverse/jog control
+- [ ] Position/velocity/torque control encapsulation
+- [ ] Homing control encapsulation
+- [ ] Limit switch configuration
+- [ ] Service module encapsulation
+- [ ] Headless testing
 
-### Phase 4: 应用界面
-- [ ] 主窗口框架
-- [ ] Modbus 调试界面
-- [ ] 电机控制界面
-- [ ] 实时监控功能
+### Phase 4: Application Interface
+- [ ] Main window framework
+- [ ] Modbus debug interface
+- [ ] Motor control interface
+- [ ] Real-time monitoring functionality
 
-### Phase 5: 完善优化
-- [ ] 错误处理完善
-- [ ] 性能优化
-- [ ] 文档完善
-- [ ] 打包发布
+### Phase 5: Refinement and Optimization
+- [ ] Error handling refinement
+- [ ] Performance optimization
+- [ ] Documentation refinement
+- [ ] Packaging and release
 
 ---
 
-## 9. 修订历史
+## 9. Revision History
 
-| 版本 | 日期 | 修订内容 | 作者 |
+| Version | Date | Revision Content | Author |
 |------|------|----------|------|
-| 1.0 | 2026-01-09 | 初始版本 | - |
-| 1.1 | 2026-01-09 | 添加多轴支持 (XYG321-A X/Y/Z)，默认 Z 轴，添加轴配置、抱闸控制 | - |
+| 1.0 | 2026-01-09 | Initial version | - |
+| 1.1 | 2026-01-09 | Added multi-axis support (XYG321-A X/Y/Z), default Z axis, added axis configuration and brake control | - |

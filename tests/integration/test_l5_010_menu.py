@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-TC-L5-010: 菜单功能测试
+TC-L5-010: Menu functionality test
 
-测试主窗口的菜单功能:
-- 文件菜单 (退出)
-- 连接菜单 (连接/断开)
-- 控制菜单 (使能/禁用/停止/快速停止/回零)
-- 帮助菜单 (关于)
+Test the main window menu functionality:
+- File menu (Exit)
+- Connection menu (Connect/Disconnect)
+- Control menu (Enable/Disable/Stop/Quick Stop/Home)
+- Help menu (About)
 """
 
 import sys
@@ -16,128 +16,128 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QAction, QMenu, QMenuBar
 
-# 添加项目路径
+# Add project path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
 
 from app.main_window import MainWindow
 
 
 def run_test():
-    """执行测试"""
+    """Run the test"""
     app = QApplication(sys.argv)
 
     print("=" * 60)
-    print("TC-L5-010: 菜单功能测试")
+    print("TC-L5-010: Menu functionality test")
     print("=" * 60)
 
     test_results = []
 
-    # 创建主窗口
+    # Create main window
     window = MainWindow()
     window.show()
 
-    # 处理事件
+    # Process events
     QApplication.processEvents()
     time.sleep(0.5)
 
-    # ==================== 测试1: 检查菜单栏 ====================
-    print("\n[测试1] 检查菜单栏...")
+    # ==================== Test 1: Check menu bar ====================
+    print("\n[Test 1] Check menu bar...")
 
     menubar = window.menuBar()
     if menubar:
-        print(f"  ✓ 菜单栏存在")
+        print(f"  ✓ Menu bar exists")
 
-        # 获取所有菜单
+        # Get all menus
         menus = []
         for action in menubar.actions():
             if action.menu():
                 menus.append(action.text())
 
-        print(f"  菜单项: {menus}")
-        test_results.append(("检查菜单栏", len(menus) >= 4))
+        print(f"  Menu items: {menus}")
+        test_results.append(("Check menu bar", len(menus) >= 4))
     else:
-        print(f"  ✗ 菜单栏不存在")
-        test_results.append(("检查菜单栏", False))
+        print(f"  ✗ Menu bar does not exist")
+        test_results.append(("Check menu bar", False))
 
-    # ==================== 测试2: 文件菜单 ====================
-    print("\n[测试2] 文件菜单...")
+    # ==================== Test 2: File menu ====================
+    print("\n[Test 2] File menu...")
 
     file_menu = None
     for action in menubar.actions():
-        if "文件" in action.text():
+        if "File" in action.text():
             file_menu = action.menu()
             break
 
     if file_menu:
-        print(f"  ✓ 文件菜单存在")
+        print(f"  ✓ File menu exists")
 
-        # 查找退出动作
+        # Find the exit action
         exit_action = None
         for action in file_menu.actions():
-            if "退出" in action.text():
+            if "E&xit" in action.text():
                 exit_action = action
                 break
 
         if exit_action:
-            print(f"  ✓ 退出动作存在")
-            print(f"    文本: {exit_action.text()}")
-            print(f"    快捷键: {exit_action.shortcut().toString()}")
-            test_results.append(("文件菜单", True))
+            print(f"  ✓ Exit action exists")
+            print(f"    Text: {exit_action.text()}")
+            print(f"    Shortcut: {exit_action.shortcut().toString()}")
+            test_results.append(("File menu", True))
         else:
-            print(f"  ✗ 退出动作不存在")
-            test_results.append(("文件菜单", False))
+            print(f"  ✗ Exit action does not exist")
+            test_results.append(("File menu", False))
     else:
-        print(f"  ✗ 文件菜单不存在")
-        test_results.append(("文件菜单", False))
+        print(f"  ✗ File menu does not exist")
+        test_results.append(("File menu", False))
 
-    # ==================== 测试3: 连接菜单 ====================
-    print("\n[测试3] 连接菜单...")
+    # ==================== Test 3: Connection menu ====================
+    print("\n[Test 3] Connection menu...")
 
     connect_menu = None
     for action in menubar.actions():
-        if "连接" in action.text():
+        if "Connect" in action.text():
             connect_menu = action.menu()
             break
 
     if connect_menu:
-        print(f"  ✓ 连接菜单存在")
+        print(f"  ✓ Connection menu exists")
 
-        # 检查连接和断开动作
+        # Check the connect and disconnect actions
         connect_action = None
         disconnect_action = None
 
         for action in connect_menu.actions():
             text = action.text()
-            if "连接" in text and "断" not in text:
+            if "Connect" in text and "Disconnect" not in text:
                 connect_action = action
-            elif "断开" in text:
+            elif "Disconnect" in text:
                 disconnect_action = action
 
         actions_found = []
         if connect_action:
-            actions_found.append(f"连接 ({connect_action.shortcut().toString()})")
+            actions_found.append(f"Connect ({connect_action.shortcut().toString()})")
         if disconnect_action:
-            actions_found.append(f"断开 ({disconnect_action.shortcut().toString()})")
+            actions_found.append(f"Disconnect ({disconnect_action.shortcut().toString()})")
 
-        print(f"  动作: {actions_found}")
-        test_results.append(("连接菜单", connect_action is not None and disconnect_action is not None))
+        print(f"  Actions: {actions_found}")
+        test_results.append(("Connection menu", connect_action is not None and disconnect_action is not None))
     else:
-        print(f"  ✗ 连接菜单不存在")
-        test_results.append(("连接菜单", False))
+        print(f"  ✗ Connection menu does not exist")
+        test_results.append(("Connection menu", False))
 
-    # ==================== 测试4: 控制菜单 ====================
-    print("\n[测试4] 控制菜单...")
+    # ==================== Test 4: Control menu ====================
+    print("\n[Test 4] Control menu...")
 
     control_menu = None
     for action in menubar.actions():
-        if "控制" in action.text():
+        if "C&ontrol" in action.text():
             control_menu = action.menu()
             break
 
     if control_menu:
-        print(f"  ✓ 控制菜单存在")
+        print(f"  ✓ Control menu exists")
 
-        # 检查控制动作
+        # Check the control actions
         control_actions = []
         for action in control_menu.actions():
             if not action.isSeparator():
@@ -147,57 +147,57 @@ def run_test():
                 else:
                     control_actions.append(action.text())
 
-        print(f"  动作数量: {len(control_actions)}")
+        print(f"  Number of actions: {len(control_actions)}")
         for a in control_actions:
             print(f"    - {a}")
 
-        # 应该至少有: 使能、禁用、停止、快速停止、回零
-        test_results.append(("控制菜单", len(control_actions) >= 5))
+        # Should have at least: enable, disable, stop, quick stop, home
+        test_results.append(("Control menu", len(control_actions) >= 5))
     else:
-        print(f"  ✗ 控制菜单不存在")
-        test_results.append(("控制菜单", False))
+        print(f"  ✗ Control menu does not exist")
+        test_results.append(("Control menu", False))
 
-    # ==================== 测试5: 帮助菜单 ====================
-    print("\n[测试5] 帮助菜单...")
+    # ==================== Test 5: Help menu ====================
+    print("\n[Test 5] Help menu...")
 
     help_menu = None
     for action in menubar.actions():
-        if "帮助" in action.text():
+        if "Help" in action.text():
             help_menu = action.menu()
             break
 
     if help_menu:
-        print(f"  ✓ 帮助菜单存在")
+        print(f"  ✓ Help menu exists")
 
-        # 查找关于动作
+        # Find the about action
         about_action = None
         for action in help_menu.actions():
-            if "关于" in action.text():
+            if "About" in action.text():
                 about_action = action
                 break
 
         if about_action:
-            print(f"  ✓ 关于动作存在")
-            print(f"    文本: {about_action.text()}")
-            test_results.append(("帮助菜单", True))
+            print(f"  ✓ About action exists")
+            print(f"    Text: {about_action.text()}")
+            test_results.append(("Help menu", True))
         else:
-            print(f"  ✗ 关于动作不存在")
-            test_results.append(("帮助菜单", False))
+            print(f"  ✗ About action does not exist")
+            test_results.append(("Help menu", False))
     else:
-        print(f"  ✗ 帮助菜单不存在")
-        test_results.append(("帮助菜单", False))
+        print(f"  ✗ Help menu does not exist")
+        test_results.append(("Help menu", False))
 
-    # ==================== 测试6: 快捷键检查 ====================
-    print("\n[测试6] 快捷键检查...")
+    # ==================== Test 6: Shortcut check ====================
+    print("\n[Test 6] Shortcut check...")
 
     expected_shortcuts = {
-        "退出": "Ctrl+Q",
-        "连接": "Ctrl+O",
-        "断开": "Ctrl+D",
-        "使能": "Ctrl+E",
-        "停止": "Space",
-        "快速停止": "Escape",
-        "回零": "Ctrl+H",
+        "Exit": "Ctrl+Q",
+        "Connect": "Ctrl+O",
+        "Disconnect": "Ctrl+D",
+        "Enable": "Ctrl+E",
+        "Stop": "Space",
+        "Quick Stop": "Escape",
+        "Home": "Ctrl+H",
     }
 
     shortcuts_found = {}
@@ -209,96 +209,96 @@ def run_test():
                 text = action.text().replace("&", "")
                 shortcut = action.shortcut().toString()
                 if shortcut:
-                    # 简化文本匹配
+                    # Simplified text matching
                     for key in expected_shortcuts:
                         if key in text:
                             shortcuts_found[key] = shortcut
                             break
 
-    print(f"  找到的快捷键:")
+    print(f"  Shortcuts found:")
     for name, shortcut in shortcuts_found.items():
         expected = expected_shortcuts.get(name, "")
         match = "✓" if shortcut == expected else "✗"
-        print(f"    {match} {name}: {shortcut} (预期: {expected})")
+        print(f"    {match} {name}: {shortcut} (expected: {expected})")
 
-    # 检查是否所有关键快捷键都存在
-    key_shortcuts = ["退出", "连接", "使能", "停止", "回零"]
+    # Check whether all key shortcuts exist
+    key_shortcuts = ["Exit", "Connect", "Enable", "Stop", "Home"]
     all_found = all(k in shortcuts_found for k in key_shortcuts)
-    test_results.append(("快捷键检查", all_found))
+    test_results.append(("Shortcut check", all_found))
 
-    # ==================== 测试7: 状态栏检查 ====================
-    print("\n[测试7] 状态栏检查...")
+    # ==================== Test 7: Status bar check ====================
+    print("\n[Test 7] Status bar check...")
 
     statusbar = window.statusBar()
     if statusbar:
         message = statusbar.currentMessage()
-        print(f"  ✓ 状态栏存在")
-        print(f"  当前消息: {message}")
-        test_results.append(("状态栏检查", True))
+        print(f"  ✓ Status bar exists")
+        print(f"  Current message: {message}")
+        test_results.append(("Status bar check", True))
     else:
-        print(f"  ✗ 状态栏不存在")
-        test_results.append(("状态栏检查", False))
+        print(f"  ✗ Status bar does not exist")
+        test_results.append(("Status bar check", False))
 
-    # ==================== 测试8: 窗口标题和大小 ====================
-    print("\n[测试8] 窗口标题和大小...")
+    # ==================== Test 8: Window title and size ====================
+    print("\n[Test 8] Window title and size...")
 
     title = window.windowTitle()
     size = window.size()
     min_size = window.minimumSize()
 
-    print(f"  窗口标题: {title}")
-    print(f"  窗口大小: {size.width()} x {size.height()}")
-    print(f"  最小大小: {min_size.width()} x {min_size.height()}")
+    print(f"  Window title: {title}")
+    print(f"  Window size: {size.width()} x {size.height()}")
+    print(f"  Minimum size: {min_size.width()} x {min_size.height()}")
 
     if "NiMotion" in title and size.width() >= 1024 and size.height() >= 700:
-        print(f"  ✓ 窗口配置正确")
-        test_results.append(("窗口标题和大小", True))
+        print(f"  ✓ Window configuration correct")
+        test_results.append(("Window title and size", True))
     else:
-        print(f"  ✗ 窗口配置异常")
-        test_results.append(("窗口标题和大小", False))
+        print(f"  ✗ Window configuration abnormal")
+        test_results.append(("Window title and size", False))
 
-    # ==================== 测试9: 面板存在性检查 ====================
-    print("\n[测试9] 面板存在性检查...")
+    # ==================== Test 9: Panel existence check ====================
+    print("\n[Test 9] Panel existence check...")
 
     panels = {
-        "连接面板": hasattr(window, '_connection_panel') and window._connection_panel is not None,
-        "轴选择面板": hasattr(window, '_axis_panel') and window._axis_panel is not None,
-        "状态面板": hasattr(window, '_status_panel') and window._status_panel is not None,
-        "运动控制面板": hasattr(window, '_motion_panel') and window._motion_panel is not None,
-        "参数面板": hasattr(window, '_parameter_panel') and window._parameter_panel is not None,
+        "Connection panel": hasattr(window, '_connection_panel') and window._connection_panel is not None,
+        "Axis selection panel": hasattr(window, '_axis_panel') and window._axis_panel is not None,
+        "Status panel": hasattr(window, '_status_panel') and window._status_panel is not None,
+        "Motion control panel": hasattr(window, '_motion_panel') and window._motion_panel is not None,
+        "Parameter panel": hasattr(window, '_parameter_panel') and window._parameter_panel is not None,
     }
 
     all_panels_exist = True
     for name, exists in panels.items():
         symbol = "✓" if exists else "✗"
-        print(f"  {symbol} {name}: {'存在' if exists else '不存在'}")
+        print(f"  {symbol} {name}: {'exists' if exists else 'missing'}")
         if not exists:
             all_panels_exist = False
 
-    test_results.append(("面板存在性检查", all_panels_exist))
+    test_results.append(("Panel existence check", all_panels_exist))
 
-    # ==================== 清理 ====================
-    print("\n[清理] 关闭窗口...")
+    # ==================== Cleanup ====================
+    print("\n[Cleanup] Closing window...")
 
     window.close()
     QApplication.processEvents()
-    print("  窗口已关闭")
+    print("  Window closed")
 
-    # ==================== 测试汇总 ====================
+    # ==================== Test summary ====================
     print("\n" + "=" * 60)
-    print("测试结果汇总")
+    print("Test results summary")
     print("=" * 60)
 
     passed = 0
     for name, result in test_results:
-        status = "通过" if result else "失败"
+        status = "PASS" if result else "FAIL"
         symbol = "✓" if result else "✗"
         print(f"  {symbol} {name}: {status}")
         if result:
             passed += 1
 
     print("-" * 60)
-    print(f"总计: {passed}/{len(test_results)} 通过")
+    print(f"Total: {passed}/{len(test_results)} passed")
     print("=" * 60)
 
     return test_results
@@ -307,66 +307,66 @@ def run_test():
 if __name__ == "__main__":
     results = run_test()
 
-    # 生成测试报告
+    # Generate test report
     passed = sum(1 for _, r in results if r)
     total = len(results)
 
-    report = f"""# 测试报告: TC-L5-010 菜单功能测试
+    report = f"""# Test report: TC-L5-010 Menu functionality test
 
-## 测试信息
+## Test information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试用例编号 | TC-L5-010 |
-| 测试名称 | 菜单功能测试 |
-| 测试层级 | Layer 5 - 应用层 (GUI) |
-| 测试日期 | 2026-01-12 |
-| 测试环境 | PyQt5 GUI 应用程序 |
+| Test case ID | TC-L5-010 |
+| Test name | Menu functionality test |
+| Test layer | Layer 5 - Application layer (GUI) |
+| Test date | 2026-01-12 |
+| Test environment | PyQt5 GUI application |
 
 ---
 
-## 测试目的
+## Test purpose
 
-验证主窗口的菜单功能：
-- 文件菜单 (退出)
-- 连接菜单 (连接/断开)
-- 控制菜单 (使能/禁用/停止/快速停止/回零)
-- 帮助菜单 (关于)
-- 快捷键
-- 状态栏
-- 窗口配置
+Verify the main window menu functionality:
+- File menu (Exit)
+- Connection menu (Connect/Disconnect)
+- Control menu (Enable/Disable/Stop/Quick Stop/Home)
+- Help menu (About)
+- Shortcuts
+- Status bar
+- Window configuration
 
 ---
 
-## 测试结果汇总
+## Test results summary
 
-| 序号 | 测试项 | 结果 | 备注 |
+| No. | Test item | Result | Notes |
 |------|--------|------|------|
 """
 
     for i, (name, result) in enumerate(results, 1):
-        status = "**通过**" if result else "**失败**"
+        status = "**PASS**" if result else "**FAIL**"
         report += f"| {i} | {name} | {status} | |\n"
 
     report += f"""
-**总计: {passed}/{total} 通过，通过率 {passed*100//total if total > 0 else 0}%**
+**Total: {passed}/{total} passed, pass rate {passed*100//total if total > 0 else 0}%**
 
 ---
 
-## 结论
+## Conclusion
 
-**测试结果: {"通过" if passed == total else "部分通过"}**
+**Test result: {"PASS" if passed == total else "PARTIAL PASS"}**
 
-TC-L5-010 菜单功能测试{"全部通过" if passed == total else f"通过 {passed}/{total}"}。
+TC-L5-010 menu functionality test {"all passed" if passed == total else f"passed {passed}/{total}"}.
 
 ---
 
-*测试报告生成于 2026-01-12*
+*Test report generated on 2026-01-12*
 """
 
-    # 保存报告
-    report_path = "/home/hds/codes/ServoMotorCreate/CreateServoMotor/docs/test_results/TC-L5-010_菜单功能测试.md"
+    # Save report
+    report_path = "/home/hds/codes/ServoMotorCreate/CreateServoMotor/docs/test_results/TC-L5-010_Menu_Function_Test.md"
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report)
 
-    print(f"\n测试报告已保存到: {report_path}")
+    print(f"\nTest report saved to: {report_path}")

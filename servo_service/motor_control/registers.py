@@ -1,8 +1,8 @@
 """
-NiMotion 伺服电机寄存器定义
+NiMotion servo motor register definitions
 
-基于 CiA402 标准和 NiMotion 伺服电机手册定义寄存器地址。
-寄存器地址采用 Modbus 映射格式。
+Register addresses defined based on the CiA402 standard and the NiMotion
+servo motor manual. Register addresses use the Modbus mapping format.
 """
 
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ from typing import Dict, Optional
 
 
 class RegisterAccess(IntEnum):
-    """寄存器访问类型"""
+    """Register access type"""
 
     READ_ONLY = 0
     READ_WRITE = 1
@@ -20,104 +20,104 @@ class RegisterAccess(IntEnum):
 
 @dataclass
 class RegisterDef:
-    """寄存器定义"""
+    """Register definition"""
 
     address: int
-    """Modbus 地址"""
+    """Modbus address"""
 
     name: str
-    """寄存器名称"""
+    """Register name"""
 
     description: str
-    """描述"""
+    """Description"""
 
     size: int = 1
-    """寄存器数量 (1=16位, 2=32位)"""
+    """Number of registers (1=16-bit, 2=32-bit)"""
 
     access: RegisterAccess = RegisterAccess.READ_WRITE
-    """访问类型"""
+    """Access type"""
 
     signed: bool = False
-    """是否有符号"""
+    """Whether the value is signed"""
 
     object_index: Optional[int] = None
-    """对象索引 (CiA402)"""
+    """Object index (CiA402)"""
 
     object_subindex: Optional[int] = None
-    """对象子索引"""
+    """Object sub-index"""
 
 
 class Registers:
     """
-    NiMotion 伺服电机寄存器地址定义
+    NiMotion servo motor register address definitions
 
-    地址映射规则:
-    - 对象索引 xxxx:yy 映射到 Modbus 地址
-    - 通常: Modbus地址 = (对象索引 - 0x6000) * 0x10 + 子索引
+    Address mapping rules:
+    - Object index xxxx:yy maps to a Modbus address
+    - Typically: Modbus address = (object index - 0x6000) * 0x10 + sub-index
     """
 
-    # ==================== CiA402 控制寄存器 ====================
+    # ==================== CiA402 control registers ====================
 
-    # 控制字 (6040h)
+    # Control word (6040h)
     CONTROL_WORD = RegisterDef(
         address=0x0380,
         name="ControlWord",
-        description="控制字",
+        description="Control word",
         object_index=0x6040,
         object_subindex=0x00,
     )
 
-    # 状态字 (6041h)
+    # Status word (6041h)
     STATUS_WORD = RegisterDef(
         address=0x0381,
         name="StatusWord",
-        description="状态字",
+        description="Status word",
         access=RegisterAccess.READ_ONLY,
         object_index=0x6041,
         object_subindex=0x00,
     )
 
-    # 操作模式设置 (6060h)
-    # 注意: 根据 NiMotion 手册，6060h 映射到 Modbus 地址 0x03C2
+    # Modes of operation setting (6060h)
+    # Note: Per the NiMotion manual, 6060h maps to Modbus address 0x03C2
     MODES_OF_OPERATION = RegisterDef(
         address=0x03C2,
         name="ModesOfOperation",
-        description="操作模式设置",
+        description="Modes of operation setting",
         object_index=0x6060,
         object_subindex=0x00,
     )
 
-    # 操作模式显示 (6061h)
-    # 注意: 根据 NiMotion 手册，6061h 映射到 Modbus 地址 0x03C3
+    # Modes of operation display (6061h)
+    # Note: Per the NiMotion manual, 6061h maps to Modbus address 0x03C3
     MODES_OF_OPERATION_DISPLAY = RegisterDef(
         address=0x03C3,
         name="ModesOfOperationDisplay",
-        description="操作模式显示",
+        description="Modes of operation display",
         access=RegisterAccess.READ_ONLY,
         object_index=0x6061,
         object_subindex=0x00,
     )
 
-    # ==================== 位置控制寄存器 ====================
+    # ==================== Position control registers ====================
 
-    # 目标位置 (607Ah) - 32位
-    # 根据 NiMotion 手册: 607Ah → Modbus 0x03E7
+    # Target position (607Ah) - 32-bit
+    # Per the NiMotion manual: 607Ah → Modbus 0x03E7
     TARGET_POSITION = RegisterDef(
         address=0x03E7,
         name="TargetPosition",
-        description="目标位置",
+        description="Target position",
         size=2,
         signed=True,
         object_index=0x607A,
         object_subindex=0x00,
     )
 
-    # 实际位置 (6064h) - 32位
-    # 根据 NiMotion 手册: 6064h → Modbus 0x03C8
+    # Actual position (6064h) - 32-bit
+    # Per the NiMotion manual: 6064h → Modbus 0x03C8
     POSITION_ACTUAL_VALUE = RegisterDef(
         address=0x03C8,
         name="PositionActualValue",
-        description="实际位置",
+        description="Actual position",
         size=2,
         access=RegisterAccess.READ_ONLY,
         signed=True,
@@ -125,12 +125,12 @@ class Registers:
         object_subindex=0x00,
     )
 
-    # 位置跟随误差 (60F4h) - 32位
-    # 根据 NiMotion 手册: 60F4h → Modbus 0x0440
+    # Position following error (60F4h) - 32-bit
+    # Per the NiMotion manual: 60F4h → Modbus 0x0440
     FOLLOWING_ERROR_ACTUAL = RegisterDef(
         address=0x0440,
         name="FollowingErrorActual",
-        description="位置跟随误差",
+        description="Position following error",
         size=2,
         access=RegisterAccess.READ_ONLY,
         signed=True,
@@ -138,26 +138,26 @@ class Registers:
         object_subindex=0x00,
     )
 
-    # ==================== 速度控制寄存器 ====================
+    # ==================== Velocity control registers ====================
 
-    # 目标速度 (60FFh) - 32位
-    # 根据 NiMotion 手册: 60FFh → Modbus 0x0448
+    # Target velocity (60FFh) - 32-bit
+    # Per the NiMotion manual: 60FFh → Modbus 0x0448
     TARGET_VELOCITY = RegisterDef(
         address=0x0448,
         name="TargetVelocity",
-        description="目标速度",
+        description="Target velocity",
         size=2,
         signed=True,
         object_index=0x60FF,
         object_subindex=0x00,
     )
 
-    # 实际速度 (606Ch) - 32位
-    # 根据 NiMotion 手册: 606Ch → Modbus 0x03D5
+    # Actual velocity (606Ch) - 32-bit
+    # Per the NiMotion manual: 606Ch → Modbus 0x03D5
     VELOCITY_ACTUAL_VALUE = RegisterDef(
         address=0x03D5,
         name="VelocityActualValue",
-        description="实际速度",
+        description="Actual velocity",
         size=2,
         access=RegisterAccess.READ_ONLY,
         signed=True,
@@ -165,370 +165,370 @@ class Registers:
         object_subindex=0x00,
     )
 
-    # 轮廓速度 (6081h) - 32位
-    # 根据 NiMotion 手册: 6081h → Modbus 0x03F8
+    # Profile velocity (6081h) - 32-bit
+    # Per the NiMotion manual: 6081h → Modbus 0x03F8
     PROFILE_VELOCITY = RegisterDef(
         address=0x03F8,
         name="ProfileVelocity",
-        description="轮廓速度",
+        description="Profile velocity",
         size=2,
         object_index=0x6081,
         object_subindex=0x00,
     )
 
-    # ==================== 加减速寄存器 ====================
+    # ==================== Acceleration/deceleration registers ====================
 
-    # 轮廓加速度 (6083h) - 32位
-    # 根据 NiMotion 手册: 6083h → Modbus 0x03FC
+    # Profile acceleration (6083h) - 32-bit
+    # Per the NiMotion manual: 6083h → Modbus 0x03FC
     PROFILE_ACCELERATION = RegisterDef(
         address=0x03FC,
         name="ProfileAcceleration",
-        description="轮廓加速度",
+        description="Profile acceleration",
         size=2,
         object_index=0x6083,
         object_subindex=0x00,
     )
 
-    # 轮廓减速度 (6084h) - 32位
-    # 根据 NiMotion 手册: 6084h → Modbus 0x03FE
+    # Profile deceleration (6084h) - 32-bit
+    # Per the NiMotion manual: 6084h → Modbus 0x03FE
     PROFILE_DECELERATION = RegisterDef(
         address=0x03FE,
         name="ProfileDeceleration",
-        description="轮廓减速度",
+        description="Profile deceleration",
         size=2,
         object_index=0x6084,
         object_subindex=0x00,
     )
 
-    # 快速停止减速度 (6085h) - 32位
-    # 根据 NiMotion 手册: 6085h → Modbus 0x0400
+    # Quick stop deceleration (6085h) - 32-bit
+    # Per the NiMotion manual: 6085h → Modbus 0x0400
     QUICK_STOP_DECELERATION = RegisterDef(
         address=0x0400,
         name="QuickStopDeceleration",
-        description="快速停止减速度",
+        description="Quick stop deceleration",
         size=2,
         object_index=0x6085,
         object_subindex=0x00,
     )
 
-    # ==================== 转矩控制寄存器 ====================
+    # ==================== Torque control registers ====================
 
-    # 目标转矩 (6071h)
-    # 根据 NiMotion 手册: 6071h → Modbus 0x03DB
+    # Target torque (6071h)
+    # Per the NiMotion manual: 6071h → Modbus 0x03DB
     TARGET_TORQUE = RegisterDef(
         address=0x03DB,
         name="TargetTorque",
-        description="目标转矩",
+        description="Target torque",
         signed=True,
         object_index=0x6071,
         object_subindex=0x00,
     )
 
-    # 实际转矩 (6077h)
-    # 根据 NiMotion 手册: 6077h → Modbus 0x03E3
+    # Actual torque (6077h)
+    # Per the NiMotion manual: 6077h → Modbus 0x03E3
     TORQUE_ACTUAL_VALUE = RegisterDef(
         address=0x03E3,
         name="TorqueActualValue",
-        description="实际转矩",
+        description="Actual torque",
         access=RegisterAccess.READ_ONLY,
         signed=True,
         object_index=0x6077,
         object_subindex=0x00,
     )
 
-    # ==================== 回零控制寄存器 ====================
+    # ==================== Homing control registers ====================
 
-    # 回零方式 (6098h)
-    # 根据 NiMotion 手册: 6098h → Modbus 0x0416
+    # Homing method (6098h)
+    # Per the NiMotion manual: 6098h → Modbus 0x0416
     HOMING_METHOD = RegisterDef(
         address=0x0416,
         name="HomingMethod",
-        description="回零方式",
+        description="Homing method",
         signed=True,
         object_index=0x6098,
         object_subindex=0x00,
     )
 
-    # 回零高速 (6099h:01) - 32位
-    # 根据 NiMotion 手册: 6099h:01 → Modbus 0x0417
+    # Homing high speed (6099h:01) - 32-bit
+    # Per the NiMotion manual: 6099h:01 → Modbus 0x0417
     HOMING_SPEED_HIGH = RegisterDef(
         address=0x0417,
         name="HomingSpeedHigh",
-        description="回零高速 (搜索开关)",
+        description="Homing high speed (search for switch)",
         size=2,
         object_index=0x6099,
         object_subindex=0x01,
     )
 
-    # 回零低速 (6099h:02) - 32位
-    # 根据 NiMotion 手册: 6099h:02 → Modbus 0x0419
+    # Homing low speed (6099h:02) - 32-bit
+    # Per the NiMotion manual: 6099h:02 → Modbus 0x0419
     HOMING_SPEED_LOW = RegisterDef(
         address=0x0419,
         name="HomingSpeedLow",
-        description="回零低速 (搜索零点)",
+        description="Homing low speed (search for home)",
         size=2,
         object_index=0x6099,
         object_subindex=0x02,
     )
 
-    # 回零加速度 (609Ah) - 32位
-    # 根据 NiMotion 手册: 609Ah → Modbus 0x041B
+    # Homing acceleration (609Ah) - 32-bit
+    # Per the NiMotion manual: 609Ah → Modbus 0x041B
     HOMING_ACCELERATION = RegisterDef(
         address=0x041B,
         name="HomingAcceleration",
-        description="回零加速度",
+        description="Homing acceleration",
         size=2,
         object_index=0x609A,
         object_subindex=0x00,
     )
 
-    # 回零超时 (2005h:1Ch)
-    # 根据 NiMotion 手册: 2005h:1Ch → Modbus 0x012E
-    # 重要: 默认值为 0 会导致回零立即超时!
+    # Homing timeout (2005h:1Ch)
+    # Per the NiMotion manual: 2005h:1Ch → Modbus 0x012E
+    # Important: a default value of 0 causes homing to time out immediately!
     HOMING_TIMEOUT = RegisterDef(
         address=0x012E,
         name="HomingTimeout",
-        description="回零超时时间 (ms)",
+        description="Homing timeout (ms)",
         object_index=0x2005,
         object_subindex=0x1C,
     )
 
-    # 堵转回零扭矩阈值 (2007h:13h)
-    # 根据 NiMotion 手册: 2007h:13h → Modbus 0x0170
+    # Blocking homing torque threshold (2007h:13h)
+    # Per the NiMotion manual: 2007h:13h → Modbus 0x0170
     BLOCKING_TORQUE = RegisterDef(
         address=0x0170,
         name="BlockingTorque",
-        description="堵转回零扭矩阈值 (0.1% 单位)",
+        description="Blocking homing torque threshold (0.1% units)",
         object_index=0x2007,
         object_subindex=0x13,
     )
 
-    # 堵转检测时间 (2007h:15h)
-    # 根据 NiMotion 手册: 2007h:15h → Modbus 0x0172
+    # Blocking detection time (2007h:15h)
+    # Per the NiMotion manual: 2007h:15h → Modbus 0x0172
     BLOCKING_TIME = RegisterDef(
         address=0x0172,
         name="BlockingTime",
-        description="堵转检测时间 (ms)",
+        description="Blocking detection time (ms)",
         object_index=0x2007,
         object_subindex=0x15,
     )
 
-    # ==================== DI 配置寄存器 ====================
+    # ==================== DI configuration registers ====================
 
-    # DI1 功能 (2003h:03h)
+    # DI1 function (2003h:03h)
     DI1_FUNCTION = RegisterDef(
         address=0x00D5,
         name="DI1Function",
-        description="DI1 功能编号",
+        description="DI1 function number",
         object_index=0x2003,
         object_subindex=0x03,
     )
 
-    # DI1 逻辑 (2003h:04h)
+    # DI1 logic (2003h:04h)
     DI1_LOGIC = RegisterDef(
         address=0x00D6,
         name="DI1Logic",
-        description="DI1 逻辑 (0=低电平有效, 1=高电平有效)",
+        description="DI1 logic (0=active low, 1=active high)",
         object_index=0x2003,
         object_subindex=0x04,
     )
 
-    # DI2 功能 (2003h:05h)
+    # DI2 function (2003h:05h)
     DI2_FUNCTION = RegisterDef(
         address=0x00D7,
         name="DI2Function",
-        description="DI2 功能编号",
+        description="DI2 function number",
         object_index=0x2003,
         object_subindex=0x05,
     )
 
-    # DI2 逻辑 (2003h:06h)
+    # DI2 logic (2003h:06h)
     DI2_LOGIC = RegisterDef(
         address=0x00D8,
         name="DI2Logic",
-        description="DI2 逻辑",
+        description="DI2 logic",
         object_index=0x2003,
         object_subindex=0x06,
     )
 
-    # DI3 功能 (2003h:07h)
+    # DI3 function (2003h:07h)
     DI3_FUNCTION = RegisterDef(
         address=0x00D9,
         name="DI3Function",
-        description="DI3 功能编号",
+        description="DI3 function number",
         object_index=0x2003,
         object_subindex=0x07,
     )
 
-    # DI3 逻辑 (2003h:08h)
+    # DI3 logic (2003h:08h)
     DI3_LOGIC = RegisterDef(
         address=0x00DA,
         name="DI3Logic",
-        description="DI3 逻辑",
+        description="DI3 logic",
         object_index=0x2003,
         object_subindex=0x08,
     )
 
-    # DI 物理状态监控 (200Bh:05h)
+    # DI physical state monitor (200Bh:05h)
     DI_PHYSICAL_STATE = RegisterDef(
         address=0x01E2,
         name="DIPhysicalState",
-        description="DI 物理状态 (位0=DI1, 位1=DI2, 位2=DI3)",
+        description="DI physical state (bit0=DI1, bit1=DI2, bit2=DI3)",
         access=RegisterAccess.READ_ONLY,
         object_index=0x200B,
         object_subindex=0x05,
     )
 
-    # ==================== DO 配置寄存器 ====================
+    # ==================== DO configuration registers ====================
 
-    # DO1 功能 (2004h:01h)
+    # DO1 function (2004h:01h)
     DO1_FUNCTION = RegisterDef(
         address=0x00F8,
         name="DO1Function",
-        description="DO1 功能编号 (0=输入, 1=输出, 5=抱闸)",
+        description="DO1 function number (0=input, 1=output, 5=brake)",
         object_index=0x2004,
         object_subindex=0x01,
     )
 
-    # DO1 逻辑 (2004h:02h)
+    # DO1 logic (2004h:02h)
     DO1_LOGIC = RegisterDef(
         address=0x00F9,
         name="DO1Logic",
-        description="DO1 逻辑 (0=低电平有效, 1=高电平有效)",
+        description="DO1 logic (0=active low, 1=active high)",
         object_index=0x2004,
         object_subindex=0x02,
     )
 
-    # DO 物理状态监控 (200Bh:06h)
+    # DO physical state monitor (200Bh:06h)
     DO_PHYSICAL_STATE = RegisterDef(
         address=0x01E3,
         name="DOPhysicalState",
-        description="DO 物理状态 (位0=DO1)",
+        description="DO physical state (bit0=DO1)",
         access=RegisterAccess.READ_ONLY,
         object_index=0x200B,
         object_subindex=0x06,
     )
 
-    # 通信 DO 控制 (2031h:02h)
+    # Communication DO control (2031h:02h)
     DO_CONTROL = RegisterDef(
         address=0x0374,
         name="DOControl",
-        description="通信 DO 输出控制 (位0=DO1)",
+        description="Communication DO output control (bit0=DO1)",
         object_index=0x2031,
         object_subindex=0x02,
     )
 
-    # ==================== 数字输入输出 ====================
+    # ==================== Digital inputs/outputs ====================
 
-    # 数字输入 (60FDh)
-    # 根据 NiMotion 手册: 60FDh → Modbus 0x0447
+    # Digital inputs (60FDh)
+    # Per the NiMotion manual: 60FDh → Modbus 0x0447
     DIGITAL_INPUTS = RegisterDef(
         address=0x0447,
         name="DigitalInputs",
-        description="数字输入状态",
+        description="Digital input state",
         size=2,
         access=RegisterAccess.READ_ONLY,
         object_index=0x60FD,
         object_subindex=0x00,
     )
 
-    # 数字输出 (60FEh)
-    # 根据 NiMotion 手册: 60FEh → Modbus 0x0449
+    # Digital outputs (60FEh)
+    # Per the NiMotion manual: 60FEh → Modbus 0x0449
     DIGITAL_OUTPUTS = RegisterDef(
         address=0x0449,
         name="DigitalOutputs",
-        description="数字输出状态",
+        description="Digital output state",
         size=2,
         object_index=0x60FE,
         object_subindex=0x00,
     )
 
-    # ==================== 错误码 ====================
+    # ==================== Error code ====================
 
-    # 错误码 (603Fh)
+    # Error code (603Fh)
     ERROR_CODE = RegisterDef(
         address=0x0382,
         name="ErrorCode",
-        description="错误码",
+        description="Error code",
         access=RegisterAccess.READ_ONLY,
         object_index=0x603F,
         object_subindex=0x00,
     )
 
-    # ==================== 通信配置 ====================
+    # ==================== Communication configuration ====================
 
-    # 从站地址 (200Ch:02)
+    # Slave address (200Ch:02)
     SLAVE_ADDRESS = RegisterDef(
         address=0x0230,
         name="SlaveAddress",
-        description="Modbus 从站地址",
+        description="Modbus slave address",
         object_index=0x200C,
         object_subindex=0x02,
     )
 
-    # 波特率 (200Ch:03)
+    # Baud rate (200Ch:03)
     BAUDRATE = RegisterDef(
         address=0x0231,
         name="Baudrate",
-        description="通信波特率",
+        description="Communication baud rate",
         object_index=0x200C,
         object_subindex=0x03,
     )
 
-    # ==================== 编码器配置 ====================
+    # ==================== Encoder configuration ====================
 
-    # 编码器分辨率 - 增量 (608Fh:01) - 32位
-    # 根据 NiMotion 手册: 608Fh:01 → Modbus 0x0406
+    # Encoder resolution - increment (608Fh:01) - 32-bit
+    # Per the NiMotion manual: 608Fh:01 → Modbus 0x0406
     ENCODER_RESOLUTION_NUM = RegisterDef(
         address=0x0406,
         name="EncoderResolutionNum",
-        description="编码器分辨率-分子 (encoder_increment)",
+        description="Encoder resolution numerator (encoder_increment)",
         size=2,
         object_index=0x608F,
         object_subindex=0x01,
     )
 
-    # 编码器分辨率 - 电机圈数 (608Fh:02) - 32位
-    # 根据 NiMotion 手册: 608Fh:02 → Modbus 0x0408
+    # Encoder resolution - motor turns (608Fh:02) - 32-bit
+    # Per the NiMotion manual: 608Fh:02 → Modbus 0x0408
     ENCODER_RESOLUTION_DEN = RegisterDef(
         address=0x0408,
         name="EncoderResolutionDen",
-        description="编码器分辨率-分母 (motor_turns)",
+        description="Encoder resolution denominator (motor_turns)",
         size=2,
         object_index=0x608F,
         object_subindex=0x02,
     )
 
-    # 减速比 - 电机圈数 (6091h:01) - 32位
-    # 根据 NiMotion 手册: 6091h:01 → Modbus 0x040C
+    # Gear ratio - motor turns (6091h:01) - 32-bit
+    # Per the NiMotion manual: 6091h:01 → Modbus 0x040C
     GEAR_RATIO_NUM = RegisterDef(
         address=0x040C,
         name="GearRatioNum",
-        description="减速比-分子 (motor_revolutions)",
+        description="Gear ratio numerator (motor_revolutions)",
         size=2,
         object_index=0x6091,
         object_subindex=0x01,
     )
 
-    # 减速比 - 轴圈数 (6091h:02) - 32位
-    # 根据 NiMotion 手册: 6091h:02 → Modbus 0x040E
+    # Gear ratio - shaft turns (6091h:02) - 32-bit
+    # Per the NiMotion manual: 6091h:02 → Modbus 0x040E
     GEAR_RATIO_DEN = RegisterDef(
         address=0x040E,
         name="GearRatioDen",
-        description="减速比-分母 (shaft_revolutions)",
+        description="Gear ratio denominator (shaft_revolutions)",
         size=2,
         object_index=0x6091,
         object_subindex=0x02,
     )
 
-    # 极性 (607Eh) - 16位
-    # 根据 NiMotion 手册: 607Eh → Modbus 0x03F3
-    # Bit7: 位置极性 (0=正向, 1=反向)
-    # Bit6: 速度极性 (0=正向, 1=反向)
+    # Polarity (607Eh) - 16-bit
+    # Per the NiMotion manual: 607Eh → Modbus 0x03F3
+    # Bit7: position polarity (0=forward, 1=reverse)
+    # Bit6: velocity polarity (0=forward, 1=reverse)
     POLARITY = RegisterDef(
         address=0x03F3,
         name="Polarity",
-        description="极性设置 (bit7=位置, bit6=速度)",
+        description="Polarity setting (bit7=position, bit6=velocity)",
         size=1,
         object_index=0x607E,
         object_subindex=0x00,
@@ -536,48 +536,54 @@ class Registers:
 
 
 class ControlWordBits:
-    """控制字位定义"""
+    """Control word bit definitions"""
 
-    SWITCH_ON = 0x0001  # Bit 0: 切换开
-    ENABLE_VOLTAGE = 0x0002  # Bit 1: 使能电压
-    QUICK_STOP = 0x0004  # Bit 2: 快速停止 (0=激活)
-    ENABLE_OPERATION = 0x0008  # Bit 3: 使能操作
-    NEW_SET_POINT = 0x0010  # Bit 4: 新设定点/PP模式启动
-    CHANGE_SET_IMMEDIATELY = 0x0020  # Bit 5: 立即更改设定点
-    ABS_REL = 0x0040  # Bit 6: 绝对/相对位置
-    FAULT_RESET = 0x0080  # Bit 7: 故障复位
-    HALT = 0x0100  # Bit 8: 暂停
+    SWITCH_ON = 0x0001  # Bit 0: switch on
+    ENABLE_VOLTAGE = 0x0002  # Bit 1: enable voltage
+    QUICK_STOP = 0x0004  # Bit 2: quick stop (0=active)
+    ENABLE_OPERATION = 0x0008  # Bit 3: enable operation
+    NEW_SET_POINT = 0x0010  # Bit 4: new set-point / PP mode start
+    CHANGE_SET_IMMEDIATELY = 0x0020  # Bit 5: change set-point immediately
+    ABS_REL = 0x0040  # Bit 6: absolute/relative position
+    FAULT_RESET = 0x0080  # Bit 7: fault reset
+    HALT = 0x0100  # Bit 8: halt
 
-    # 控制字命令组合
-    CMD_SHUTDOWN = 0x0006  # 关机
-    CMD_SWITCH_ON = 0x0007  # 开机
-    CMD_ENABLE_OPERATION = 0x000F  # 使能操作
-    CMD_DISABLE_OPERATION = 0x0007  # 禁用操作
-    CMD_DISABLE_VOLTAGE = 0x0000  # 禁用电压
-    CMD_QUICK_STOP = 0x0002  # 快速停止
+    # Control word command combinations
+    CMD_SHUTDOWN = 0x0006  # Shutdown
+    CMD_SWITCH_ON = 0x0007  # Switch on
+    CMD_ENABLE_OPERATION = 0x000F  # Enable operation
+    CMD_DISABLE_OPERATION = 0x0007  # Disable operation
+    CMD_DISABLE_VOLTAGE = 0x0000  # Disable voltage
+    CMD_QUICK_STOP = 0x0002  # Quick stop
 
 
 class StatusWordBits:
-    """状态字位定义"""
+    """Status word bit definitions"""
 
-    READY_TO_SWITCH_ON = 0x0001  # Bit 0: 准备开机
-    SWITCHED_ON = 0x0002  # Bit 1: 已开机
-    OPERATION_ENABLED = 0x0004  # Bit 2: 操作已使能
-    FAULT = 0x0008  # Bit 3: 故障
-    VOLTAGE_ENABLED = 0x0010  # Bit 4: 电压使能
-    QUICK_STOP = 0x0020  # Bit 5: 快速停止激活
-    SWITCH_ON_DISABLED = 0x0040  # Bit 6: 开机禁用
-    WARNING = 0x0080  # Bit 7: 警告
-    REMOTE = 0x0200  # Bit 9: 远程控制
-    TARGET_REACHED = 0x0400  # Bit 10: 目标到达
-    INTERNAL_LIMIT_ACTIVE = 0x0800  # Bit 11: 内部限位激活
-    SET_POINT_ACK = 0x1000  # Bit 12: 设定点确认 (PP模式)
-    FOLLOWING_ERROR = 0x2000  # Bit 13: 跟随误差
+    READY_TO_SWITCH_ON = 0x0001  # Bit 0: ready to switch on
+    SWITCHED_ON = 0x0002  # Bit 1: switched on
+    OPERATION_ENABLED = 0x0004  # Bit 2: operation enabled
+    FAULT = 0x0008  # Bit 3: fault
+    VOLTAGE_ENABLED = 0x0010  # Bit 4: voltage enabled
+    QUICK_STOP = 0x0020  # Bit 5: quick stop active
+    SWITCH_ON_DISABLED = 0x0040  # Bit 6: switch on disabled
+    WARNING = 0x0080  # Bit 7: warning
+    REMOTE = 0x0200  # Bit 9: remote control
+    TARGET_REACHED = 0x0400  # Bit 10: target reached
+    INTERNAL_LIMIT_ACTIVE = 0x0800  # Bit 11: internal limit active
+    SET_POINT_ACK = 0x1000  # Bit 12: set-point acknowledge (PP mode)
+    FOLLOWING_ERROR = 0x2000  # Bit 13: following error
 
-    # 状态机状态掩码
+    # The meaning of bits 12/13 varies with the operation mode (CiA 402):
+    #   PP mode: bit12=set-point acknowledge, bit13=following error
+    #   HM mode: bit12=homing attained, bit13=homing error
+    HOMING_ATTAINED = 0x1000  # Bit 12 (in homing mode): homing attained
+    HOMING_ERROR = 0x2000  # Bit 13 (in homing mode): homing error
+
+    # State machine state mask
     STATE_MASK = 0x006F  # Bits 0-3, 5, 6
 
-    # 状态机状态值
+    # State machine state values
     STATE_NOT_READY_TO_SWITCH_ON = 0x0000
     STATE_SWITCH_ON_DISABLED = 0x0040
     STATE_READY_TO_SWITCH_ON = 0x0021
@@ -589,62 +595,62 @@ class StatusWordBits:
 
 
 class OperationMode(IntEnum):
-    """操作模式定义 (6060h)"""
+    """Operation mode definitions (6060h)"""
 
-    PROFILE_POSITION = 1  # PP: 轮廓位置模式
-    VELOCITY = 2  # VL: 速度模式
-    PROFILE_VELOCITY = 3  # PV: 轮廓速度模式
-    PROFILE_TORQUE = 4  # PT: 轮廓转矩模式
-    HOMING = 6  # HM: 回零模式
-    INTERPOLATED_POSITION = 7  # IP: 插补位置模式
-    CYCLIC_SYNC_POSITION = 8  # CSP: 周期同步位置模式
-    CYCLIC_SYNC_VELOCITY = 9  # CSV: 周期同步速度模式
-    CYCLIC_SYNC_TORQUE = 10  # CST: 周期同步转矩模式
+    PROFILE_POSITION = 1  # PP: profile position mode
+    VELOCITY = 2  # VL: velocity mode
+    PROFILE_VELOCITY = 3  # PV: profile velocity mode
+    PROFILE_TORQUE = 4  # PT: profile torque mode
+    HOMING = 6  # HM: homing mode
+    INTERPOLATED_POSITION = 7  # IP: interpolated position mode
+    CYCLIC_SYNC_POSITION = 8  # CSP: cyclic synchronous position mode
+    CYCLIC_SYNC_VELOCITY = 9  # CSV: cyclic synchronous velocity mode
+    CYCLIC_SYNC_TORQUE = 10  # CST: cyclic synchronous torque mode
 
 
 class HomingMethod(IntEnum):
-    """回零方式定义 (6098h)"""
+    """Homing method definitions (6098h)"""
 
-    # 正向方式
-    POSITIVE_LIMIT_SWITCH = 1  # 使用正限位开关
-    POSITIVE_LIMIT_SWITCH_AND_INDEX = 2  # 使用正限位开关和编码器索引
-    HOME_SWITCH_POSITIVE = 7  # 使用原点开关 (正向接近)
-    HOME_SWITCH_POSITIVE_AND_INDEX = 11  # 使用原点开关和编码器索引 (正向)
+    # Positive-direction methods
+    POSITIVE_LIMIT_SWITCH = 1  # Use positive limit switch
+    POSITIVE_LIMIT_SWITCH_AND_INDEX = 2  # Use positive limit switch and encoder index
+    HOME_SWITCH_POSITIVE = 7  # Use home switch (positive approach)
+    HOME_SWITCH_POSITIVE_AND_INDEX = 11  # Use home switch and encoder index (positive)
 
-    # 负向方式
-    NEGATIVE_LIMIT_SWITCH = 17  # 使用负限位开关
-    NEGATIVE_LIMIT_SWITCH_AND_INDEX = 18  # 使用负限位开关和编码器索引
-    HOME_SWITCH_NEGATIVE = 23  # 使用原点开关 (负向接近)
-    HOME_SWITCH_NEGATIVE_AND_INDEX = 27  # 使用原点开关和编码器索引 (负向)
+    # Negative-direction methods
+    NEGATIVE_LIMIT_SWITCH = 17  # Use negative limit switch
+    NEGATIVE_LIMIT_SWITCH_AND_INDEX = 18  # Use negative limit switch and encoder index
+    HOME_SWITCH_NEGATIVE = 23  # Use home switch (negative approach)
+    HOME_SWITCH_NEGATIVE_AND_INDEX = 27  # Use home switch and encoder index (negative)
 
-    # 电流方式
-    CURRENT_POSITIVE = 33  # 正向堵转回零
-    CURRENT_NEGATIVE = 34  # 负向堵转回零
+    # Current (blocking) methods
+    CURRENT_POSITIVE = 33  # Positive-direction blocking homing
+    CURRENT_NEGATIVE = 34  # Negative-direction blocking homing
 
-    # 立即设置
-    CURRENT_POSITION_AS_HOME = 35  # 将当前位置设为原点
+    # Immediate set
+    CURRENT_POSITION_AS_HOME = 35  # Set the current position as home
 
-    # 无回零
+    # No homing
     NO_HOMING = 0
 
 
 class ErrorCode(IntEnum):
-    """错误码定义"""
+    """Error code definitions"""
 
     NO_ERROR = 0x0000
-    OVER_CURRENT = 0x2310  # 过流
-    OVER_VOLTAGE = 0x3210  # 过压
-    UNDER_VOLTAGE = 0x3220  # 欠压
-    OVER_TEMPERATURE = 0x4310  # 过温
-    ENCODER_ERROR = 0x7300  # 编码器错误
-    COMMUNICATION_ERROR = 0x8100  # 通信错误
-    POSITION_LIMIT = 0x8611  # 位置超限
-    FOLLOWING_ERROR = 0x8611  # 跟随误差过大
-    MOTOR_BLOCKED = 0xFF01  # 电机堵转
-    HALL_ERROR = 0xFF02  # 霍尔错误
+    OVER_CURRENT = 0x2310  # Overcurrent
+    OVER_VOLTAGE = 0x3210  # Overvoltage
+    UNDER_VOLTAGE = 0x3220  # Undervoltage
+    OVER_TEMPERATURE = 0x4310  # Overtemperature
+    ENCODER_ERROR = 0x7300  # Encoder error
+    COMMUNICATION_ERROR = 0x8100  # Communication error
+    POSITION_LIMIT = 0x8611  # Position limit exceeded
+    FOLLOWING_ERROR = 0x8611  # Following error too large
+    MOTOR_BLOCKED = 0xFF01  # Motor stalled
+    HALL_ERROR = 0xFF02  # Hall sensor error
 
 
-# 寄存器地址索引
+# Register address index
 REGISTER_MAP: Dict[int, RegisterDef] = {
     reg.address: reg
     for name, reg in Registers.__dict__.items()

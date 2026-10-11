@@ -1,141 +1,141 @@
-# Layer 2 测试汇总报告: Modbus RTU 协议层
+# Layer 2 Test Summary Report: Modbus RTU Protocol Layer
 
-## 测试信息
+## Test Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试层级 | Layer 2 - Modbus RTU 协议层 |
-| 测试日期 | 2026-01-09 |
-| 测试设备 | /dev/ttyUSB0 (FT232R USB UART) |
-| 波特率 | 115200 |
-| 目标从站 | Z 轴 (地址 0x03) |
+| Test Layer | Layer 2 - Modbus RTU Protocol Layer |
+| Test Date | 2026-01-09 |
+| Test Device | /dev/ttyUSB0 (FT232R USB UART) |
+| Baud Rate | 115200 |
+| Target Slave | Z axis (address 0x03) |
 
 ---
 
-## 测试用例汇总
+## Test Case Summary
 
-| 用例编号 | 测试名称 | 测试数 | 通过数 | 通过率 | 状态 |
+| Case ID | Test Name | Tests | Passed | Pass Rate | Status |
 |----------|----------|--------|--------|--------|------|
-| TC-L2-001 | CRC-16 校验 | 3 | 3 | 100% | **通过** |
-| TC-L2-002 | 读保持寄存器 (FC=0x03) | 3 | 3 | 100% | **通过** |
-| TC-L2-003 | 读输入寄存器 (FC=0x04) | 1 | 1 | 100% | **通过** |
-| TC-L2-004 | 写单寄存器 (FC=0x06) | 3 | 3 | 100% | **条件通过** |
-| TC-L2-005 | 写多寄存器 (FC=0x10) | 2 | 2 | 100% | **通过** |
-| TC-L2-006 | 异常处理 | 2 | 2 | 100% | **通过** |
-| TC-L2-007 | 重试机制 | 3 | 3 | 100% | **通过** |
+| TC-L2-001 | CRC-16 Checksum | 3 | 3 | 100% | **Pass** |
+| TC-L2-002 | Read Holding Registers (FC=0x03) | 3 | 3 | 100% | **Pass** |
+| TC-L2-003 | Read Input Registers (FC=0x04) | 1 | 1 | 100% | **Pass** |
+| TC-L2-004 | Write Single Register (FC=0x06) | 3 | 3 | 100% | **Conditional Pass** |
+| TC-L2-005 | Write Multiple Registers (FC=0x10) | 2 | 2 | 100% | **Pass** |
+| TC-L2-006 | Exception Handling | 2 | 2 | 100% | **Pass** |
+| TC-L2-007 | Retry Mechanism | 3 | 3 | 100% | **Pass** |
 
 ---
 
-## 总体结果
+## Overall Results
 
-| 指标 | 数值 |
+| Metric | Value |
 |------|------|
-| 总测试数 | 17 |
-| 通过数 | 17 |
-| 失败数 | 0 |
-| **通过率** | **100%** |
+| Total Tests | 17 |
+| Passed | 17 |
+| Failed | 0 |
+| **Pass Rate** | **100%** |
 
 ---
 
-## 功能码支持情况
+## Function Code Support Status
 
-| 功能码 | 名称 | 测试结果 | 备注 |
+| Function Code | Name | Test Result | Notes |
 |--------|------|----------|------|
-| 0x03 | 读保持寄存器 | **支持** | 正常工作 |
-| 0x04 | 读输入寄存器 | **支持** | 正常工作 |
-| 0x06 | 写单寄存器 | **条件支持** | 依赖驱动器状态 |
-| 0x10 | 写多寄存器 | **支持** | 推荐使用 |
+| 0x03 | Read Holding Registers | **Supported** | Works normally |
+| 0x04 | Read Input Registers | **Supported** | Works normally |
+| 0x06 | Write Single Register | **Conditionally Supported** | Depends on drive state |
+| 0x10 | Write Multiple Registers | **Supported** | Recommended |
 
 ---
 
-## TC-L2-004 特别说明
+## TC-L2-004 Special Note
 
-### FC=0x06 行为与驱动器状态相关
+### FC=0x06 Behavior Depends on Drive State
 
-| 驱动器状态 | 状态字 | FC=0x06 行为 |
+| Drive State | Status Word | FC=0x06 Behavior |
 |------------|--------|--------------|
-| Switch On Disabled | 0x1260 | **失败** (异常码 0x06 - 从站设备忙) |
-| Ready to Switch On | 0x1231 | **成功** |
+| Switch On Disabled | 0x1260 | **Fail** (exception code 0x06 - slave device busy) |
+| Ready to Switch On | 0x1231 | **Success** |
 
-### 关键发现
+### Key Findings
 
-1. **第一轮测试** (Switch On Disabled 状态): FC=0x06 失败
-2. **第二轮测试** (Ready to Switch On 状态): FC=0x06 成功
-3. **FC=0x10 始终稳定**: 在所有状态下都能正常工作
+1. **First test round** (Switch On Disabled state): FC=0x06 failed
+2. **Second test round** (Ready to Switch On state): FC=0x06 succeeded
+3. **FC=0x10 always stable**: Works normally in all states
 
-### 建议
+### Recommendations
 
-- 对于关键控制操作，优先使用 FC=0x10 以确保稳定性
-- FC=0x06 在驱动器就绪状态下可正常使用
-- 遵循官方示例的做法，统一使用 FC=0x10
-
----
-
-## 关键发现
-
-### 1. CRC 计算
-- CRC-16 Modbus 算法实现正确
-- 多项式: 0xA001
-- 初始值: 0xFFFF
-- 低字节在前
-
-### 2. 帧结构
-- 请求帧和响应帧格式符合 Modbus RTU 标准
-- 从站地址、功能码、数据区、CRC 结构正确
-
-### 3. 异常处理
-- 能正确识别异常响应 (功能码 bit7 = 1)
-- 能正确解析异常码
-- 抛出适当的异常
-
-### 4. 重试机制
-- 超时后自动重试
-- 重试次数可配置
-- 达到最大次数后正确终止
-
-### 5. 功能码兼容性
-- FC=0x03, 0x04, 0x10 完全支持
-- FC=0x06 条件支持 (依赖驱动器状态)
+- For critical control operations, prefer FC=0x10 to ensure stability
+- FC=0x06 can be used normally when the drive is in the ready state
+- Following the official example's practice, use FC=0x10 uniformly
 
 ---
 
-## 读取到的寄存器数据
+## Key Findings
 
-| 寄存器 | 地址 | 值 | 说明 |
+### 1. CRC Calculation
+- CRC-16 Modbus algorithm implemented correctly
+- Polynomial: 0xA001
+- Initial value: 0xFFFF
+- Low byte first
+
+### 2. Frame Structure
+- Request and response frame formats conform to the Modbus RTU standard
+- Slave address, function code, data field, and CRC structure are correct
+
+### 3. Exception Handling
+- Correctly identifies exception responses (function code bit7 = 1)
+- Correctly parses exception codes
+- Raises appropriate exceptions
+
+### 4. Retry Mechanism
+- Automatic retry after timeout
+- Retry count is configurable
+- Terminates correctly after reaching the maximum count
+
+### 5. Function Code Compatibility
+- FC=0x03, 0x04, 0x10 fully supported
+- FC=0x06 conditionally supported (depends on drive state)
+
+---
+
+## Register Data Read
+
+| Register | Address | Value | Description |
 |--------|------|-----|------|
-| 状态字 | 0x0381 | 0x1231 | Ready to Switch On |
-| 实际位置 | 0x03A7 | 0 | 当前位置 0 脉冲 |
+| Status Word | 0x0381 | 0x1231 | Ready to Switch On |
+| Actual Position | 0x03A7 | 0 | Current position 0 pulses |
 
 ---
 
-## 建议
+## Recommendations
 
-1. **写操作**: 推荐使用 FC=0x10 进行寄存器写入，确保稳定性
-2. **读操作**: FC=0x03 适用于大多数参数读取
-3. **超时设置**: 建议使用 0.3s - 0.5s 超时时间
-4. **重试次数**: 建议 3 次重试
+1. **Write operations**: Use FC=0x10 for register writes to ensure stability
+2. **Read operations**: FC=0x03 is suitable for most parameter reads
+3. **Timeout setting**: A timeout of 0.3s - 0.5s is recommended
+4. **Retry count**: 3 retries recommended
 
 ---
 
-## Layer 1 + Layer 2 测试总结
+## Layer 1 + Layer 2 Test Summary
 
-| 层级 | 通过/总数 | 通过率 |
+| Layer | Passed/Total | Pass Rate |
 |------|-----------|--------|
-| Layer 1 (串口通信) | 36/37 | 97.3% |
+| Layer 1 (Serial Communication) | 36/37 | 97.3% |
 | Layer 2 (Modbus RTU) | 17/17 | 100% |
-| **合计** | **53/54** | **98.1%** |
+| **Total** | **53/54** | **98.1%** |
 
 ---
 
-## 下一步
+## Next Steps
 
-Layer 3 (电机控制层) 测试:
-- TC-L3-001: 驱动器状态读取
-- TC-L3-002: 控制字写入
-- TC-L3-003: 状态机转换
-- TC-L3-004: 运行模式设置
+Layer 3 (Motor Control Layer) tests:
+- TC-L3-001: Drive status read
+- TC-L3-002: Control word write
+- TC-L3-003: State machine transitions
+- TC-L3-004: Operation mode setting
 - ...
 
 ---
 
-*测试汇总报告更新于 2026-01-09 15:40*
+*Test summary report updated 2026-01-09 15:40*

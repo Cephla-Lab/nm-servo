@@ -1,5 +1,5 @@
 """
-Modbus 帧模块测试
+Modbus frame module tests
 """
 
 import pytest
@@ -16,26 +16,26 @@ from servo_service.modbus_rtu.frame import (
 
 
 class TestFunctionCode:
-    """测试功能码枚举"""
+    """Test function code enum"""
 
     def test_read_functions(self) -> None:
-        """测试读取功能码"""
+        """Test read function codes"""
         assert FunctionCode.READ_HOLDING_REGISTERS.is_read is True
         assert FunctionCode.READ_INPUT_REGISTERS.is_read is True
         assert FunctionCode.WRITE_SINGLE_REGISTER.is_read is False
 
     def test_write_functions(self) -> None:
-        """测试写入功能码"""
+        """Test write function codes"""
         assert FunctionCode.WRITE_SINGLE_REGISTER.is_write is True
         assert FunctionCode.WRITE_MULTIPLE_REGISTERS.is_write is True
         assert FunctionCode.READ_HOLDING_REGISTERS.is_write is False
 
 
 class TestModbusRequest:
-    """测试 ModbusRequest"""
+    """Test ModbusRequest"""
 
     def test_to_bytes(self) -> None:
-        """测试序列化"""
+        """Test serialization"""
         request = ModbusRequest(
             slave_id=1,
             function_code=FunctionCode.READ_HOLDING_REGISTERS,
@@ -49,7 +49,7 @@ class TestModbusRequest:
         assert len(frame) == 8  # data + CRC
 
     def test_is_broadcast(self) -> None:
-        """测试广播判断"""
+        """Test broadcast detection"""
         broadcast = ModbusRequest(slave_id=0, function_code=0x03, data=b"")
         normal = ModbusRequest(slave_id=1, function_code=0x03, data=b"")
 
@@ -58,11 +58,11 @@ class TestModbusRequest:
 
 
 class TestModbusResponse:
-    """测试 ModbusResponse"""
+    """Test ModbusResponse"""
 
     def test_from_bytes_read_response(self) -> None:
-        """测试解析读取响应"""
-        # 构造有效响应: slave=1, fc=0x03, byte_count=2, data=[0x00, 0x27]
+        """Test parsing a read response"""
+        # Build a valid response: slave=1, fc=0x03, byte_count=2, data=[0x00, 0x27]
         payload = bytes([0x01, 0x03, 0x02, 0x00, 0x27])
         raw_data = append_crc(payload)
 
@@ -74,8 +74,8 @@ class TestModbusResponse:
         assert response.data == bytes([0x02, 0x00, 0x27])
 
     def test_from_bytes_exception_response(self) -> None:
-        """测试解析异常响应"""
-        # 异常响应: slave=1, fc=0x83 (0x03 + 0x80), exception_code=0x02
+        """Test parsing an exception response"""
+        # Exception response: slave=1, fc=0x83 (0x03 + 0x80), exception_code=0x02
         payload = bytes([0x01, 0x83, 0x02])
         raw_data = append_crc(payload)
 
@@ -87,22 +87,22 @@ class TestModbusResponse:
         assert response.exception_code == 0x02
 
     def test_from_bytes_invalid_crc(self) -> None:
-        """测试无效 CRC"""
+        """Test invalid CRC"""
         raw_data = bytes([0x01, 0x03, 0x02, 0x00, 0x27, 0xFF, 0xFF])
 
         with pytest.raises(CRCError):
             ModbusResponse.from_bytes(raw_data)
 
     def test_from_bytes_too_short(self) -> None:
-        """测试过短帧"""
+        """Test frame that is too short"""
         raw_data = bytes([0x01, 0x03, 0x02])
 
         with pytest.raises(FrameError):
             ModbusResponse.from_bytes(raw_data)
 
     def test_get_registers(self) -> None:
-        """测试获取寄存器值"""
-        # 响应: 2 字节数据, 值=0x0027
+        """Test getting register values"""
+        # Response: 2 bytes of data, value=0x0027
         payload = bytes([0x01, 0x03, 0x02, 0x00, 0x27])
         raw_data = append_crc(payload)
 
@@ -113,8 +113,8 @@ class TestModbusResponse:
         assert registers[0] == 0x0027
 
     def test_get_registers_multiple(self) -> None:
-        """测试获取多个寄存器"""
-        # 响应: 4 字节数据, 值=[0x1234, 0x5678]
+        """Test getting multiple registers"""
+        # Response: 4 bytes of data, values=[0x1234, 0x5678]
         payload = bytes([0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78])
         raw_data = append_crc(payload)
 
@@ -126,7 +126,7 @@ class TestModbusResponse:
         assert registers[1] == 0x5678
 
     def test_raise_for_exception(self) -> None:
-        """测试异常抛出"""
+        """Test raising an exception"""
         payload = bytes([0x01, 0x83, 0x02])
         raw_data = append_crc(payload)
 
@@ -139,10 +139,10 @@ class TestModbusResponse:
 
 
 class TestFrameBuilder:
-    """测试帧构建器"""
+    """Test frame builder"""
 
     def test_build_read_holding_registers(self) -> None:
-        """测试构建读取保持寄存器请求"""
+        """Test building a read holding registers request"""
         request = FrameBuilder.build_read_holding_registers(
             slave_id=1,
             start_address=0x0380,
@@ -154,7 +154,7 @@ class TestFrameBuilder:
         assert request.data == bytes([0x03, 0x80, 0x00, 0x01])
 
     def test_build_read_holding_registers_invalid_quantity(self) -> None:
-        """测试无效数量"""
+        """Test invalid quantity"""
         with pytest.raises(ValueError):
             FrameBuilder.build_read_holding_registers(1, 0x0000, 0)
 
@@ -162,7 +162,7 @@ class TestFrameBuilder:
             FrameBuilder.build_read_holding_registers(1, 0x0000, 126)
 
     def test_build_write_single_register(self) -> None:
-        """测试构建写入单个寄存器请求"""
+        """Test building a write single register request"""
         request = FrameBuilder.build_write_single_register(
             slave_id=1,
             address=0x0380,
@@ -174,7 +174,7 @@ class TestFrameBuilder:
         assert request.data == bytes([0x03, 0x80, 0x00, 0x0F])
 
     def test_build_write_multiple_registers(self) -> None:
-        """测试构建写入多个寄存器请求"""
+        """Test building a write multiple registers request"""
         request = FrameBuilder.build_write_multiple_registers(
             slave_id=1,
             start_address=0x03BD,
@@ -183,21 +183,21 @@ class TestFrameBuilder:
 
         assert request.slave_id == 1
         assert request.function_code == FunctionCode.WRITE_MULTIPLE_REGISTERS
-        # 地址(2) + 数量(2) + 字节数(1) + 数据(4)
+        # address(2) + quantity(2) + byte_count(1) + data(4)
         assert len(request.data) == 9
 
 
 class TestCalculateResponseLength:
-    """测试响应长度计算"""
+    """Test response length calculation"""
 
     def test_read_holding_registers(self) -> None:
-        """测试读取保持寄存器响应长度"""
+        """Test read holding registers response length"""
         length = calculate_response_length(FunctionCode.READ_HOLDING_REGISTERS, 2)
         # slave(1) + fc(1) + byte_count(1) + data(4) + CRC(2) = 9
         assert length == 9
 
     def test_write_single_register(self) -> None:
-        """测试写入单个寄存器响应长度"""
+        """Test write single register response length"""
         length = calculate_response_length(FunctionCode.WRITE_SINGLE_REGISTER)
         # slave(1) + fc(1) + address(2) + value(2) + CRC(2) = 8
         assert length == 8

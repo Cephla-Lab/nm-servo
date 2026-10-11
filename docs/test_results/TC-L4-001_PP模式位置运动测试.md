@@ -1,217 +1,217 @@
-# 测试报告: TC-L4-001 PP模式位置运动
+# Test Report: TC-L4-001 PP Mode Position Motion
 
-## 测试信息
+## Test Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试用例编号 | TC-L4-001 |
-| 测试名称 | PP模式位置运动 |
-| 测试层级 | Layer 4 - 运动控制层 |
-| 测试日期 | 2026-01-09 |
-| 测试设备 | /dev/ttyUSB0 (FT232R USB UART) |
-| 波特率 | 115200 |
-| 目标从站 | Z 轴 (地址 0x03) |
+| Test Case ID | TC-L4-001 |
+| Test Name | PP Mode Position Motion |
+| Test Layer | Layer 4 - Motion Control Layer |
+| Test Date | 2026-01-09 |
+| Test Device | /dev/ttyUSB0 (FT232R USB UART) |
+| Baud Rate | 115200 |
+| Target Slave | Z axis (address 0x03) |
 
 ---
 
-## 测试目的
+## Test Objective
 
-验证 Profile Position (PP) 模式下的位置运动功能：
-- PP 模式设置
-- 运动参数配置
-- 位置运动执行
-- 目标到达检测
-
----
-
-## 测试执行结果
-
-### 测试 1: 检查初始状态
-
-| 项目 | 内容 |
-|------|------|
-| **状态字** | 0x0231 |
-| **驱动器状态** | Ready to switch on |
-| **当前位置** | 0 脉冲 |
-| **当前模式** | 1 (PP) |
-| **测试状态** | **通过** |
+Verify the position motion function in Profile Position (PP) mode:
+- PP mode setting
+- Motion parameter configuration
+- Position motion execution
+- Target reached detection
 
 ---
 
-### 测试 2: 设置 PP 模式
+## Test Execution Results
 
-| 项目 | 内容 |
+### Test 1: Check Initial State
+
+| Item | Content |
 |------|------|
-| **写入值** | 1 (PP 模式) |
-| **读回值** | 1 (PP 模式) |
-| **测试状态** | **通过** |
+| **Status word** | 0x0231 |
+| **Drive status** | Ready to switch on |
+| **Current position** | 0 pulses |
+| **Current mode** | 1 (PP) |
+| **Test status** | **Pass** |
 
 ---
 
-### 测试 3: 设置运动参数
+### Test 2: Set PP Mode
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **轮廓速度写入** | 失败 |
-| **异常码** | 0x06 (从站设备忙) |
-| **轮廓速度读取** | 1000 (已有值) |
-| **测试状态** | **失败** |
-
-**注意**: 轮廓速度 (6081h) 写入失败，但读取返回有效值 1000。
+| **Value written** | 1 (PP mode) |
+| **Readback value** | 1 (PP mode) |
+| **Test status** | **Pass** |
 
 ---
 
-### 测试 4: 使能操作
+### Test 3: Set Motion Parameters
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **Shutdown 后** | Ready to switch on (0x0231) |
-| **Switch On 后** | Switched on (0x0233) |
-| **Enable 后** | Operation enabled (0x0637) |
-| **测试状态** | **通过** |
+| **Profile velocity write** | Fail |
+| **Exception code** | 0x06 (slave device busy) |
+| **Profile velocity read** | 1000 (existing value) |
+| **Test status** | **Fail** |
+
+**Note**: The profile velocity (6081h) write failed, but the read returned the valid value 1000.
 
 ---
 
-### 测试 5: 执行位置运动
+### Test 4: Enable Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **起始位置** | 0 脉冲 |
-| **目标位置** | 1000 脉冲 |
-| **触发控制字** | 0x001F |
-| **SET_POINT_ACK** | True (驱动器确认) |
+| **After Shutdown** | Ready to switch on (0x0231) |
+| **After Switch On** | Switched on (0x0233) |
+| **After Enable** | Operation enabled (0x0637) |
+| **Test status** | **Pass** |
+
+---
+
+### Test 5: Execute Position Motion
+
+| Item | Content |
+|------|------|
+| **Start position** | 0 pulses |
+| **Target position** | 1000 pulses |
+| **Trigger control word** | 0x001F |
+| **SET_POINT_ACK** | True (drive acknowledged) |
 | **TARGET_REACHED** | False |
-| **最终位置** | 0 脉冲 (未移动) |
-| **测试状态** | **失败** |
+| **Final position** | 0 pulses (did not move) |
+| **Test status** | **Fail** |
 
 ---
 
-### 测试 6: 返回原位
+### Test 6: Return to Origin
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试状态** | **失败** (电机未运动) |
+| **Test status** | **Fail** (motor did not move) |
 
 ---
 
-### 测试 7: 禁用操作
+### Test 7: Disable Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **最终状态** | Ready to switch on (0x0231) |
-| **测试状态** | **通过** |
+| **Final state** | Ready to switch on (0x0231) |
+| **Test status** | **Pass** |
 
 ---
 
-## 深度诊断结果
+## In-depth Diagnostic Results
 
-### 寄存器状态
+### Register Status
 
-| 寄存器 | 地址 | 值 | 说明 |
+| Register | Address | Value | Description |
 |--------|------|-----|------|
-| 控制字 | 0x0380 | 0x0006 | 正常 |
-| 状态字 | 0x0381 | 0x0231 | Ready to switch on |
-| 错误码 | 0x0382 | 0x0000 | 无错误 |
-| 操作模式 | 0x03C2 | 1 | PP 模式 |
-| 实际位置 | 0x03A7 | 0 | 始终为 0 |
-| 目标位置 | 0x03BD | 1000 | 正确设置 |
-| 轮廓速度 | 0x03C4 | 1000 | 正常 |
-| 实际速度 | 0x03AF | 0 | 无运动 |
-| 实际转矩 | 0x03BA | 0 | 无输出 |
+| Control word | 0x0380 | 0x0006 | Normal |
+| Status word | 0x0381 | 0x0231 | Ready to switch on |
+| Error code | 0x0382 | 0x0000 | No error |
+| Operation mode | 0x03C2 | 1 | PP mode |
+| Actual position | 0x03A7 | 0 | Always 0 |
+| Target position | 0x03BD | 1000 | Set correctly |
+| Profile velocity | 0x03C4 | 1000 | Normal |
+| Actual velocity | 0x03AF | 0 | No motion |
+| Actual torque | 0x03BA | 0 | No output |
 
-### 编码器参数
+### Encoder Parameters
 
-| 参数 | 值 | 说明 |
+| Parameter | Value | Description |
 |------|-----|------|
-| 编码器增量 (608Fh:01) | 0 | **异常 - 未配置** |
-| 电机圈数 (608Fh:02) | 0 | **异常 - 未配置** |
+| Encoder increment (608Fh:01) | 0 | **Abnormal - not configured** |
+| Motor revolutions (608Fh:02) | 0 | **Abnormal - not configured** |
 
-### 数字 IO 状态
+### Digital IO Status
 
-| 信号 | 状态 |
+| Signal | Status |
 |------|------|
-| 正限位 | False |
-| 负限位 | False |
-| 原点开关 | False |
+| Positive limit | False |
+| Negative limit | False |
+| Home switch | False |
 
 ---
 
-## 问题分析
+## Problem Analysis
 
-### 观察到的现象
+### Observed Phenomena
 
-1. **通信正常**: Modbus 通信工作正常，寄存器读写响应正确
-2. **状态机正常**: CiA402 状态转换正确执行
-3. **命令接收正常**: SET_POINT_ACK = True，驱动器确认收到目标位置
-4. **电机未运动**: 位置始终为 0，速度和转矩均为 0
+1. **Communication normal**: Modbus communication works normally, register read/write responds correctly
+2. **State machine normal**: CiA402 state transitions execute correctly
+3. **Command reception normal**: SET_POINT_ACK = True, drive acknowledged receipt of target position
+4. **Motor did not move**: Position remains 0, velocity and torque are both 0
 
-### 可能的原因
+### Possible Causes
 
-1. **硬件层面**:
-   - 电机主电源未上电
-   - 电机与驱动器未正确连接
-   - 电机刹车未释放
-   - 编码器信号异常
+1. **Hardware level**:
+   - Motor main power not on
+   - Motor and drive not properly connected
+   - Motor brake not released
+   - Encoder signal abnormal
 
-2. **参数配置**:
-   - 编码器分辨率未配置 (608Fh 返回 0/0)
-   - 可能需要额外的使能信号
+2. **Parameter configuration**:
+   - Encoder resolution not configured (608Fh returns 0/0)
+   - May require an additional enable signal
 
-3. **地址映射**:
-   - 部分 32 位寄存器地址可能不正确
-   - 轮廓速度写入失败 (异常码 0x06)
+3. **Address mapping**:
+   - Some 32-bit register addresses may be incorrect
+   - Profile velocity write failed (exception code 0x06)
 
 ---
 
-## 测试结果汇总
+## Test Results Summary
 
-| 序号 | 测试项 | 结果 | 备注 |
+| No. | Test Item | Result | Notes |
 |------|--------|------|------|
-| 1 | 检查初始状态 | **通过** | 状态正常 |
-| 2 | 设置 PP 模式 | **通过** | 模式切换成功 |
-| 3 | 设置运动参数 | **失败** | 速度写入异常 |
-| 4 | 使能操作 | **通过** | 状态转换正确 |
-| 5 | 执行位置运动 | **失败** | 电机未运动 |
-| 6 | 返回原位 | **失败** | 电机未运动 |
-| 7 | 禁用操作 | **通过** | 正确禁用 |
+| 1 | Check initial state | **Pass** | State normal |
+| 2 | Set PP mode | **Pass** | Mode switch successful |
+| 3 | Set motion parameters | **Fail** | Velocity write exception |
+| 4 | Enable operation | **Pass** | State transitions correct |
+| 5 | Execute position motion | **Fail** | Motor did not move |
+| 6 | Return to origin | **Fail** | Motor did not move |
+| 7 | Disable operation | **Pass** | Disabled correctly |
 
-**总计: 4/7 通过，3/7 失败**
-
----
-
-## 结论
-
-**测试结果: 部分通过 (4/7)**
-
-### 通过的功能
-
-- Modbus 通信
-- CiA402 状态机转换
-- PP 模式设置
-- 目标位置写入
-- 控制字命令
-
-### 待解决的问题
-
-1. 电机物理层未响应 (可能是硬件问题)
-2. 部分参数写入失败 (轮廓速度)
-3. 编码器参数未配置
-
-### 建议
-
-1. **检查硬件连接**:
-   - 确认电机主电源已上电
-   - 检查电机与驱动器的连接
-   - 确认刹车已释放 (如有)
-
-2. **检查编码器**:
-   - 确认编码器信号正常
-   - 配置编码器分辨率参数
-
-3. **使用上位机软件**:
-   - 使用 NiMotion 官方软件验证电机运动
-   - 确认驱动器参数配置正确
+**Total: 4/7 passed, 3/7 failed**
 
 ---
 
-*测试报告生成于 2026-01-09 16:50*
+## Conclusion
+
+**Test Result: Partial Pass (4/7)**
+
+### Passing Functions
+
+- Modbus communication
+- CiA402 state machine transitions
+- PP mode setting
+- Target position write
+- Control word commands
+
+### Issues to Resolve
+
+1. Motor physical layer unresponsive (possibly a hardware issue)
+2. Some parameter writes failed (profile velocity)
+3. Encoder parameters not configured
+
+### Recommendations
+
+1. **Check hardware connections**:
+   - Confirm motor main power is on
+   - Check the connection between motor and drive
+   - Confirm the brake is released (if any)
+
+2. **Check the encoder**:
+   - Confirm the encoder signal is normal
+   - Configure the encoder resolution parameters
+
+3. **Use host computer software**:
+   - Use the NiMotion official software to verify motor motion
+   - Confirm the drive parameter configuration is correct
+
+---
+
+*Test report generated on 2026-01-09 16:50*

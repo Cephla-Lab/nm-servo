@@ -1,7 +1,7 @@
 """
-伺服电机服务模块
+Servo Motor Service Module
 
-提供统一的高级 API 用于控制伺服电机系统。
+Provides a unified high-level API for controlling the servo motor system.
 """
 
 import logging
@@ -25,47 +25,47 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class AxisStatus:
-    """轴状态数据"""
+    """Axis status data"""
 
     axis: AxisName
-    """轴名称"""
+    """Axis name"""
 
     connected: bool
-    """是否连接"""
+    """Whether connected"""
 
     state: DriveState
-    """驱动器状态"""
+    """Driver state"""
 
     position_mm: float
-    """当前位置 (mm)"""
+    """Current position (mm)"""
 
     velocity_mm_s: float
-    """当前速度 (mm/s)"""
+    """Current velocity (mm/s)"""
 
     is_enabled: bool
-    """是否使能"""
+    """Whether enabled"""
 
     is_fault: bool
-    """是否有故障"""
+    """Whether a fault is present"""
 
     is_homed: bool
-    """是否已回零"""
+    """Whether homing has completed"""
 
     is_target_reached: bool
-    """目标是否到达"""
+    """Whether the target has been reached"""
 
     error_code: int
-    """错误码"""
+    """Error code"""
 
     status_word: int = 0
-    """状态字原始值 (调试用)"""
+    """Raw status word value (for debugging)"""
 
 
 class ServoService:
     """
-    伺服电机服务类
+    Servo motor service class
 
-    提供多轴控制的统一接口。
+    Provides a unified interface for multi-axis control.
     """
 
     def __init__(
@@ -77,88 +77,88 @@ class ServoService:
         retries: int = 3,
     ) -> None:
         """
-        初始化伺服服务
+        Initialize the servo service
 
         Args:
-            port: 串口名称 (可选，后续通过 connect 指定)
-            baudrate: 波特率
-            axis_configs: 轴配置字典 (默认使用 XYG321-A 配置)
-            timeout: 通信超时 (秒)
-            retries: 重试次数
+            port: serial port name (optional, can be specified later via connect)
+            baudrate: baud rate
+            axis_configs: dictionary of axis configurations (defaults to the XYG321-A configuration)
+            timeout: communication timeout (seconds)
+            retries: number of retries
         """
         self._port = port
         self._baudrate = baudrate
         self._timeout = timeout
         self._retries = retries
 
-        # 轴配置
+        # Axis configurations
         self._axis_configs = axis_configs or DEFAULT_AXIS_CONFIGS.copy()
 
-        # 通信对象
+        # Communication objects
         self._serial_port: Optional[SerialPort] = None
         self._modbus_client: Optional[ModbusClient] = None
 
-        # 电机实例
+        # Motor instances
         self._motors: Dict[AxisName, Motor] = {}
 
-        # 当前选中的轴
+        # Currently selected axis
         self._current_axis: AxisName = AxisName.Z4
 
-        # 回零状态
+        # Homing state
         self._homed_axes: Dict[AxisName, bool] = {axis: False for axis in AxisName}
 
-        # 端口扫描器
+        # Port scanner
         self._port_scanner = PortScanner()
 
-    # ==================== 连接管理 ====================
+    # ==================== Connection Management ====================
 
     @property
     def is_connected(self) -> bool:
-        """是否已连接"""
+        """Whether connected"""
         return self._modbus_client is not None and self._modbus_client.is_connected
 
     def get_modbus_client(self) -> Optional[ModbusClient]:
         """
-        获取底层 Modbus 客户端（供调试使用）
+        Get the underlying Modbus client (for debugging)
 
         Returns:
-            ModbusClient 实例，未连接时返回 None
+            ModbusClient instance, or None if not connected
         """
         return self._modbus_client
 
     @property
     def current_axis(self) -> AxisName:
-        """获取当前选中的轴"""
+        """Get the currently selected axis"""
         return self._current_axis
 
     @current_axis.setter
     def current_axis(self, axis: AxisName) -> None:
-        """设置当前选中的轴"""
+        """Set the currently selected axis"""
         if axis not in self._axis_configs:
-            raise ValueError(f"轴 {axis.value} 未配置")
+            raise ValueError(f"Axis {axis.value} is not configured")
 
         old_axis = self._current_axis
         self._current_axis = axis
-        logger.info(f"切换到轴 {axis.value}")
+        logger.info(f"Switched to axis {axis.value}")
 
-        # 如果已连接且切换了轴，自动初始化新轴参数
+        # If already connected and the axis changed, automatically initialize the new axis parameters
         if self.is_connected and axis != old_axis:
             try:
                 self.initialize_motor_parameters(axis=axis, verbose=True)
             except Exception as e:
-                logger.warning(f"初始化轴 {axis.value} 参数失败: {e}")
+                logger.warning(f"Failed to initialize axis {axis.value} parameters: {e}")
 
     def verify_axis_connection(self, axis: Optional[AxisName] = None) -> bool:
         """
-        验证指定轴的电机是否可通信
+        Verify whether the motor on the specified axis is reachable
 
-        尝试读取状态字来确认电机响应正常。
+        Attempts to read the status word to confirm the motor is responding normally.
 
         Args:
-            axis: 轴名称 (None 则使用当前轴)
+            axis: axis name (None uses the current axis)
 
         Returns:
-            True 如果电机响应正常，False 如果通信失败
+            True if the motor responds normally, False if communication fails
         """
         if not self.is_connected:
             return False
@@ -173,84 +173,84 @@ class ServoService:
         config = self._axis_configs[axis]
 
         try:
-            # 尝试读取状态字 (6041h) 来验证通信
+            # Try reading the status word (6041h) to verify communication
             status_word = motor.read_status_word()
             logger.debug(
-                f"轴 {axis.value} 通信验证成功: "
-                f"从站地址={config.slave_id}, 状态字=0x{status_word:04X}"
+                f"Axis {axis.value} communication verified: "
+                f"slave address={config.slave_id}, status word=0x{status_word:04X}"
             )
             return True
         except Exception as e:
             logger.warning(
-                f"轴 {axis.value} 通信失败: 从站地址={config.slave_id}, 错误={e}"
+                f"Axis {axis.value} communication failed: slave address={config.slave_id}, error={e}"
             )
             return False
 
     def switch_axis(self, axis: AxisName) -> bool:
         """
-        安全地切换到指定轴
+        Safely switch to the specified axis
 
-        在切换前先验证目标轴的电机是否可通信。如果通信失败，
-        保持当前轴不变并返回 False。
+        Verifies that the target axis motor is reachable before switching. If
+        communication fails, keeps the current axis unchanged and returns False.
 
         Args:
-            axis: 目标轴
+            axis: target axis
 
         Returns:
-            True 如果切换成功，False 如果目标轴不可用
+            True if the switch succeeds, False if the target axis is unavailable
         """
         if axis not in self._axis_configs:
-            logger.error(f"轴 {axis.value} 未配置")
+            logger.error(f"Axis {axis.value} is not configured")
             return False
 
-        # 如果未连接，直接切换（允许离线选择轴）
+        # If not connected, switch directly (allows selecting an axis offline)
         if not self.is_connected:
             self._current_axis = axis
-            logger.info(f"离线切换到轴 {axis.value}")
+            logger.info(f"Switched to axis {axis.value} (offline)")
             return True
 
-        # 如果已经是当前轴，无需切换
+        # If it is already the current axis, no switch is needed
         if axis == self._current_axis:
             return True
 
-        # 验证目标轴电机是否可通信
+        # Verify whether the target axis motor is reachable
         if not self.verify_axis_connection(axis):
             logger.error(
-                f"无法切换到轴 {axis.value}: 电机无响应 "
-                f"(从站地址={self._axis_configs[axis].slave_id})"
+                f"Cannot switch to axis {axis.value}: motor not responding "
+                f"(slave address={self._axis_configs[axis].slave_id})"
             )
             return False
 
-        # 通信正常，执行切换
+        # Communication is fine, perform the switch
         old_axis = self._current_axis
         self._current_axis = axis
-        logger.info(f"切换到轴 {axis.value}")
+        logger.info(f"Switched to axis {axis.value}")
 
-        # 初始化新轴参数
+        # Initialize the new axis parameters
         try:
             self.initialize_motor_parameters(axis=axis, verbose=True)
         except Exception as e:
-            logger.warning(f"初始化轴 {axis.value} 参数失败: {e}")
-            # 初始化失败不回滚，因为通信已验证成功
+            logger.warning(f"Failed to initialize axis {axis.value} parameters: {e}")
+            # Do not roll back on initialization failure, since communication was verified successfully
 
         return True
 
     def get_available_ports(self) -> List[PortInfo]:
         """
-        获取可用串口列表
+        Get the list of available serial ports
 
         Returns:
-            PortInfo 列表
+            list of PortInfo
         """
         return self._port_scanner.scan_ports()
 
     def connect(self, port: Optional[str] = None, baudrate: Optional[int] = None) -> None:
         """
-        连接到伺服系统
+        Connect to the servo system
 
         Args:
-            port: 串口名称
-            baudrate: 波特率
+            port: serial port name
+            baudrate: baud rate
         """
         if port is not None:
             self._port = port
@@ -258,11 +258,11 @@ class ServoService:
             self._baudrate = baudrate
 
         if not self._port:
-            raise ValueError("未指定串口")
+            raise ValueError("No serial port specified")
 
-        logger.info(f"连接到伺服系统: {self._port} @ {self._baudrate}")
+        logger.info(f"Connecting to servo system: {self._port} @ {self._baudrate}")
 
-        # 创建串口
+        # Create the serial port
         self._serial_port = SerialPort(
             port=self._port,
             baudrate=self._baudrate,
@@ -270,14 +270,14 @@ class ServoService:
         )
         self._serial_port.open()
 
-        # 创建 Modbus 客户端
+        # Create the Modbus client
         self._modbus_client = ModbusClient(
             serial_port=self._serial_port,
             timeout=self._timeout,
             retries=self._retries,
         )
 
-        # 创建电机实例
+        # Create motor instances
         self._motors = {}
         for axis_name, config in self._axis_configs.items():
             self._motors[axis_name] = Motor(
@@ -285,38 +285,38 @@ class ServoService:
                 slave_id=config.slave_id,
             )
 
-        # 验证与当前轴电机的通信
+        # Verify communication with the current axis motor
         self._verify_motor_communication()
 
-        # 自动初始化当前轴参数
+        # Automatically initialize the current axis parameters
         self.initialize_motor_parameters(verbose=True)
 
-        logger.info("伺服系统连接成功")
+        logger.info("Servo system connected successfully")
 
     def _verify_motor_communication(self) -> None:
         """
-        验证与电机的通信
+        Verify communication with the motor
 
-        尝试读取状态字来确认电机响应正常。
+        Attempts to read the status word to confirm the motor is responding normally.
 
         Raises:
-            RuntimeError: 如果通信失败
+            RuntimeError: if communication fails
         """
         motor = self._motors.get(self._current_axis)
         if motor is None:
-            raise RuntimeError(f"未找到轴 {self._current_axis.value} 的电机实例")
+            raise RuntimeError(f"No motor instance found for axis {self._current_axis.value}")
 
         config = self._axis_configs[self._current_axis]
 
         try:
-            # 尝试读取状态字 (6041h) 来验证通信
+            # Try reading the status word (6041h) to verify communication
             status_word = motor.read_status_word()
             logger.info(
-                f"电机通信验证成功: 轴={self._current_axis.value}, "
-                f"从站地址={config.slave_id}, 状态字=0x{status_word:04X}"
+                f"Motor communication verified: axis={self._current_axis.value}, "
+                f"slave address={config.slave_id}, status word=0x{status_word:04X}"
             )
         except Exception as e:
-            # 关闭已打开的资源
+            # Close resources that were already opened
             self._motors.clear()
             if self._modbus_client:
                 self._modbus_client.disconnect()
@@ -326,14 +326,14 @@ class ServoService:
                 self._serial_port = None
 
             raise RuntimeError(
-                f"无法与电机通信: 轴={self._current_axis.value}, "
-                f"从站地址={config.slave_id}。请检查从站地址是否正确。\n"
-                f"原始错误: {e}"
+                f"Unable to communicate with the motor: axis={self._current_axis.value}, "
+                f"slave address={config.slave_id}. Please check that the slave address is correct.\n"
+                f"Original error: {e}"
             )
 
     def disconnect(self) -> None:
-        """断开连接"""
-        logger.info("断开伺服系统连接")
+        """Disconnect"""
+        logger.info("Disconnecting from the servo system")
 
         self._motors.clear()
 
@@ -345,10 +345,10 @@ class ServoService:
             self._serial_port.close()
             self._serial_port = None
 
-        # 重置回零状态
+        # Reset homing state
         self._homed_axes = {axis: False for axis in AxisName}
 
-    # ==================== 电机参数初始化 ====================
+    # ==================== Motor Parameter Initialization ====================
 
     def initialize_motor_parameters(
         self,
@@ -356,25 +356,26 @@ class ServoService:
         verbose: bool = True,
     ) -> None:
         """
-        初始化电机参数
+        Initialize motor parameters
 
-        根据 AxisConfig 中的配置，将以下参数写入驱动器:
-        - 编码器分辨率 (608Fh) - 分子/分母
-        - 减速比 (6091h) - 分子/分母
-        - 回零超时时间
-        - 堵转回零参数
-        - DI (数字输入) 功能配置
+        According to the AxisConfig settings, writes the following parameters to the driver:
+        - Encoder resolution (608Fh) - numerator/denominator
+        - Gear ratio (6091h) - numerator/denominator
+        - Homing timeout
+        - Stall homing parameters
+        - DI (digital input) function configuration
 
         Args:
-            axis: 轴名称 (None 则使用当前轴)
-            verbose: 是否显示详细信息
+            axis: axis name (None uses the current axis)
+            verbose: whether to display detailed information
 
         Note:
-            建议在连接后、执行运动前调用此函数，确保驱动器参数正确。
-            特别是回零超时参数，默认值 0ms 会导致回零立即超时!
+            It is recommended to call this function after connecting and before running any
+            motion, to ensure the driver parameters are correct. In particular, the homing
+            timeout parameter defaults to 0ms, which causes homing to time out immediately!
         """
         if not self.is_connected:
-            raise MotorError("未连接到伺服系统")
+            raise MotorError("Not connected to the servo system")
 
         if axis is None:
             axis = self._current_axis
@@ -383,50 +384,50 @@ class ServoService:
         config = self.get_axis_config(axis)
 
         if verbose:
-            logger.info(f"初始化 {axis.value} 轴电机参数...")
+            logger.info(f"Initializing motor parameters for axis {axis.value}...")
 
-        # 1. 设置编码器分辨率 (608Fh)
+        # 1. Set encoder resolution (608Fh)
         motor.set_encoder_resolution(
             config.encoder_resolution,
             config.encoder_resolution_denominator
         )
         if verbose:
             logger.info(
-                f"  编码器分辨率: {config.encoder_resolution}/"
+                f"  Encoder resolution: {config.encoder_resolution}/"
                 f"{config.encoder_resolution_denominator}"
             )
 
-        # 2. 设置减速比 (6091h)
+        # 2. Set gear ratio (6091h)
         motor.set_gear_ratio(
             config.gear_ratio_numerator,
             config.gear_ratio_denominator
         )
         if verbose:
             logger.info(
-                f"  减速比: {config.gear_ratio_numerator}/"
+                f"  Gear ratio: {config.gear_ratio_numerator}/"
                 f"{config.gear_ratio_denominator}"
             )
 
-        # 3. 设置回零超时
+        # 3. Set homing timeout
         motor.set_homing_timeout(config.homing_timeout)
         if verbose:
-            logger.info(f"  回零超时: {config.homing_timeout}ms")
+            logger.info(f"  Homing timeout: {config.homing_timeout}ms")
 
-        # 4. 设置堵转回零参数
+        # 4. Set stall homing parameters
         motor.set_blocking_parameters(config.blocking_torque, config.blocking_time)
         if verbose:
             logger.info(
-                f"  堵转参数: 扭矩阈值={config.blocking_torque/10}%, "
-                f"检测时间={config.blocking_time}ms"
+                f"  Stall parameters: torque threshold={config.blocking_torque/10}%, "
+                f"detection time={config.blocking_time}ms"
             )
 
-        # 5. 设置极性 (607Eh)
+        # 5. Set polarity (607Eh)
         if config.driver_polarity != 0x00:
             motor.set_polarity(config.driver_polarity)
             if verbose:
-                logger.info(f"  极性(607Eh): 0x{config.driver_polarity:02X}")
+                logger.info(f"  Polarity (607Eh): 0x{config.driver_polarity:02X}")
 
-        # 6. 配置 DI 功能
+        # 6. Configure DI functions
         di_configs = [
             (1, config.di1_function, config.di1_logic),
             (2, config.di2_function, config.di2_logic),
@@ -438,97 +439,97 @@ class ServoService:
                 motor.set_di_config(di_num, func, logic)
                 func_name = self._get_di_function_name(func)
                 if verbose:
-                    logger.info(f"  DI{di_num}: {func_name} (逻辑={logic})")
+                    logger.info(f"  DI{di_num}: {func_name} (logic={logic})")
 
-        # 7. 配置抱闸 (如果有)
+        # 7. Configure the brake (if present)
         if config.has_brake:
-            # 设置抱闸释放延迟
+            # Set the brake release delay
             motor.set_brake_release_delay(config.brake_release_delay_ms)
             if verbose:
-                logger.info(f"  抱闸释放延迟: {config.brake_release_delay_ms}ms")
+                logger.info(f"  Brake release delay: {config.brake_release_delay_ms}ms")
 
             if config.brake_auto_control:
-                # 设置为驱动器自动控制模式
+                # Set to driver automatic control mode
                 motor.set_brake_auto_control(
                     do_number=config.brake_do_number,
                     logic=config.brake_do_logic
                 )
                 if verbose:
                     logger.info(
-                        f"  抱闸: DO{config.brake_do_number} 自动控制 "
-                        f"(逻辑={'高电平释放' if config.brake_do_logic else '低电平释放'})"
+                        f"  Brake: DO{config.brake_do_number} automatic control "
+                        f"(logic={'release on high level' if config.brake_do_logic else 'release on low level'})"
                     )
             else:
-                # 设置为通信手动控制模式
+                # Set to manual control mode via communication
                 motor.set_do_config(
                     do_number=config.brake_do_number,
-                    function=1,  # 通用输出
+                    function=1,  # general-purpose output
                     logic=config.brake_do_logic
                 )
                 if verbose:
                     logger.info(
-                        f"  抱闸: DO{config.brake_do_number} 手动控制 "
-                        f"(逻辑={'高电平释放' if config.brake_do_logic else '低电平释放'})"
+                        f"  Brake: DO{config.brake_do_number} manual control "
+                        f"(logic={'release on high level' if config.brake_do_logic else 'release on low level'})"
                     )
 
         if verbose:
-            logger.info(f"{axis.value} 轴电机参数初始化完成")
+            logger.info(f"Motor parameter initialization for axis {axis.value} complete")
 
     def initialize_all_motors(self, verbose: bool = True) -> None:
         """
-        初始化所有电机参数
+        Initialize parameters for all motors
 
         Args:
-            verbose: 是否显示详细信息
+            verbose: whether to display detailed information
         """
         for axis in self._axis_configs.keys():
             try:
                 self.initialize_motor_parameters(axis, verbose=verbose)
             except Exception as e:
-                logger.warning(f"初始化 {axis.value} 轴失败: {e}")
+                logger.warning(f"Failed to initialize axis {axis.value}: {e}")
 
     @staticmethod
     def _get_di_function_name(function: int) -> str:
-        """获取 DI 功能名称"""
+        """Get the DI function name"""
         di_functions = {
-            0: "未定义",
-            1: "电机使能",
-            2: "报警复位",
-            14: "正限位开关",
-            15: "负限位开关",
-            31: "原点开关",
+            0: "Undefined",
+            1: "Motor enable",
+            2: "Alarm reset",
+            14: "Positive limit switch",
+            15: "Negative limit switch",
+            31: "Home switch",
         }
-        return di_functions.get(function, f"功能{function}")
+        return di_functions.get(function, f"Function {function}")
 
-    # ==================== 轴访问 ====================
+    # ==================== Axis Access ====================
 
     def get_motor(self, axis: Optional[AxisName] = None) -> Motor:
         """
-        获取电机实例
+        Get a motor instance
 
         Args:
-            axis: 轴名称 (None 则使用当前轴)
+            axis: axis name (None uses the current axis)
 
         Returns:
-            Motor 实例
+            Motor instance
         """
         if not self.is_connected:
-            raise MotorError("未连接到伺服系统")
+            raise MotorError("Not connected to the servo system")
 
         if axis is None:
             axis = self._current_axis
 
         if axis not in self._motors:
-            raise ValueError(f"轴 {axis.value} 未配置")
+            raise ValueError(f"Axis {axis.value} is not configured")
 
         return self._motors[axis]
 
     def get_axis_config(self, axis: Optional[AxisName] = None) -> AxisConfig:
         """
-        获取轴配置
+        Get an axis configuration
 
         Args:
-            axis: 轴名称 (None 则使用当前轴)
+            axis: axis name (None uses the current axis)
 
         Returns:
             AxisConfig
@@ -537,14 +538,14 @@ class ServoService:
             axis = self._current_axis
         return self._axis_configs[axis]
 
-    # ==================== 状态读取 ====================
+    # ==================== Status Reading ====================
 
     def get_axis_status(self, axis: Optional[AxisName] = None) -> AxisStatus:
         """
-        获取轴状态
+        Get the axis status
 
         Args:
-            axis: 轴名称 (None 则使用当前轴)
+            axis: axis name (None uses the current axis)
 
         Returns:
             AxisStatus
@@ -588,22 +589,22 @@ class ServoService:
 
     def get_all_axis_status(self) -> Dict[AxisName, AxisStatus]:
         """
-        获取所有轴状态
+        Get the status of all axes
 
         Returns:
-            轴状态字典
+            dictionary of axis statuses
         """
         return {axis: self.get_axis_status(axis) for axis in self._axis_configs.keys()}
 
     def get_position(self, axis: Optional[AxisName] = None) -> float:
         """
-        获取当前位置 (mm)
+        Get the current position (mm)
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Returns:
-            位置 (mm)
+            position (mm)
         """
         if axis is None:
             axis = self._current_axis
@@ -616,13 +617,13 @@ class ServoService:
 
     def get_velocity(self, axis: Optional[AxisName] = None) -> float:
         """
-        获取当前速度 (mm/s)
+        Get the current velocity (mm/s)
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Returns:
-            速度 (mm/s)
+            velocity (mm/s)
         """
         if axis is None:
             axis = self._current_axis
@@ -633,97 +634,97 @@ class ServoService:
 
         return config.velocity_pulses_to_mm(velocity_pulses)
 
-    # ==================== 使能控制 ====================
+    # ==================== Enable Control ====================
 
     def enable(self, axis: Optional[AxisName] = None) -> None:
         """
-        使能轴
+        Enable an axis
 
         Args:
-            axis: 轴名称
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
 
-        logger.info(f"使能轴 {axis.value}")
+        logger.info(f"Enabling axis {axis.value}")
         motor = self.get_motor(axis)
         motor.enable()
 
     def disable(self, axis: Optional[AxisName] = None) -> None:
         """
-        禁用轴
+        Disable an axis
 
         Args:
-            axis: 轴名称
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
 
-        logger.info(f"禁用轴 {axis.value}")
+        logger.info(f"Disabling axis {axis.value}")
         motor = self.get_motor(axis)
         motor.disable()
 
     def enable_all(self) -> None:
-        """使能所有轴"""
+        """Enable all axes"""
         for axis in self._axis_configs.keys():
             self.enable(axis)
 
     def disable_all(self) -> None:
-        """禁用所有轴"""
+        """Disable all axes"""
         for axis in self._axis_configs.keys():
             self.disable(axis)
 
     def quick_stop(self, axis: Optional[AxisName] = None) -> None:
         """
-        快速停止
+        Quick stop
 
         Args:
-            axis: 轴名称 (None 则停止当前轴)
+            axis: axis name (None stops the current axis)
         """
         if axis is None:
             axis = self._current_axis
 
-        logger.warning(f"快速停止轴 {axis.value}")
+        logger.warning(f"Quick stop on axis {axis.value}")
         motor = self.get_motor(axis)
         motor.quick_stop()
 
     def quick_stop_all(self) -> None:
-        """快速停止所有轴"""
+        """Quick stop all axes"""
         for axis in self._axis_configs.keys():
             self.quick_stop(axis)
 
     def fault_reset(self, axis: Optional[AxisName] = None) -> None:
         """
-        故障复位
+        Fault reset
 
         Args:
-            axis: 轴名称
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
 
-        logger.info(f"故障复位轴 {axis.value}")
+        logger.info(f"Fault reset on axis {axis.value}")
         motor = self.get_motor(axis)
         motor.fault_reset()
 
-    # ==================== 抱闸控制 ====================
+    # ==================== Brake Control ====================
 
     def release_brake(self, axis: Optional[AxisName] = None) -> None:
         """
-        释放抱闸
+        Release the brake
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Note:
-            仅对配置了抱闸的轴有效 (has_brake=True)
+            Only valid for axes configured with a brake (has_brake=True)
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
         if not config.has_brake:
-            logger.warning(f"轴 {axis.value} 没有配置抱闸")
+            logger.warning(f"Axis {axis.value} has no brake configured")
             return
 
         motor = self.get_motor(axis)
@@ -731,24 +732,24 @@ class ServoService:
             do_number=config.brake_do_number,
             logic_high_release=(config.brake_do_logic == 1)
         )
-        logger.info(f"轴 {axis.value} 抱闸已释放")
+        logger.info(f"Axis {axis.value} brake released")
 
     def engage_brake(self, axis: Optional[AxisName] = None) -> None:
         """
-        锁定抱闸
+        Engage the brake
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Note:
-            仅对配置了抱闸的轴有效 (has_brake=True)
+            Only valid for axes configured with a brake (has_brake=True)
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
         if not config.has_brake:
-            logger.warning(f"轴 {axis.value} 没有配置抱闸")
+            logger.warning(f"Axis {axis.value} has no brake configured")
             return
 
         motor = self.get_motor(axis)
@@ -756,34 +757,34 @@ class ServoService:
             do_number=config.brake_do_number,
             logic_high_release=(config.brake_do_logic == 1)
         )
-        logger.info(f"轴 {axis.value} 抱闸已锁定")
+        logger.info(f"Axis {axis.value} brake engaged")
 
     def is_brake_released(self, axis: Optional[AxisName] = None) -> bool:
         """
-        检查抱闸是否释放
+        Check whether the brake is released
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Returns:
-            True=释放, False=锁定
+            True=released, False=engaged
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
         if not config.has_brake:
-            return True  # 没有抱闸视为已释放
+            return True  # no brake is treated as released
 
         motor = self.get_motor(axis)
         do_state = motor.read_do_physical_state()
         do_bit = (do_state >> (config.brake_do_number - 1)) & 1
 
-        # 根据逻辑判断
+        # Determine based on logic
         if config.brake_do_logic == 1:
-            return do_bit == 1  # 高电平释放
+            return do_bit == 1  # release on high level
         else:
-            return do_bit == 0  # 低电平释放
+            return do_bit == 0  # release on low level
 
     def wait_for_brake_release(
         self,
@@ -791,21 +792,22 @@ class ServoService:
         delay_ms: Optional[int] = None
     ) -> None:
         """
-        等待抱闸释放
+        Wait for the brake to release
 
         Args:
-            axis: 轴名称
-            delay_ms: 延迟时间 (毫秒)，如果为 None 则使用轴配置的延迟时间
+            axis: axis name
+            delay_ms: delay time (milliseconds); if None, uses the axis configuration's delay time
 
         Note:
-            在抱闸自动模式下，使能电机后调用此函数等待抱闸完全释放
+            In automatic brake mode, call this function after enabling the motor to wait
+            for the brake to fully release
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
         if not config.has_brake:
-            return  # 没有抱闸，无需等待
+            return  # no brake, no need to wait
 
         if delay_ms is None:
             delay_ms = config.brake_release_delay_ms
@@ -813,7 +815,7 @@ class ServoService:
         motor = self.get_motor(axis)
         motor.wait_for_brake_release(delay_ms)
 
-    # ==================== 运动控制 ====================
+    # ==================== Motion Control ====================
 
     def move_to(
         self,
@@ -823,34 +825,34 @@ class ServoService:
         wait: bool = True,
     ) -> None:
         """
-        移动到指定位置 (绝对位置)
+        Move to the specified position (absolute position)
 
         Args:
-            position_mm: 目标位置 (mm)
-            velocity_mm_s: 移动速度 (mm/s)
-            axis: 轴名称
-            wait: 是否等待完成
+            position_mm: target position (mm)
+            velocity_mm_s: movement velocity (mm/s)
+            axis: axis name
+            wait: whether to wait for completion
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
 
-        # 检查位置有效性
+        # Check position validity
         if not config.is_position_valid(position_mm):
             raise ValueError(
-                f"位置 {position_mm}mm 超出行程范围 "
+                f"Position {position_mm}mm is outside the stroke range "
                 f"[{config.stroke_min}, {config.stroke_max}]"
             )
 
-        # 转换单位
+        # Convert units
         position_pulses = config.mm_to_pulses(position_mm)
 
         velocity_pulses = None
         if velocity_mm_s is not None:
             velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s)
 
-        logger.info(f"轴 {axis.value} 移动到 {position_mm}mm")
+        logger.info(f"Axis {axis.value} moving to {position_mm}mm")
 
         motor = self.get_motor(axis)
         motor.move_absolute(position_pulses, velocity_pulses, wait=wait)
@@ -863,37 +865,37 @@ class ServoService:
         wait: bool = True,
     ) -> None:
         """
-        相对移动
+        Relative move
 
         Args:
-            distance_mm: 移动距离 (mm)
-            velocity_mm_s: 移动速度 (mm/s)
-            axis: 轴名称
-            wait: 是否等待完成
+            distance_mm: movement distance (mm)
+            velocity_mm_s: movement velocity (mm/s)
+            axis: axis name
+            wait: whether to wait for completion
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
 
-        # 检查目标位置有效性
+        # Check target position validity
         current_pos = self.get_position(axis)
         target_pos = current_pos + distance_mm
 
         if not config.is_position_valid(target_pos):
             raise ValueError(
-                f"目标位置 {target_pos}mm 超出行程范围 "
+                f"Target position {target_pos}mm is outside the stroke range "
                 f"[{config.stroke_min}, {config.stroke_max}]"
             )
 
-        # 转换单位
+        # Convert units
         distance_pulses = config.mm_to_pulses(distance_mm)
 
         velocity_pulses = None
         if velocity_mm_s is not None:
             velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s)
 
-        logger.info(f"轴 {axis.value} 相对移动 {distance_mm}mm")
+        logger.info(f"Axis {axis.value} relative move {distance_mm}mm")
 
         motor = self.get_motor(axis)
         motor.move_relative(distance_pulses, velocity_pulses, wait=wait)
@@ -904,46 +906,46 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> None:
         """
-        点动运行 (速度模式)
+        Jog run (velocity mode)
 
         Args:
-            velocity_mm_s: 速度 (mm/s，正为正向，负为反向)
-            axis: 轴名称
+            velocity_mm_s: velocity (mm/s, positive=forward, negative=reverse)
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
 
-        # 限制速度
+        # Limit the velocity
         if abs(velocity_mm_s) > config.max_velocity:
             velocity_mm_s = config.max_velocity * (1 if velocity_mm_s > 0 else -1)
 
-        # 应用速度极性修正
+        # Apply velocity polarity correction
         velocity_mm_s_corrected = velocity_mm_s * config.velocity_polarity
         velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s_corrected)
 
-        logger.info(f"轴 {axis.value} 点动: {velocity_mm_s}mm/s")
+        logger.info(f"Axis {axis.value} jog: {velocity_mm_s}mm/s")
 
         motor = self.get_motor(axis)
         motor.run_velocity(velocity_pulses)
 
     def stop(self, axis: Optional[AxisName] = None, wait: bool = True) -> None:
         """
-        停止运动
+        Stop motion
 
         Args:
-            axis: 轴名称
-            wait: 是否等待停止完成
+            axis: axis name
+            wait: whether to wait for the stop to complete
         """
         if axis is None:
             axis = self._current_axis
 
-        logger.info(f"停止轴 {axis.value}")
+        logger.info(f"Stopping axis {axis.value}")
         motor = self.get_motor(axis)
         motor.stop(wait=wait)
 
-    # ==================== 回零控制 ====================
+    # ==================== Homing Control ====================
 
     def home(
         self,
@@ -952,23 +954,23 @@ class ServoService:
         wait: bool = True,
     ) -> None:
         """
-        执行回零
+        Perform homing
 
         Args:
-            axis: 轴名称
-            method: 回零方式 (不指定则使用轴配置中的默认方式)
-            wait: 是否等待完成
+            axis: axis name
+            method: homing method (if not specified, uses the default from the axis configuration)
+            wait: whether to wait for completion
         """
         if axis is None:
             axis = self._current_axis
 
         config = self.get_axis_config(axis)
 
-        # 如果没有指定回零方式，使用配置中的默认方式
+        # If no homing method is specified, use the default from the configuration
         if method is None and config.homing_method is not None:
             method = HomingMethod(config.homing_method)
 
-        # 设置回零速度
+        # Set homing speeds
         motor = self.get_motor(axis)
         motor.set_homing_speeds(
             high_speed=config.velocity_mm_to_pulses(config.homing_velocity_high),
@@ -976,7 +978,7 @@ class ServoService:
             acceleration=config.velocity_mm_to_pulses(config.homing_acceleration),
         )
 
-        logger.info(f"轴 {axis.value} 执行回零 (方式: {method})")
+        logger.info(f"Axis {axis.value} performing homing (method: {method})")
         motor.home(method=method, wait=wait)
 
         if wait:
@@ -984,20 +986,20 @@ class ServoService:
 
     def home_all(self, wait: bool = True) -> None:
         """
-        所有轴回零
+        Home all axes
 
         Args:
-            wait: 是否等待完成
+            wait: whether to wait for completion
         """
         for axis in self._axis_configs.keys():
             self.home(axis, wait=wait)
 
     def set_home_position(self, axis: Optional[AxisName] = None) -> None:
         """
-        将当前位置设为原点
+        Set the current position as the origin
 
         Args:
-            axis: 轴名称
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
@@ -1007,9 +1009,9 @@ class ServoService:
         motor.home(wait=True)
 
         self._homed_axes[axis] = True
-        logger.info(f"轴 {axis.value} 当前位置设为原点")
+        logger.info(f"Axis {axis.value} current position set as origin")
 
-    # ==================== 参数设置 ====================
+    # ==================== Parameter Settings ====================
 
     def set_velocity(
         self,
@@ -1017,11 +1019,11 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> None:
         """
-        设置默认速度
+        Set the default velocity
 
         Args:
-            velocity_mm_s: 速度 (mm/s)
-            axis: 轴名称
+            velocity_mm_s: velocity (mm/s)
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
@@ -1038,11 +1040,11 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> None:
         """
-        设置加速度
+        Set the acceleration
 
         Args:
-            acceleration_mm_s2: 加速度 (mm/s²)
-            axis: 轴名称
+            acceleration_mm_s2: acceleration (mm/s²)
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
@@ -1059,11 +1061,11 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> None:
         """
-        设置减速度
+        Set the deceleration
 
         Args:
-            deceleration_mm_s2: 减速度 (mm/s²)
-            axis: 轴名称
+            deceleration_mm_s2: deceleration (mm/s²)
+            axis: axis name
         """
         if axis is None:
             axis = self._current_axis
@@ -1079,13 +1081,13 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> float:
         """
-        读取轮廓速度
+        Read the profile velocity
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Returns:
-            速度 (mm/s)
+            velocity (mm/s)
         """
         if axis is None:
             axis = self._current_axis
@@ -1101,13 +1103,13 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> float:
         """
-        读取轮廓加速度
+        Read the profile acceleration
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Returns:
-            加速度 (mm/s²)
+            acceleration (mm/s²)
         """
         if axis is None:
             axis = self._current_axis
@@ -1123,13 +1125,13 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> float:
         """
-        读取轮廓减速度
+        Read the profile deceleration
 
         Args:
-            axis: 轴名称
+            axis: axis name
 
         Returns:
-            减速度 (mm/s²)
+            deceleration (mm/s²)
         """
         if axis is None:
             axis = self._current_axis
@@ -1140,16 +1142,16 @@ class ServoService:
 
         return config.velocity_pulses_to_mm(deceleration_pulses)
 
-    # ==================== 上下文管理 ====================
+    # ==================== Context Management ====================
 
     def __enter__(self) -> "ServoService":
-        """上下文管理器入口"""
+        """Context manager entry"""
         if self._port:
             self.connect()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:  # type: ignore
-        """上下文管理器出口"""
+        """Context manager exit"""
         self.disconnect()
 
     def __repr__(self) -> str:

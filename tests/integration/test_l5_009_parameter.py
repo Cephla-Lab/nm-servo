@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-TC-L5-009: 参数设置测试
+TC-L5-009: Parameter Settings Test
 
-测试参数设置面板的功能:
-- 速度参数输入
-- 加速度参数输入
-- 减速度参数输入
-- 应用参数按钮
-- 读取参数按钮
-- 加载默认值按钮
+Tests the functionality of the parameter settings panel:
+- Velocity parameter input
+- Acceleration parameter input
+- Deceleration parameter input
+- Apply parameters button
+- Read parameters button
+- Load defaults button
 """
 
 import sys
@@ -18,7 +18,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QDoubleSpinBox, QPushButton
 
-# 添加项目路径
+# Add project path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
 
 from app.widgets.parameter_panel import ParameterPanel
@@ -26,28 +26,28 @@ from servo_service import AxisName, ServoService
 
 
 def run_test():
-    """执行测试"""
+    """Run the test"""
     app = QApplication(sys.argv)
 
     print("=" * 60)
-    print("TC-L5-009: 参数设置测试")
+    print("TC-L5-009: Parameter Settings Test")
     print("=" * 60)
 
     test_results = []
 
-    # 创建服务和面板
+    # Create service and panel
     service = ServoService()
     panel = ParameterPanel(service)
     panel.show()
 
-    # 处理事件
+    # Process events
     QApplication.processEvents()
     time.sleep(0.5)
 
-    # ==================== 测试1: 检查参数设置组件 ====================
-    print("\n[测试1] 检查参数设置组件...")
+    # ==================== Test 1: Check parameter settings widgets ====================
+    print("\n[Test 1] Checking parameter settings widgets...")
 
-    # 查找组件
+    # Find widgets
     velocity_spin = panel._velocity_spin if hasattr(panel, '_velocity_spin') else None
     accel_spin = panel._accel_spin if hasattr(panel, '_accel_spin') else None
     decel_spin = panel._decel_spin if hasattr(panel, '_decel_spin') else None
@@ -56,104 +56,104 @@ def run_test():
     load_default_btn = panel._load_default_btn if hasattr(panel, '_load_default_btn') else None
 
     components = {
-        "速度输入框": velocity_spin,
-        "加速度输入框": accel_spin,
-        "减速度输入框": decel_spin,
-        "应用参数按钮": apply_btn,
-        "读取当前按钮": read_btn,
-        "加载默认值按钮": load_default_btn,
+        "Velocity input box": velocity_spin,
+        "Acceleration input box": accel_spin,
+        "Deceleration input box": decel_spin,
+        "Apply parameters button": apply_btn,
+        "Read current button": read_btn,
+        "Load defaults button": load_default_btn,
     }
 
     all_found = True
     for name, widget in components.items():
         if widget:
-            print(f"  ✓ {name}: 存在")
+            print(f"  ✓ {name}: exists")
         else:
-            print(f"  ✗ {name}: 不存在")
+            print(f"  ✗ {name}: missing")
             all_found = False
 
-    test_results.append(("检查参数设置组件", all_found))
+    test_results.append(("Check parameter settings widgets", all_found))
 
-    # ==================== 测试2: 速度参数输入 ====================
-    print("\n[测试2] 速度参数输入...")
+    # ==================== Test 2: Velocity parameter input ====================
+    print("\n[Test 2] Velocity parameter input...")
 
     if velocity_spin:
         initial_velocity = velocity_spin.value()
-        print(f"  初始速度: {initial_velocity} mm/s")
+        print(f"  Initial velocity: {initial_velocity} mm/s")
 
-        # 设置新速度
+        # Set new velocity
         test_velocity = 150.0
         velocity_spin.setValue(test_velocity)
         QApplication.processEvents()
 
         new_velocity = velocity_spin.value()
-        print(f"  设置速度: {test_velocity} mm/s")
-        print(f"  实际速度: {new_velocity} mm/s")
-        print(f"  速度范围: {velocity_spin.minimum()} - {velocity_spin.maximum()} mm/s")
+        print(f"  Set velocity: {test_velocity} mm/s")
+        print(f"  Actual velocity: {new_velocity} mm/s")
+        print(f"  Velocity range: {velocity_spin.minimum()} - {velocity_spin.maximum()} mm/s")
 
         if abs(new_velocity - test_velocity) < 0.01:
-            print(f"  ✓ 速度参数设置成功")
-            test_results.append(("速度参数输入", True))
+            print(f"  ✓ Velocity parameter set successfully")
+            test_results.append(("Velocity parameter input", True))
         else:
-            print(f"  ✗ 速度参数设置失败")
-            test_results.append(("速度参数输入", False))
+            print(f"  ✗ Velocity parameter setting failed")
+            test_results.append(("Velocity parameter input", False))
     else:
-        test_results.append(("速度参数输入", False))
+        test_results.append(("Velocity parameter input", False))
 
-    # ==================== 测试3: 加速度参数输入 ====================
-    print("\n[测试3] 加速度参数输入...")
+    # ==================== Test 3: Acceleration parameter input ====================
+    print("\n[Test 3] Acceleration parameter input...")
 
     if accel_spin:
         initial_accel = accel_spin.value()
-        print(f"  初始加速度: {initial_accel} mm/s²")
+        print(f"  Initial acceleration: {initial_accel} mm/s²")
 
-        # 设置新加速度
+        # Set new acceleration
         test_accel = 800.0
         accel_spin.setValue(test_accel)
         QApplication.processEvents()
 
         new_accel = accel_spin.value()
-        print(f"  设置加速度: {test_accel} mm/s²")
-        print(f"  实际加速度: {new_accel} mm/s²")
-        print(f"  加速度范围: {accel_spin.minimum()} - {accel_spin.maximum()} mm/s²")
+        print(f"  Set acceleration: {test_accel} mm/s²")
+        print(f"  Actual acceleration: {new_accel} mm/s²")
+        print(f"  Acceleration range: {accel_spin.minimum()} - {accel_spin.maximum()} mm/s²")
 
         if abs(new_accel - test_accel) < 0.01:
-            print(f"  ✓ 加速度参数设置成功")
-            test_results.append(("加速度参数输入", True))
+            print(f"  ✓ Acceleration parameter set successfully")
+            test_results.append(("Acceleration parameter input", True))
         else:
-            print(f"  ✗ 加速度参数设置失败")
-            test_results.append(("加速度参数输入", False))
+            print(f"  ✗ Acceleration parameter setting failed")
+            test_results.append(("Acceleration parameter input", False))
     else:
-        test_results.append(("加速度参数输入", False))
+        test_results.append(("Acceleration parameter input", False))
 
-    # ==================== 测试4: 减速度参数输入 ====================
-    print("\n[测试4] 减速度参数输入...")
+    # ==================== Test 4: Deceleration parameter input ====================
+    print("\n[Test 4] Deceleration parameter input...")
 
     if decel_spin:
         initial_decel = decel_spin.value()
-        print(f"  初始减速度: {initial_decel} mm/s²")
+        print(f"  Initial deceleration: {initial_decel} mm/s²")
 
-        # 设置新减速度
+        # Set new deceleration
         test_decel = 600.0
         decel_spin.setValue(test_decel)
         QApplication.processEvents()
 
         new_decel = decel_spin.value()
-        print(f"  设置减速度: {test_decel} mm/s²")
-        print(f"  实际减速度: {new_decel} mm/s²")
-        print(f"  减速度范围: {decel_spin.minimum()} - {decel_spin.maximum()} mm/s²")
+        print(f"  Set deceleration: {test_decel} mm/s²")
+        print(f"  Actual deceleration: {new_decel} mm/s²")
+        print(f"  Deceleration range: {decel_spin.minimum()} - {decel_spin.maximum()} mm/s²")
 
         if abs(new_decel - test_decel) < 0.01:
-            print(f"  ✓ 减速度参数设置成功")
-            test_results.append(("减速度参数输入", True))
+            print(f"  ✓ Deceleration parameter set successfully")
+            test_results.append(("Deceleration parameter input", True))
         else:
-            print(f"  ✗ 减速度参数设置失败")
-            test_results.append(("减速度参数输入", False))
+            print(f"  ✗ Deceleration parameter setting failed")
+            test_results.append(("Deceleration parameter input", False))
     else:
-        test_results.append(("减速度参数输入", False))
+        test_results.append(("Deceleration parameter input", False))
 
-    # ==================== 测试5: 连接设备 ====================
-    print("\n[测试5] 连接设备...")
+    # ==================== Test 5: Connect device ====================
+    print("\n[Test 5] Connecting device...")
 
     try:
         service.connect(port="/dev/ttyUSB0", baudrate=115200)
@@ -161,29 +161,29 @@ def run_test():
         time.sleep(0.3)
 
         if service.is_connected:
-            print(f"  ✓ 设备已连接")
-            test_results.append(("连接设备", True))
+            print(f"  ✓ Device connected")
+            test_results.append(("Connect device", True))
         else:
-            print(f"  ✗ 设备未连接")
-            test_results.append(("连接设备", False))
+            print(f"  ✗ Device not connected")
+            test_results.append(("Connect device", False))
     except Exception as e:
-        print(f"  ✗ 连接失败: {e}")
-        test_results.append(("连接设备", False))
+        print(f"  ✗ Connection failed: {e}")
+        test_results.append(("Connect device", False))
 
-    # ==================== 测试6: 应用参数按钮 ====================
-    print("\n[测试6] 应用参数按钮...")
+    # ==================== Test 6: Apply parameters button ====================
+    print("\n[Test 6] Apply parameters button...")
 
     if apply_btn and service.is_connected:
         try:
-            # 设置测试参数
+            # Set test parameters
             velocity_spin.setValue(120.0)
             accel_spin.setValue(400.0)
             decel_spin.setValue(400.0)
             QApplication.processEvents()
 
-            print(f"  测试参数: 速度=120, 加速度=400, 减速度=400")
+            print(f"  Test parameters: velocity=120, acceleration=400, deceleration=400")
 
-            # 直接调用应用参数方法 (避免弹出对话框)
+            # Call the apply parameters method directly (avoid popping up a dialog)
             velocity = velocity_spin.value()
             accel = accel_spin.value()
             decel = decel_spin.value()
@@ -192,136 +192,136 @@ def run_test():
             service.set_acceleration(accel)
             service.set_deceleration(decel)
 
-            print(f"  ✓ 参数已应用到电机")
-            test_results.append(("应用参数按钮", True))
+            print(f"  ✓ Parameters applied to motor")
+            test_results.append(("Apply parameters button", True))
         except Exception as e:
-            print(f"  ✗ 应用参数失败: {e}")
-            test_results.append(("应用参数按钮", False))
+            print(f"  ✗ Apply parameters failed: {e}")
+            test_results.append(("Apply parameters button", False))
     else:
         if not apply_btn:
-            print("  跳过 (按钮不存在)")
+            print("  Skipped (button missing)")
         else:
-            print("  跳过 (未连接)")
-        test_results.append(("应用参数按钮", False))
+            print("  Skipped (not connected)")
+        test_results.append(("Apply parameters button", False))
 
-    # ==================== 测试7: 读取参数按钮 ====================
-    print("\n[测试7] 读取参数按钮...")
+    # ==================== Test 7: Read parameters button ====================
+    print("\n[Test 7] Read parameters button...")
 
     if read_btn:
-        print(f"  按钮文本: {read_btn.text()}")
-        print(f"  按钮启用: {read_btn.isEnabled()}")
+        print(f"  Button text: {read_btn.text()}")
+        print(f"  Button enabled: {read_btn.isEnabled()}")
 
-        # 注意: 读取参数功能目前标记为 TODO
-        print(f"  说明: 读取参数功能待实现 (TODO)")
-        print(f"  ✓ 读取参数按钮存在")
-        test_results.append(("读取参数按钮", True))
+        # Note: the read parameters feature is currently marked as TODO
+        print(f"  Note: read parameters feature not yet implemented (TODO)")
+        print(f"  ✓ Read parameters button exists")
+        test_results.append(("Read parameters button", True))
     else:
-        print(f"  ✗ 读取参数按钮不存在")
-        test_results.append(("读取参数按钮", False))
+        print(f"  ✗ Read parameters button missing")
+        test_results.append(("Read parameters button", False))
 
-    # ==================== 测试8: 加载默认值按钮 ====================
-    print("\n[测试8] 加载默认值按钮...")
+    # ==================== Test 8: Load defaults button ====================
+    print("\n[Test 8] Load defaults button...")
 
     if load_default_btn:
         try:
-            # 先设置非默认值
+            # First set non-default values
             velocity_spin.setValue(999.0)
             accel_spin.setValue(999.0)
             decel_spin.setValue(999.0)
             QApplication.processEvents()
 
-            print(f"  设置前: 速度={velocity_spin.value()}, 加速度={accel_spin.value()}, 减速度={decel_spin.value()}")
+            print(f"  Before: velocity={velocity_spin.value()}, acceleration={accel_spin.value()}, deceleration={decel_spin.value()}")
 
-            # 点击加载默认值按钮
+            # Click the load defaults button
             QTest.mouseClick(load_default_btn, Qt.LeftButton)
             QApplication.processEvents()
             time.sleep(0.2)
 
-            # 获取默认值
+            # Get default values
             config = service.get_axis_config()
-            print(f"  配置默认值: 速度={config.default_velocity}, 加速度={config.default_acceleration}, 减速度={config.default_deceleration}")
+            print(f"  Config defaults: velocity={config.default_velocity}, acceleration={config.default_acceleration}, deceleration={config.default_deceleration}")
 
-            # 检查是否恢复默认值
+            # Check whether default values were restored
             current_velocity = velocity_spin.value()
             current_accel = accel_spin.value()
             current_decel = decel_spin.value()
-            print(f"  设置后: 速度={current_velocity}, 加速度={current_accel}, 减速度={current_decel}")
+            print(f"  After: velocity={current_velocity}, acceleration={current_accel}, deceleration={current_decel}")
 
             if (abs(current_velocity - config.default_velocity) < 0.01 and
                 abs(current_accel - config.default_acceleration) < 0.01 and
                 abs(current_decel - config.default_deceleration) < 0.01):
-                print(f"  ✓ 加载默认值成功")
-                test_results.append(("加载默认值按钮", True))
+                print(f"  ✓ Load defaults succeeded")
+                test_results.append(("Load defaults button", True))
             else:
-                print(f"  ✗ 加载默认值失败")
-                test_results.append(("加载默认值按钮", False))
+                print(f"  ✗ Load defaults failed")
+                test_results.append(("Load defaults button", False))
         except Exception as e:
-            print(f"  ✗ 加载默认值失败: {e}")
-            test_results.append(("加载默认值按钮", False))
+            print(f"  ✗ Load defaults failed: {e}")
+            test_results.append(("Load defaults button", False))
     else:
-        test_results.append(("加载默认值按钮", False))
+        test_results.append(("Load defaults button", False))
 
-    # ==================== 测试9: 参数范围验证 ====================
-    print("\n[测试9] 参数范围验证...")
+    # ==================== Test 9: Parameter range verification ====================
+    print("\n[Test 9] Parameter range verification...")
 
     range_check_passed = True
 
     if velocity_spin:
         v_min, v_max = velocity_spin.minimum(), velocity_spin.maximum()
-        print(f"  速度范围: {v_min} - {v_max} mm/s")
+        print(f"  Velocity range: {v_min} - {v_max} mm/s")
         if v_min == 0.1 and v_max == 1000:
-            print(f"    ✓ 速度范围正确")
+            print(f"    ✓ Velocity range correct")
         else:
-            print(f"    ✗ 速度范围异常")
+            print(f"    ✗ Velocity range abnormal")
             range_check_passed = False
 
     if accel_spin:
         a_min, a_max = accel_spin.minimum(), accel_spin.maximum()
-        print(f"  加速度范围: {a_min} - {a_max} mm/s²")
+        print(f"  Acceleration range: {a_min} - {a_max} mm/s²")
         if a_min == 1 and a_max == 5000:
-            print(f"    ✓ 加速度范围正确")
+            print(f"    ✓ Acceleration range correct")
         else:
-            print(f"    ✗ 加速度范围异常")
+            print(f"    ✗ Acceleration range abnormal")
             range_check_passed = False
 
     if decel_spin:
         d_min, d_max = decel_spin.minimum(), decel_spin.maximum()
-        print(f"  减速度范围: {d_min} - {d_max} mm/s²")
+        print(f"  Deceleration range: {d_min} - {d_max} mm/s²")
         if d_min == 1 and d_max == 5000:
-            print(f"    ✓ 减速度范围正确")
+            print(f"    ✓ Deceleration range correct")
         else:
-            print(f"    ✗ 减速度范围异常")
+            print(f"    ✗ Deceleration range abnormal")
             range_check_passed = False
 
-    test_results.append(("参数范围验证", range_check_passed))
+    test_results.append(("Parameter range verification", range_check_passed))
 
-    # ==================== 清理 ====================
-    print("\n[清理] 断开连接...")
+    # ==================== Cleanup ====================
+    print("\n[Cleanup] Disconnecting...")
 
     if service and service.is_connected:
         try:
             service.disconnect()
-            print("  已断开连接")
+            print("  Disconnected")
         except Exception as e:
-            print(f"  清理失败: {e}")
+            print(f"  Cleanup failed: {e}")
 
     panel.close()
 
-    # ==================== 测试汇总 ====================
+    # ==================== Test Summary ====================
     print("\n" + "=" * 60)
-    print("测试结果汇总")
+    print("Test Results Summary")
     print("=" * 60)
 
     passed = 0
     for name, result in test_results:
-        status = "通过" if result else "失败"
+        status = "PASS" if result else "FAIL"
         symbol = "✓" if result else "✗"
         print(f"  {symbol} {name}: {status}")
         if result:
             passed += 1
 
     print("-" * 60)
-    print(f"总计: {passed}/{len(test_results)} 通过")
+    print(f"Total: {passed}/{len(test_results)} passed")
     print("=" * 60)
 
     return test_results
@@ -330,67 +330,67 @@ def run_test():
 if __name__ == "__main__":
     results = run_test()
 
-    # 生成测试报告
+    # Generate test report
     passed = sum(1 for _, r in results if r)
     total = len(results)
 
-    report = f"""# 测试报告: TC-L5-009 参数设置测试
+    report = f"""# Test Report: TC-L5-009 Parameter Settings Test
 
-## 测试信息
+## Test Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试用例编号 | TC-L5-009 |
-| 测试名称 | 参数设置测试 |
-| 测试层级 | Layer 5 - 应用层 (GUI) |
-| 测试日期 | 2026-01-12 |
-| 测试环境 | PyQt5 GUI 应用程序 |
-| 测试设备 | /dev/ttyUSB0 (FT232R USB UART) |
+| Test Case ID | TC-L5-009 |
+| Test Name | Parameter Settings Test |
+| Test Layer | Layer 5 - Application Layer (GUI) |
+| Test Date | 2026-01-12 |
+| Test Environment | PyQt5 GUI application |
+| Test Device | /dev/ttyUSB0 (FT232R USB UART) |
 
 ---
 
-## 测试目的
+## Test Objective
 
-验证参数设置面板的功能：
-- 速度参数输入
-- 加速度参数输入
-- 减速度参数输入
-- 应用参数按钮
-- 读取参数按钮
-- 加载默认值按钮
-- 参数范围验证
+Verify the functionality of the parameter settings panel:
+- Velocity parameter input
+- Acceleration parameter input
+- Deceleration parameter input
+- Apply parameters button
+- Read parameters button
+- Load defaults button
+- Parameter range verification
 
 ---
 
-## 测试结果汇总
+## Test Results Summary
 
-| 序号 | 测试项 | 结果 | 备注 |
+| No. | Test Item | Result | Notes |
 |------|--------|------|------|
 """
 
     for i, (name, result) in enumerate(results, 1):
-        status = "**通过**" if result else "**失败**"
+        status = "**PASS**" if result else "**FAIL**"
         report += f"| {i} | {name} | {status} | |\n"
 
     report += f"""
-**总计: {passed}/{total} 通过，通过率 {passed*100//total if total > 0 else 0}%**
+**Total: {passed}/{total} passed, pass rate {passed*100//total if total > 0 else 0}%**
 
 ---
 
-## 结论
+## Conclusion
 
-**测试结果: {"通过" if passed == total else "部分通过"}**
+**Test result: {"PASS" if passed == total else "Partial pass"}**
 
-TC-L5-009 参数设置测试{"全部通过" if passed == total else f"通过 {passed}/{total}"}。
+TC-L5-009 Parameter Settings Test {"all passed" if passed == total else f"passed {passed}/{total}"}.
 
 ---
 
-*测试报告生成于 2026-01-12*
+*Test report generated on 2026-01-12*
 """
 
-    # 保存报告
-    report_path = "/home/hds/codes/ServoMotorCreate/CreateServoMotor/docs/test_results/TC-L5-009_参数设置测试.md"
+    # Save report
+    report_path = "/home/hds/codes/ServoMotorCreate/CreateServoMotor/docs/test_results/TC-L5-009_Parameter_Settings_Test.md"
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report)
 
-    print(f"\n测试报告已保存到: {report_path}")
+    print(f"\nTest report saved to: {report_path}")

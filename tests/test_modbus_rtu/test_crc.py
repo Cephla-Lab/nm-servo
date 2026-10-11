@@ -1,5 +1,5 @@
 """
-CRC-16 模块测试
+CRC-16 module tests
 """
 
 import pytest
@@ -14,71 +14,71 @@ from servo_service.modbus_rtu.crc import (
 
 
 class TestCalculateCRC:
-    """测试 CRC 计算"""
+    """Test CRC calculation"""
 
     def test_known_values(self) -> None:
-        """测试已知值"""
-        # Modbus RTU 标准测试向量
-        # 从站地址=0x01, 功能码=0x03, 地址=0x0000, 数量=0x0001
+        """Test known values"""
+        # Modbus RTU standard test vector
+        # slave=0x01, function=0x03, address=0x0000, quantity=0x0001
         data = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
         crc = calculate_crc(data)
         assert crc == 0x0A84
 
     def test_empty_data(self) -> None:
-        """测试空数据"""
+        """Test empty data"""
         crc = calculate_crc(b"")
-        assert crc == 0xFFFF  # 初始值
+        assert crc == 0xFFFF  # initial value
 
     def test_single_byte(self) -> None:
-        """测试单字节"""
+        """Test single byte"""
         crc = calculate_crc(bytes([0x00]))
         assert isinstance(crc, int)
         assert 0 <= crc <= 0xFFFF
 
 
 class TestCalculateCRCBytes:
-    """测试 CRC 字节计算"""
+    """Test CRC byte calculation"""
 
     def test_output_format(self) -> None:
-        """测试输出格式 (低字节在前)"""
+        """Test output format (low byte first)"""
         data = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
         crc_bytes = calculate_crc_bytes(data)
 
         assert len(crc_bytes) == 2
-        # CRC = 0x0A84, 低字节=0x84, 高字节=0x0A
+        # CRC = 0x0A84, low byte=0x84, high byte=0x0A
         assert crc_bytes[0] == 0x84
         assert crc_bytes[1] == 0x0A
 
 
 class TestVerifyCRC:
-    """测试 CRC 验证"""
+    """Test CRC verification"""
 
     def test_valid_frame(self) -> None:
-        """测试有效帧"""
-        # 带有效 CRC 的帧
+        """Test valid frame"""
+        # Frame with a valid CRC
         data = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
         frame = append_crc(data)
 
         assert verify_crc(frame) is True
 
     def test_invalid_frame(self) -> None:
-        """测试无效帧"""
-        # 带错误 CRC 的帧
+        """Test invalid frame"""
+        # Frame with a wrong CRC
         frame = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01, 0xFF, 0xFF])
 
         assert verify_crc(frame) is False
 
     def test_too_short(self) -> None:
-        """测试过短帧"""
+        """Test frame that is too short"""
         frame = bytes([0x01, 0x03])
         assert verify_crc(frame) is False
 
 
 class TestAppendCRC:
-    """测试追加 CRC"""
+    """Test appending CRC"""
 
     def test_append_crc(self) -> None:
-        """测试追加 CRC"""
+        """Test appending CRC"""
         data = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
         frame = append_crc(data)
 
@@ -87,7 +87,7 @@ class TestAppendCRC:
         assert verify_crc(frame) is True
 
     def test_roundtrip(self) -> None:
-        """测试往返"""
+        """Test roundtrip"""
         original = bytes([0x01, 0x06, 0x03, 0x80, 0x00, 0x0F])
         frame = append_crc(original)
 
@@ -97,10 +97,10 @@ class TestAppendCRC:
 
 
 class TestExtractCRC:
-    """测试提取 CRC"""
+    """Test extracting CRC"""
 
     def test_extract(self) -> None:
-        """测试提取"""
+        """Test extraction"""
         data = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
         frame = append_crc(data)
 
@@ -110,6 +110,6 @@ class TestExtractCRC:
         assert crc == calculate_crc(data)
 
     def test_too_short(self) -> None:
-        """测试过短数据"""
+        """Test data that is too short"""
         with pytest.raises(ValueError):
             extract_crc(bytes([0x01, 0x02]))

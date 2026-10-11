@@ -1,7 +1,7 @@
 """
-运动控制面板组件
+Motion Control Panel Component
 
-提供点动、位置移动、回零等运动控制功能。
+Provides motion control functions such as jogging, position moves, and homing.
 """
 
 import logging
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 class MotionWorker(QThread):
-    """运动控制工作线程"""
+    """Motion control worker thread"""
 
     finished = pyqtSignal(bool, str)  # (success, message)
 
@@ -47,12 +47,12 @@ class MotionWorker(QThread):
 
 class MotionPanel(QGroupBox):
     """
-    运动控制面板
+    Motion control panel
 
-    提供点动、位置移动、回零等控制功能。
+    Provides control functions such as jogging, position moves, and homing.
     """
 
-    # 运动开始/结束信号 (用于暂停/恢复状态定时器)
+    # Motion start/finish signals (used to pause/resume the status timer)
     motion_started = pyqtSignal()
     motion_finished = pyqtSignal()
 
@@ -62,11 +62,11 @@ class MotionPanel(QGroupBox):
         parent: Optional[QWidget] = None,
     ) -> None:
         """
-        初始化运动控制面板
+        Initialize motion control panel
 
         Args:
-            service: 伺服服务实例
-            parent: 父组件
+            service: Servo service instance
+            parent: Parent widget
         """
         super().__init__(tr("motion.title"), parent)
         self._service = service
@@ -74,10 +74,10 @@ class MotionPanel(QGroupBox):
         self._init_ui()
 
     def _init_ui(self) -> None:
-        """初始化界面"""
+        """Initialize interface"""
         layout = QVBoxLayout(self)
 
-        # 使能/停止按钮组
+        # Enable/stop button group
         control_layout = QHBoxLayout()
 
         self._enable_btn = QPushButton(tr("motion.enable"))
@@ -101,29 +101,29 @@ class MotionPanel(QGroupBox):
 
         layout.addLayout(control_layout)
 
-        # 选项卡
+        # Tabs
         self._tab_widget = QTabWidget()
 
-        # 点动控制页
+        # Jog control tab
         jog_tab = self._create_jog_tab()
         self._tab_widget.addTab(jog_tab, tr("motion.jog"))
 
-        # 位置控制页
+        # Position control tab
         position_tab = self._create_position_tab()
         self._tab_widget.addTab(position_tab, tr("motion.position"))
 
-        # 回零控制页
+        # Homing control tab
         home_tab = self._create_home_tab()
         self._tab_widget.addTab(home_tab, tr("motion.home"))
 
         layout.addWidget(self._tab_widget)
 
     def _create_jog_tab(self) -> QWidget:
-        """创建点动控制页"""
+        """Create jog control tab"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
 
-        # 速度设置
+        # Speed setting
         speed_layout = QFormLayout()
         self._jog_speed_spin = QDoubleSpinBox()
         self._jog_speed_spin.setRange(0.1, 1000)
@@ -134,7 +134,7 @@ class MotionPanel(QGroupBox):
         speed_layout.addRow(self._jog_speed_label, self._jog_speed_spin)
         layout.addLayout(speed_layout)
 
-        # 方向按钮
+        # Direction buttons
         dir_layout = QHBoxLayout()
 
         self._jog_neg_btn = QPushButton(tr("motion.negative"))
@@ -149,7 +149,7 @@ class MotionPanel(QGroupBox):
 
         layout.addLayout(dir_layout)
 
-        # 步进移动
+        # Step move
         step_layout = QHBoxLayout()
 
         self._step_spin = QDoubleSpinBox()
@@ -177,11 +177,11 @@ class MotionPanel(QGroupBox):
         return widget
 
     def _create_position_tab(self) -> QWidget:
-        """创建位置控制页"""
+        """Create position control tab"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
 
-        # 位置设置
+        # Position setting
         form_layout = QFormLayout()
 
         self._target_pos_spin = QDoubleSpinBox()
@@ -202,7 +202,7 @@ class MotionPanel(QGroupBox):
 
         layout.addLayout(form_layout)
 
-        # 移动按钮
+        # Move buttons
         btn_layout = QHBoxLayout()
 
         self._move_abs_btn = QPushButton(tr("motion.move_abs"))
@@ -216,7 +216,7 @@ class MotionPanel(QGroupBox):
 
         layout.addLayout(btn_layout)
 
-        # 快速定位按钮
+        # Quick positioning buttons
         preset_layout = QGridLayout()
         self._quick_pos_label = QLabel(tr("motion.quick_pos"))
         preset_layout.addWidget(self._quick_pos_label, 0, 0, 1, 4)
@@ -239,22 +239,22 @@ class MotionPanel(QGroupBox):
         return widget
 
     def _create_home_tab(self) -> QWidget:
-        """创建回零控制页"""
+        """Create homing control tab"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
 
-        # 回零按钮
+        # Homing button
         self._home_btn = QPushButton(tr("motion.start_home"))
         self._home_btn.setProperty("class", "success")
         self._home_btn.clicked.connect(self.home_clicked)
         layout.addWidget(self._home_btn)
 
-        # 设置当前位置为原点
+        # Set current position as origin
         self._set_home_btn = QPushButton(tr("motion.set_home"))
         self._set_home_btn.clicked.connect(self._set_current_as_home)
         layout.addWidget(self._set_home_btn)
 
-        # 故障复位
+        # Fault reset
         self._fault_reset_btn = QPushButton(tr("motion.fault_reset"))
         self._fault_reset_btn.setProperty("class", "warning")
         self._fault_reset_btn.clicked.connect(self._fault_reset)
@@ -263,10 +263,10 @@ class MotionPanel(QGroupBox):
         layout.addStretch()
         return widget
 
-    # ==================== 点动控制 ====================
+    # ==================== Jog Control ====================
 
     def _start_jog(self, direction: int) -> None:
-        """开始点动"""
+        """Start jogging"""
         if not self._service.is_connected:
             return
 
@@ -274,20 +274,20 @@ class MotionPanel(QGroupBox):
             speed = self._jog_speed_spin.value() * direction
             self._service.jog(speed)
         except Exception as e:
-            logger.error(f"点动失败: {e}")
+            logger.error(f"Jog failed: {e}")
 
     def _stop_jog(self) -> None:
-        """停止点动"""
+        """Stop jogging"""
         if not self._service.is_connected:
             return
 
         try:
             self._service.stop(wait=False)
         except Exception as e:
-            logger.error(f"停止点动失败: {e}")
+            logger.error(f"Failed to stop jog: {e}")
 
     def _step_move(self, direction: int) -> None:
-        """步进移动"""
+        """Step move"""
         if not self._service.is_connected:
             return
 
@@ -298,10 +298,10 @@ class MotionPanel(QGroupBox):
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('motion.step_failed')}: {e}")
 
-    # ==================== 位置控制 ====================
+    # ==================== Position Control ====================
 
     def _move_absolute(self) -> None:
-        """绝对位置移动"""
+        """Absolute position move"""
         if not self._service.is_connected:
             return
 
@@ -311,7 +311,7 @@ class MotionPanel(QGroupBox):
         self._run_motion(lambda: self._service.move_to(position, speed))
 
     def _move_relative(self) -> None:
-        """相对位置移动"""
+        """Relative position move"""
         if not self._service.is_connected:
             return
 
@@ -321,7 +321,7 @@ class MotionPanel(QGroupBox):
         self._run_motion(lambda: self._service.move_by(distance, speed))
 
     def _move_preset(self, preset: str) -> None:
-        """移动到预设位置"""
+        """Move to preset position"""
         if not self._service.is_connected:
             return
 
@@ -339,10 +339,10 @@ class MotionPanel(QGroupBox):
 
         self._run_motion(lambda: self._service.move_to(position, speed))
 
-    # ==================== 回零控制 ====================
+    # ==================== Homing Control ====================
 
     def home_clicked(self) -> None:
-        """回零按钮点击"""
+        """Homing button clicked"""
         if not self._service.is_connected:
             return
 
@@ -358,7 +358,7 @@ class MotionPanel(QGroupBox):
             self._run_motion(lambda: self._service.home())
 
     def _set_current_as_home(self) -> None:
-        """将当前位置设为原点"""
+        """Set the current position as origin"""
         if not self._service.is_connected:
             return
 
@@ -369,7 +369,7 @@ class MotionPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.error"), f"{tr('motion.set_home_failed')}: {e}")
 
     def _fault_reset(self) -> None:
-        """故障复位"""
+        """Fault reset"""
         if not self._service.is_connected:
             return
 
@@ -379,10 +379,10 @@ class MotionPanel(QGroupBox):
         except Exception as e:
             QMessageBox.warning(self, tr("common.error"), f"{tr('motion.fault_reset_failed')}: {e}")
 
-    # ==================== 使能控制 ====================
+    # ==================== Enable Control ====================
 
     def enable_clicked(self) -> None:
-        """使能按钮点击"""
+        """Enable button clicked"""
         if not self._service.is_connected:
             return
 
@@ -392,7 +392,7 @@ class MotionPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.error"), f"{tr('motion.enable_failed')}: {e}")
 
     def disable_clicked(self) -> None:
-        """禁用按钮点击"""
+        """Disable button clicked"""
         if not self._service.is_connected:
             return
 
@@ -402,36 +402,36 @@ class MotionPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.error"), f"{tr('motion.disable_failed')}: {e}")
 
     def stop_clicked(self) -> None:
-        """停止按钮点击"""
+        """Stop button clicked"""
         if not self._service.is_connected:
             return
 
         try:
             self._service.stop(wait=False)
         except Exception as e:
-            logger.error(f"停止失败: {e}")
+            logger.error(f"Stop failed: {e}")
 
     def quick_stop_clicked(self) -> None:
-        """快速停止按钮点击"""
+        """Emergency stop button clicked"""
         if not self._service.is_connected:
             return
 
         try:
             self._service.quick_stop()
         except Exception as e:
-            logger.error(f"快速停止失败: {e}")
+            logger.error(f"Emergency stop failed: {e}")
 
-    # ==================== 辅助方法 ====================
+    # ==================== Helper Methods ====================
 
     def _run_motion(self, task: callable) -> None:
-        """在后台线程运行运动任务"""
+        """Run motion task in a background thread"""
         if self._worker and self._worker.isRunning():
             QMessageBox.warning(self, tr("common.warning"), tr("motion.operation_in_progress"))
             return
 
         self._set_buttons_enabled(False)
 
-        # 通知暂停状态定时器 (避免通信冲突)
+        # Notify to pause the status timer (avoid communication conflicts)
         self.motion_started.emit()
 
         self._worker = MotionWorker(task)
@@ -439,17 +439,17 @@ class MotionPanel(QGroupBox):
         self._worker.start()
 
     def _on_motion_finished(self, success: bool, message: str) -> None:
-        """运动完成回调"""
+        """Motion finished callback"""
         self._set_buttons_enabled(True)
 
-        # 通知恢复状态定时器
+        # Notify to resume the status timer
         self.motion_finished.emit()
 
         if not success:
             QMessageBox.warning(self, tr("motion.motion_failed"), message)
 
     def _set_buttons_enabled(self, enabled: bool) -> None:
-        """设置按钮启用状态"""
+        """Set button enabled state"""
         self._move_abs_btn.setEnabled(enabled)
         self._move_rel_btn.setEnabled(enabled)
         self._home_btn.setEnabled(enabled)
@@ -458,38 +458,38 @@ class MotionPanel(QGroupBox):
 
     def update_velocity(self, velocity: float) -> None:
         """
-        更新速度控件的值
+        Update the value of the speed widgets
 
         Args:
-            velocity: 速度值 (mm/s)
+            velocity: Speed value (mm/s)
         """
         self._jog_speed_spin.setValue(velocity)
         self._pos_speed_spin.setValue(velocity)
-        logger.info(f"运动面板速度已更新: {velocity} mm/s")
+        logger.info(f"Motion panel velocity updated: {velocity} mm/s")
 
     def refresh_texts(self) -> None:
-        """刷新界面文本"""
-        # 标题
+        """Refresh interface text"""
+        # Title
         self.setTitle(tr("motion.title"))
 
-        # 使能/停止按钮
+        # Enable/stop buttons
         self._enable_btn.setText(tr("motion.enable"))
         self._disable_btn.setText(tr("motion.disable"))
         self._stop_btn.setText(tr("motion.stop"))
         self._quick_stop_btn.setText(tr("motion.quick_stop"))
 
-        # 选项卡
+        # Tabs
         self._tab_widget.setTabText(0, tr("motion.jog"))
         self._tab_widget.setTabText(1, tr("motion.position"))
         self._tab_widget.setTabText(2, tr("motion.home"))
 
-        # 点动控制页
+        # Jog control tab
         self._jog_speed_label.setText(tr("motion.jog_speed"))
         self._jog_neg_btn.setText(tr("motion.negative"))
         self._jog_pos_btn.setText(tr("motion.positive"))
         self._step_label.setText(tr("motion.step"))
 
-        # 位置控制页
+        # Position control tab
         self._target_pos_label.setText(tr("motion.target_pos"))
         self._move_speed_label.setText(tr("motion.move_speed"))
         self._move_abs_btn.setText(tr("motion.move_abs"))
@@ -499,7 +499,7 @@ class MotionPanel(QGroupBox):
         self._preset_btns["mid"].setText(tr("motion.mid"))
         self._preset_btns["max"].setText(tr("motion.max"))
 
-        # 回零控制页
+        # Homing control tab
         self._home_btn.setText(tr("motion.start_home"))
         self._set_home_btn.setText(tr("motion.set_home"))
         self._fault_reset_btn.setText(tr("motion.fault_reset"))

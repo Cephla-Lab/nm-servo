@@ -1,7 +1,7 @@
 """
-Modbus 调试面板组件
+Modbus Debug Panel Component
 
-提供 Modbus RTU 通信调试功能。
+Provides Modbus RTU communication debugging functionality.
 """
 
 import logging
@@ -35,7 +35,7 @@ from ..i18n import tr
 logger = logging.getLogger(__name__)
 
 
-# 常用寄存器预设 (name_key 用于翻译)
+# Common register presets (name_key is used for translation)
 QUICK_REGISTERS = [
     {"name_key": "reg.status_word", "addr": 0x0381, "size": 1, "desc": "Status Word"},
     {"name_key": "reg.control_word", "addr": 0x0380, "size": 1, "desc": "Control Word"},
@@ -45,7 +45,7 @@ QUICK_REGISTERS = [
     {"name_key": "reg.mode", "addr": 0x03C3, "size": 1, "desc": "Operation Mode"},
 ]
 
-# 功能码定义 (key 用于翻译)
+# Function code definitions (key is used for translation)
 FUNCTION_CODES = [
     (0x03, "fc.read_holding"),
     (0x04, "fc.read_input"),
@@ -56,12 +56,12 @@ FUNCTION_CODES = [
 
 class ModbusDebugPanel(QGroupBox):
     """
-    Modbus 调试面板
+    Modbus debug panel
 
-    提供寄存器读写、通信日志、统计等功能。
+    Provides register read/write, communication log, statistics, and other functions.
     """
 
-    # 信号 - 请求暂停/恢复状态定时器
+    # Signals - request to pause/resume the status timer
     request_pause_timer = pyqtSignal()
     request_resume_timer = pyqtSignal()
 
@@ -71,16 +71,16 @@ class ModbusDebugPanel(QGroupBox):
         parent: Optional[QWidget] = None,
     ) -> None:
         """
-        初始化 Modbus 调试面板
+        Initialize Modbus debug panel
 
         Args:
-            service: 伺服服务实例
-            parent: 父组件
+            service: Servo service instance
+            parent: Parent widget
         """
         super().__init__(tr("modbus.title"), parent)
         self._service = service
 
-        # 统计计数
+        # Statistics counters
         self._tx_count = 0
         self._rx_count = 0
         self._err_count = 0
@@ -88,62 +88,62 @@ class ModbusDebugPanel(QGroupBox):
         self._init_ui()
 
     def _init_ui(self) -> None:
-        """初始化界面"""
+        """Initialize interface"""
         layout = QVBoxLayout(self)
         layout.setSpacing(8)
 
-        # 快捷操作区
+        # Quick access section
         layout.addWidget(self._create_quick_access_section())
 
-        # 分隔线
+        # Separator line
         layout.addWidget(self._create_separator())
 
-        # 手动发送区
+        # Manual send section
         layout.addWidget(self._create_manual_send_section())
 
-        # 分隔线
+        # Separator line
         layout.addWidget(self._create_separator())
 
-        # 通信日志区
+        # Communication log section
         layout.addWidget(self._create_log_section())
 
-        # 统计区
+        # Statistics section
         layout.addWidget(self._create_stats_section())
 
     def _create_separator(self) -> QFrame:
-        """创建分隔线"""
+        """Create separator line"""
         line = QFrame()
         line.setFrameShape(QFrame.HLine)
         line.setFrameShadow(QFrame.Sunken)
         return line
 
     def _create_quick_access_section(self) -> QWidget:
-        """创建快捷操作区"""
+        """Create quick access section"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        # 标题
+        # Title
         self._quick_title = QLabel(tr("modbus.quick_access"))
         self._quick_title.setStyleSheet("font-weight: bold;")
         layout.addWidget(self._quick_title)
 
-        # 从站和地址输入行
+        # Slave and address input row
         input_layout = QHBoxLayout()
 
-        # 从站地址
+        # Slave address
         self._slave_label = QLabel(tr("modbus.slave"))
         input_layout.addWidget(self._slave_label)
         self._slave_spin = QSpinBox()
         self._slave_spin.setRange(1, 247)
-        self._slave_spin.setValue(3)  # 默认 Z 轴
+        self._slave_spin.setValue(3)  # Z axis by default
         self._slave_spin.setFixedWidth(60)
         input_layout.addWidget(self._slave_spin)
 
         input_layout.addSpacing(10)
 
-        # 寄存器地址
+        # Register address
         self._addr_label = QLabel(tr("modbus.address"))
         input_layout.addWidget(self._addr_label)
         self._addr_edit = QLineEdit()
@@ -152,7 +152,7 @@ class ModbusDebugPanel(QGroupBox):
         self._addr_edit.setText("0x0381")
         input_layout.addWidget(self._addr_edit)
 
-        # 数量
+        # Count
         self._count_label = QLabel(tr("modbus.count"))
         input_layout.addWidget(self._count_label)
         self._count_spin = QSpinBox()
@@ -161,7 +161,7 @@ class ModbusDebugPanel(QGroupBox):
         self._count_spin.setFixedWidth(50)
         input_layout.addWidget(self._count_spin)
 
-        # 读取按钮
+        # Read button
         self._read_btn = QPushButton(tr("modbus.read"))
         self._read_btn.clicked.connect(self._quick_read)
         self._read_btn.setFixedWidth(60)
@@ -170,7 +170,7 @@ class ModbusDebugPanel(QGroupBox):
         input_layout.addStretch()
         layout.addLayout(input_layout)
 
-        # 常用寄存器按钮行
+        # Common register button row
         self._quick_reg_btns = []
         btn_layout = QHBoxLayout()
         for reg in QUICK_REGISTERS:
@@ -183,13 +183,13 @@ class ModbusDebugPanel(QGroupBox):
         btn_layout.addStretch()
         layout.addLayout(btn_layout)
 
-        # 抱闸控制行
+        # Brake control row
         brake_layout = QHBoxLayout()
         self._brake_label = QLabel(tr("modbus.brake_control"))
         brake_layout.addWidget(self._brake_label)
 
         self._brake_toggle_btn = QPushButton(tr("modbus.brake_toggle"))
-        self._brake_toggle_btn.setToolTip("DO1: 切换抱闸状态")
+        self._brake_toggle_btn.setToolTip("DO1: Toggle brake state")
         self._brake_toggle_btn.clicked.connect(self._toggle_brake)
         self._brake_toggle_btn.setFixedWidth(80)
         brake_layout.addWidget(self._brake_toggle_btn)
@@ -204,18 +204,18 @@ class ModbusDebugPanel(QGroupBox):
         return widget
 
     def _create_manual_send_section(self) -> QWidget:
-        """创建手动发送区"""
+        """Create manual send section"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        # 标题
+        # Title
         self._manual_title = QLabel(tr("modbus.manual_send"))
         self._manual_title.setStyleSheet("font-weight: bold;")
         layout.addWidget(self._manual_title)
 
-        # 功能码行
+        # Function code row
         fc_layout = QHBoxLayout()
         self._fc_label = QLabel(tr("modbus.function_code"))
         fc_layout.addWidget(self._fc_label)
@@ -228,7 +228,7 @@ class ModbusDebugPanel(QGroupBox):
         fc_layout.addStretch()
         layout.addLayout(fc_layout)
 
-        # 地址和数据行
+        # Address and data row
         data_layout = QHBoxLayout()
         self._start_addr_label = QLabel(tr("modbus.start_addr"))
         data_layout.addWidget(self._start_addr_label)
@@ -241,7 +241,7 @@ class ModbusDebugPanel(QGroupBox):
 
         data_layout.addSpacing(10)
 
-        # 数量/数据
+        # Count/data
         self._data_label = QLabel(tr("modbus.count"))
         data_layout.addWidget(self._data_label)
         self._manual_data_edit = QLineEdit()
@@ -254,7 +254,7 @@ class ModbusDebugPanel(QGroupBox):
         data_layout.addStretch()
         layout.addLayout(data_layout)
 
-        # 帧预览
+        # Frame preview
         preview_layout = QHBoxLayout()
         self._frame_preview_label = QLabel(tr("modbus.frame_preview"))
         preview_layout.addWidget(self._frame_preview_label)
@@ -265,7 +265,7 @@ class ModbusDebugPanel(QGroupBox):
         preview_layout.addWidget(self._preview_label, 1)
         layout.addLayout(preview_layout)
 
-        # 发送按钮
+        # Send button
         btn_layout = QHBoxLayout()
         self._send_btn = QPushButton(tr("modbus.send"))
         self._send_btn.clicked.connect(self._manual_send)
@@ -275,32 +275,32 @@ class ModbusDebugPanel(QGroupBox):
         btn_layout.addStretch()
         layout.addLayout(btn_layout)
 
-        # 初始预览
+        # Initial preview
         self._update_preview()
 
         return widget
 
     def _create_log_section(self) -> QWidget:
-        """创建通信日志区"""
+        """Create communication log section"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        # 标题行
+        # Title row
         title_layout = QHBoxLayout()
         self._log_title = QLabel(tr("modbus.comm_log"))
         self._log_title.setStyleSheet("font-weight: bold;")
         title_layout.addWidget(self._log_title)
         title_layout.addStretch()
 
-        # 清空按钮
+        # Clear button
         self._clear_btn = QPushButton(tr("modbus.clear"))
         self._clear_btn.clicked.connect(self._clear_log)
         self._clear_btn.setFixedWidth(50)
         title_layout.addWidget(self._clear_btn)
 
-        # 导出按钮
+        # Export button
         self._export_btn = QPushButton(tr("modbus.export"))
         self._export_btn.clicked.connect(self._export_log)
         self._export_btn.setFixedWidth(50)
@@ -308,7 +308,7 @@ class ModbusDebugPanel(QGroupBox):
 
         layout.addLayout(title_layout)
 
-        # 日志文本框
+        # Log text box
         self._log_text = QTextEdit()
         self._log_text.setReadOnly(True)
         self._log_text.setFont(QFont("Consolas", 9))
@@ -319,7 +319,7 @@ class ModbusDebugPanel(QGroupBox):
         return widget
 
     def _create_stats_section(self) -> QWidget:
-        """创建统计区"""
+        """Create statistics section"""
         widget = QWidget()
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -330,7 +330,7 @@ class ModbusDebugPanel(QGroupBox):
 
         layout.addStretch()
 
-        # 重置按钮
+        # Reset button
         self._reset_btn = QPushButton(tr("modbus.reset_stats"))
         self._reset_btn.clicked.connect(self._reset_stats)
         self._reset_btn.setFixedWidth(70)
@@ -338,10 +338,10 @@ class ModbusDebugPanel(QGroupBox):
 
         return widget
 
-    # ==================== 事件处理 ====================
+    # ==================== Event Handling ====================
 
     def _toggle_brake(self) -> None:
-        """切换抱闸状态"""
+        """Toggle brake state"""
         if not self._service.is_connected:
             self._log_error(tr("modbus.not_connected"))
             return
@@ -352,51 +352,51 @@ class ModbusDebugPanel(QGroupBox):
             slave_id = self._slave_spin.value()
             client = self._service.get_modbus_client()
 
-            # 读取当前 DO1 状态
-            do_state = client.read_register(slave_id, 0x01E3)  # DO 物理状态
+            # Read current DO1 state
+            do_state = client.read_register(slave_id, 0x01E3)  # DO physical state
             do1_high = bool(do_state & 0x01)
 
-            # 读取 DO1 配置
+            # Read DO1 configuration
             do1_func = client.read_register(slave_id, 0x00F8)
             do1_logic = client.read_register(slave_id, 0x00F9)
 
-            self._log_info(f"DO1: 功能={do1_func}, 逻辑={do1_logic}, 状态={'高' if do1_high else '低'}")
+            self._log_info(f"DO1: function={do1_func}, logic={do1_logic}, state={'High' if do1_high else 'Low'}")
 
-            # 如果是自动模式(功能=5)，切换到手动模式
+            # If in automatic mode (function=5), switch to manual mode
             if do1_func == 5:
-                client.write_register(slave_id, 0x00F8, 1)  # 功能=通用输出
-                client.write_register(slave_id, 0x00F9, 1)  # 逻辑=高有效
-                self._log_info("DO1 从自动模式切换到手动模式")
+                client.write_register(slave_id, 0x00F8, 1)  # function=general output
+                client.write_register(slave_id, 0x00F9, 1)  # logic=active high
+                self._log_info("DO1 switched from automatic mode to manual mode")
 
-            # 切换 DO1 输出
+            # Toggle DO1 output
             new_state = 0 if do1_high else 1
             client.write_register(slave_id, 0x0374, new_state)
 
-            # 更新状态显示
-            if do1_logic == 1:  # 高电平释放
-                brake_status = "释放" if new_state else "锁定"
-            else:  # 低电平释放
-                brake_status = "锁定" if new_state else "释放"
+            # Update status display
+            if do1_logic == 1:  # active high releases
+                brake_status = "Released" if new_state else "Locked"
+            else:  # active low releases
+                brake_status = "Locked" if new_state else "Released"
 
-            self._brake_status_label.setText(f"抱闸: {brake_status}")
+            self._brake_status_label.setText(f"Brake: {brake_status}")
             self._brake_status_label.setStyleSheet(
-                "color: #5cb85c;" if brake_status == "释放" else "color: #d9534f;"
+                "color: #5cb85c;" if brake_status == "Released" else "color: #d9534f;"
             )
-            self._log_info(f"抱闸已{brake_status} (DO1={'高' if new_state else '低'})")
+            self._log_info(f"Brake {brake_status} (DO1={'High' if new_state else 'Low'})")
 
         except Exception as e:
-            self._log_error(f"切换抱闸失败: {e}")
+            self._log_error(f"Failed to toggle brake: {e}")
         finally:
             self.request_resume_timer.emit()
 
     def _quick_reg_click(self, reg: dict) -> None:
-        """快捷寄存器按钮点击"""
+        """Quick register button clicked"""
         self._addr_edit.setText(f"0x{reg['addr']:04X}")
         self._count_spin.setValue(reg["size"])
         self._quick_read()
 
     def _quick_read(self) -> None:
-        """快捷读取"""
+        """Quick read"""
         try:
             addr = self._parse_address(self._addr_edit.text())
             count = self._count_spin.value()
@@ -407,7 +407,7 @@ class ModbusDebugPanel(QGroupBox):
             self._log_error(str(e))
 
     def _manual_send(self) -> None:
-        """手动发送"""
+        """Manual send"""
         try:
             fc = self._fc_combo.currentData()
             addr = self._parse_address(self._manual_addr_edit.text())
@@ -415,15 +415,15 @@ class ModbusDebugPanel(QGroupBox):
             data_text = self._manual_data_edit.text().strip()
 
             if fc == 0x03 or fc == 0x04:
-                # 读取操作
+                # Read operation
                 count = int(data_text) if data_text else 1
                 self._read_registers(slave_id, addr, count, fc == 0x04)
             elif fc == 0x06:
-                # 写单个寄存器
+                # Write single register
                 value = self._parse_value(data_text)
                 self._write_single_register(slave_id, addr, value)
             elif fc == 0x10:
-                # 写多个寄存器
+                # Write multiple registers
                 values = self._parse_values(data_text)
                 self._write_multiple_registers(slave_id, addr, values)
         except ValueError as e:
@@ -432,14 +432,14 @@ class ModbusDebugPanel(QGroupBox):
             self._log_error(f"{tr('modbus.send_failed')} {e}")
 
     def _update_preview(self) -> None:
-        """更新帧预览"""
+        """Update frame preview"""
         try:
             fc = self._fc_combo.currentData()
             addr = self._parse_address(self._manual_addr_edit.text())
             slave_id = self._slave_spin.value()
             data_text = self._manual_data_edit.text().strip()
 
-            # 更新数据标签
+            # Update data label
             if fc == 0x03 or fc == 0x04:
                 self._data_label.setText(tr("modbus.count"))
             elif fc == 0x06:
@@ -447,7 +447,7 @@ class ModbusDebugPanel(QGroupBox):
             else:
                 self._data_label.setText(tr("modbus.data"))
 
-            # 构建帧
+            # Build frame
             frame = self._build_frame(fc, slave_id, addr, data_text)
             if frame:
                 frame_with_crc = append_crc(frame)
@@ -459,11 +459,11 @@ class ModbusDebugPanel(QGroupBox):
             self._preview_label.setText("--")
 
     def _clear_log(self) -> None:
-        """清空日志"""
+        """Clear log"""
         self._log_text.clear()
 
     def _export_log(self) -> None:
-        """导出日志"""
+        """Export log"""
         filename, _ = QFileDialog.getSaveFileName(
             self,
             tr("modbus.export_title"),
@@ -479,28 +479,28 @@ class ModbusDebugPanel(QGroupBox):
                 self._log_error(f"{tr('modbus.export_failed')} {e}")
 
     def _reset_stats(self) -> None:
-        """重置统计"""
+        """Reset statistics"""
         self._tx_count = 0
         self._rx_count = 0
         self._err_count = 0
         self._update_stats()
 
-    # ==================== Modbus 操作 ====================
+    # ==================== Modbus Operations ====================
 
     def _read_registers(
         self, slave_id: int, addr: int, count: int, input_reg: bool = False
     ) -> None:
-        """读取寄存器"""
+        """Read registers"""
         client = self._service.get_modbus_client()
         if client is None:
             self._log_error(tr("modbus.not_connected"))
             return
 
-        # 暂停状态定时器
+        # Pause the status timer
         self.request_pause_timer.emit()
 
         try:
-            # 构建并记录请求帧
+            # Build and log the request frame
             fc = 0x04 if input_reg else 0x03
             frame = bytes([slave_id, fc, (addr >> 8) & 0xFF, addr & 0xFF,
                           (count >> 8) & 0xFF, count & 0xFF])
@@ -508,7 +508,7 @@ class ModbusDebugPanel(QGroupBox):
             reg_type = tr("modbus.read_input") if input_reg else tr("modbus.read_holding")
             self._log_tx(frame_with_crc, f"{reg_type} 0x{addr:04X}, {tr('modbus.count').rstrip(':')}:{count}")
 
-            # 执行读取
+            # Execute read
             if count == 1:
                 value = client.read_register(slave_id, addr)
                 values = [value]
@@ -518,7 +518,7 @@ class ModbusDebugPanel(QGroupBox):
                 else:
                     values = client.read_holding_registers(slave_id, addr, count)
 
-            # 记录响应
+            # Log the response
             self._log_rx_values(values, addr)
             self._rx_count += 1
 
@@ -530,7 +530,7 @@ class ModbusDebugPanel(QGroupBox):
             self._update_stats()
 
     def _write_single_register(self, slave_id: int, addr: int, value: int) -> None:
-        """写单个寄存器"""
+        """Write single register"""
         client = self._service.get_modbus_client()
         if client is None:
             self._log_error(tr("modbus.not_connected"))
@@ -539,13 +539,13 @@ class ModbusDebugPanel(QGroupBox):
         self.request_pause_timer.emit()
 
         try:
-            # 构建并记录请求帧
+            # Build and log the request frame
             frame = bytes([slave_id, 0x06, (addr >> 8) & 0xFF, addr & 0xFF,
                           (value >> 8) & 0xFF, value & 0xFF])
             frame_with_crc = append_crc(frame)
             self._log_tx(frame_with_crc, f"{tr('modbus.write_single')} 0x{addr:04X} = 0x{value:04X}")
 
-            # 执行写入
+            # Execute write
             client.write_register(slave_id, addr, value)
 
             self._log_rx_success(tr("modbus.write_success"))
@@ -561,7 +561,7 @@ class ModbusDebugPanel(QGroupBox):
     def _write_multiple_registers(
         self, slave_id: int, addr: int, values: List[int]
     ) -> None:
-        """写多个寄存器"""
+        """Write multiple registers"""
         client = self._service.get_modbus_client()
         if client is None:
             self._log_error(tr("modbus.not_connected"))
@@ -570,14 +570,14 @@ class ModbusDebugPanel(QGroupBox):
         self.request_pause_timer.emit()
 
         try:
-            # 记录请求
+            # Log the request
             values_hex = " ".join(f"0x{v:04X}" for v in values)
             self._log_tx(
                 bytes([slave_id, 0x10]),
                 f"{tr('fc.write_multi')} 0x{addr:04X}, {tr('modbus.count').rstrip(':')}:{len(values)}, {tr('modbus.data').rstrip(':')}: [{values_hex}]",
             )
 
-            # 执行写入
+            # Execute write
             client.write_multiple_registers(slave_id, addr, values)
 
             self._log_rx_success(tr("modbus.write_multi_success", count=len(values)))
@@ -590,10 +590,10 @@ class ModbusDebugPanel(QGroupBox):
             self.request_resume_timer.emit()
             self._update_stats()
 
-    # ==================== 辅助方法 ====================
+    # ==================== Helper Methods ====================
 
     def _parse_address(self, text: str) -> int:
-        """解析地址"""
+        """Parse address"""
         text = text.strip().lower()
         if not text:
             raise ValueError(tr("modbus.addr_empty"))
@@ -603,14 +603,14 @@ class ModbusDebugPanel(QGroupBox):
         elif text.endswith("h"):
             return int(text[:-1], 16)
         else:
-            # 尝试十六进制
+            # Try hexadecimal
             try:
                 return int(text, 16)
             except ValueError:
                 return int(text)
 
     def _parse_value(self, text: str) -> int:
-        """解析单个值"""
+        """Parse a single value"""
         text = text.strip().lower()
         if not text:
             return 0
@@ -626,19 +626,19 @@ class ModbusDebugPanel(QGroupBox):
                 return int(text)
 
     def _parse_values(self, text: str) -> List[int]:
-        """解析多个值（空格或逗号分隔）"""
+        """Parse multiple values (space- or comma-separated)"""
         text = text.strip()
         if not text:
             raise ValueError(tr("modbus.data_empty"))
 
-        # 支持空格或逗号分隔
+        # Support space or comma separation
         parts = text.replace(",", " ").split()
         return [self._parse_value(p) for p in parts]
 
     def _build_frame(
         self, fc: int, slave_id: int, addr: int, data_text: str
     ) -> Optional[bytes]:
-        """构建请求帧（不含 CRC）"""
+        """Build request frame (without CRC)"""
         try:
             if fc == 0x03 or fc == 0x04:
                 count = int(data_text) if data_text else 1
@@ -671,31 +671,31 @@ class ModbusDebugPanel(QGroupBox):
             pass
         return None
 
-    # ==================== 日志方法 ====================
+    # ==================== Log Methods ====================
 
     def _log_tx(self, frame: bytes, description: str) -> None:
-        """记录发送帧"""
+        """Log a transmitted frame"""
         self._tx_count += 1
         timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
         hex_str = " ".join(f"{b:02X}" for b in frame)
 
-        self._log_text.setTextColor(QColor("#4a90d9"))  # 蓝色
+        self._log_text.setTextColor(QColor("#4a90d9"))  # Blue
         self._log_text.append(f"[{timestamp}] TX {hex_str}")
         self._log_text.setTextColor(QColor("#666"))
         self._log_text.append(f"           → {description}")
 
     def _log_rx_values(self, values: List[int], addr: int) -> None:
-        """记录接收的值"""
+        """Log received values"""
         timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
 
-        # 格式化值
+        # Format values
         if len(values) == 1:
             val = values[0]
             value_str = f"0x{val:04X} ({val})"
         elif len(values) == 2:
-            # 32位值
+            # 32-bit value
             val32 = (values[0] << 16) | values[1]
-            # 检查是否为有符号数
+            # Check whether it is a signed number
             if val32 & 0x80000000:
                 val32_signed = val32 - 0x100000000
                 value_str = f"0x{val32 & 0xFFFFFFFF:08X} ({val32_signed})"
@@ -705,31 +705,31 @@ class ModbusDebugPanel(QGroupBox):
             values_hex = " ".join(f"{v:04X}" for v in values)
             value_str = f"[{values_hex}]"
 
-        self._log_text.setTextColor(QColor("#5cb85c"))  # 绿色
+        self._log_text.setTextColor(QColor("#5cb85c"))  # Green
         self._log_text.append(f"[{timestamp}] RX {tr('modbus.success')}")
         self._log_text.setTextColor(QColor("#666"))
         self._log_text.append(f"           ← {tr('modbus.rx_data')} {value_str}")
 
     def _log_rx_success(self, message: str) -> None:
-        """记录成功响应"""
+        """Log a successful response"""
         timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-        self._log_text.setTextColor(QColor("#5cb85c"))  # 绿色
+        self._log_text.setTextColor(QColor("#5cb85c"))  # Green
         self._log_text.append(f"[{timestamp}] RX {message}")
 
     def _log_error(self, message: str) -> None:
-        """记录错误"""
+        """Log an error"""
         timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-        self._log_text.setTextColor(QColor("#d9534f"))  # 红色
+        self._log_text.setTextColor(QColor("#d9534f"))  # Red
         self._log_text.append(f"[{timestamp}] ERR {message}")
 
     def _log_info(self, message: str) -> None:
-        """记录信息"""
+        """Log information"""
         timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
         self._log_text.setTextColor(QColor("#666"))
         self._log_text.append(f"[{timestamp}] {message}")
 
     def _update_stats(self) -> None:
-        """更新统计"""
+        """Update statistics"""
         total = self._tx_count
         if total > 0:
             success_rate = (self._rx_count / total) * 100
@@ -743,60 +743,60 @@ class ModbusDebugPanel(QGroupBox):
         )
 
     def refresh_texts(self) -> None:
-        """刷新界面文本"""
+        """Refresh interface text"""
         self.setTitle(tr("modbus.title"))
 
-        # 快捷操作区
+        # Quick access section
         self._quick_title.setText(tr("modbus.quick_access"))
         self._slave_label.setText(tr("modbus.slave"))
         self._addr_label.setText(tr("modbus.address"))
         self._count_label.setText(tr("modbus.count"))
         self._read_btn.setText(tr("modbus.read"))
 
-        # 更新快捷寄存器按钮
+        # Update quick register buttons
         for btn, name_key in self._quick_reg_btns:
             btn.setText(tr(name_key))
 
-        # 抱闸控制
+        # Brake control
         self._brake_label.setText(tr("modbus.brake_control"))
         self._brake_toggle_btn.setText(tr("modbus.brake_toggle"))
 
-        # 手动发送区
+        # Manual send section
         self._manual_title.setText(tr("modbus.manual_send"))
         self._fc_label.setText(tr("modbus.function_code"))
         self._start_addr_label.setText(tr("modbus.start_addr"))
         self._frame_preview_label.setText(tr("modbus.frame_preview"))
         self._send_btn.setText(tr("modbus.send"))
 
-        # 更新功能码下拉框
+        # Update function code dropdown
         current_fc = self._fc_combo.currentData()
         self._fc_combo.clear()
         for code, name_key in FUNCTION_CODES:
             self._fc_combo.addItem(tr(name_key), code)
-        # 恢复选中项
+        # Restore the selected item
         for i in range(self._fc_combo.count()):
             if self._fc_combo.itemData(i) == current_fc:
                 self._fc_combo.setCurrentIndex(i)
                 break
 
-        # 通信日志区
+        # Communication log section
         self._log_title.setText(tr("modbus.comm_log"))
         self._clear_btn.setText(tr("modbus.clear"))
         self._export_btn.setText(tr("modbus.export"))
 
-        # 统计区
+        # Statistics section
         self._reset_btn.setText(tr("modbus.reset_stats"))
         self._update_stats()
 
-        # 更新数据标签
+        # Update data label
         self._update_preview()
 
     def update_slave_id(self, slave_id: int) -> None:
         """
-        更新从站地址
+        Update the slave address
 
         Args:
-            slave_id: 从站地址
+            slave_id: Slave address
         """
         self._slave_spin.setValue(slave_id)
-        self._brake_status_label.setText("--")  # 重置抱闸状态显示
+        self._brake_status_label.setText("--")  # Reset brake status display

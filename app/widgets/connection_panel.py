@@ -1,7 +1,7 @@
 """
-连接面板组件
+Connection Panel Component
 
-提供串口选择和连接控制功能。
+Provides serial port selection and connection control functionality.
 """
 
 import logging
@@ -28,16 +28,16 @@ logger = logging.getLogger(__name__)
 
 class ConnectionPanel(QGroupBox):
     """
-    连接面板
+    Connection panel
 
-    用于选择串口和控制连接状态。
+    Used to select the serial port and control the connection state.
     """
 
-    # 信号
+    # Signals
     connected = pyqtSignal()
     disconnected = pyqtSignal()
 
-    # 波特率选项
+    # Baud rate options
     BAUDRATE_OPTIONS = [9600, 19200, 38400, 57600, 115200, 230400]
 
     def __init__(
@@ -46,24 +46,24 @@ class ConnectionPanel(QGroupBox):
         parent: Optional[QWidget] = None,
     ) -> None:
         """
-        初始化连接面板
+        Initialize connection panel
 
         Args:
-            service: 伺服服务实例
-            parent: 父组件
+            service: Servo service instance
+            parent: Parent widget
         """
         super().__init__(tr("connection.title"), parent)
         self._service = service
         self._init_ui()
 
     def _init_ui(self) -> None:
-        """初始化界面"""
+        """Initialize interface"""
         layout = QVBoxLayout(self)
 
-        # 串口选择
+        # Serial port selection
         self._form_layout = QFormLayout()
 
-        # 串口下拉框
+        # Serial port dropdown
         port_layout = QHBoxLayout()
         self._port_combo = QComboBox()
         self._port_combo.setMinimumWidth(150)
@@ -77,7 +77,7 @@ class ConnectionPanel(QGroupBox):
         self._port_label = QLabel(tr("connection.port"))
         self._form_layout.addRow(self._port_label, port_layout)
 
-        # 波特率下拉框
+        # Baud rate dropdown
         self._baudrate_combo = QComboBox()
         for baud in self.BAUDRATE_OPTIONS:
             self._baudrate_combo.addItem(str(baud), baud)
@@ -87,7 +87,7 @@ class ConnectionPanel(QGroupBox):
 
         layout.addLayout(self._form_layout)
 
-        # 连接状态
+        # Connection status
         status_layout = QHBoxLayout()
         self._status_title_label = QLabel(tr("connection.status"))
         status_layout.addWidget(self._status_title_label)
@@ -97,7 +97,7 @@ class ConnectionPanel(QGroupBox):
         status_layout.addStretch()
         layout.addLayout(status_layout)
 
-        # 连接按钮
+        # Connect buttons
         btn_layout = QHBoxLayout()
 
         self._connect_btn = QPushButton(tr("connection.connect"))
@@ -113,11 +113,11 @@ class ConnectionPanel(QGroupBox):
 
         layout.addLayout(btn_layout)
 
-        # 初始刷新串口列表
+        # Initial refresh of the serial port list
         self._refresh_ports()
 
     def _refresh_ports(self) -> None:
-        """刷新串口列表"""
+        """Refresh serial port list"""
         self._port_combo.clear()
         ports = self._service.get_available_ports()
 
@@ -127,7 +127,7 @@ class ConnectionPanel(QGroupBox):
         if not ports:
             self._port_combo.addItem(tr("connection.no_port"), "")
 
-        # 默认选择 /dev/ttyUSB0
+        # Select /dev/ttyUSB0 by default
         default_port = "/dev/ttyUSB0"
         for i in range(self._port_combo.count()):
             if self._port_combo.itemData(i) == default_port:
@@ -137,7 +137,7 @@ class ConnectionPanel(QGroupBox):
         logger.debug(f"Refreshed port list: {len(ports)} ports")
 
     def connect_clicked(self) -> None:
-        """连接按钮点击"""
+        """Connect button clicked"""
         port = self._port_combo.currentData()
         if not port:
             QMessageBox.warning(self, tr("common.warning"), tr("connection.select_port"))
@@ -148,7 +148,7 @@ class ConnectionPanel(QGroupBox):
         try:
             self._service.connect(port, baudrate)
 
-            # 初始化当前轴的电机参数 (包括抱闸配置)
+            # Initialize the current axis's motor parameters (including brake configuration)
             try:
                 self._service.initialize_motor_parameters()
                 logger.info("Motor parameters initialized")
@@ -164,7 +164,7 @@ class ConnectionPanel(QGroupBox):
             logger.error(f"Connection failed: {e}")
 
     def disconnect_clicked(self) -> None:
-        """断开按钮点击"""
+        """Disconnect button clicked"""
         try:
             self._service.disconnect()
             self._update_connected_state(False)
@@ -176,7 +176,7 @@ class ConnectionPanel(QGroupBox):
             logger.error(f"Disconnect failed: {e}")
 
     def _update_connected_state(self, connected: bool) -> None:
-        """更新连接状态显示"""
+        """Update connection status display"""
         self._connect_btn.setEnabled(not connected)
         self._disconnect_btn.setEnabled(connected)
         self._port_combo.setEnabled(not connected)
@@ -190,12 +190,12 @@ class ConnectionPanel(QGroupBox):
             self._status_label.setText(tr("connection.not_connected"))
             self._status_label.setProperty("class", "status-warning")
 
-        # 刷新样式
+        # Refresh style
         self._status_label.style().unpolish(self._status_label)
         self._status_label.style().polish(self._status_label)
 
     def refresh_texts(self) -> None:
-        """刷新界面文本"""
+        """Refresh interface text"""
         self.setTitle(tr("connection.title"))
         self._port_label.setText(tr("connection.port"))
         self._baudrate_label.setText(tr("connection.baudrate"))
@@ -204,7 +204,7 @@ class ConnectionPanel(QGroupBox):
         self._connect_btn.setText(tr("connection.connect"))
         self._disconnect_btn.setText(tr("connection.disconnect"))
 
-        # 更新连接状态文本
+        # Update connection status text
         if self._service.is_connected:
             self._status_label.setText(tr("connection.connected"))
         else:

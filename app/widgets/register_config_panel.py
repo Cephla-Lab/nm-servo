@@ -1,7 +1,7 @@
 """
-寄存器配置面板组件
+Register Configuration Panel Component
 
-提供电机关键寄存器的查看和修改功能，支持分类显示和解释说明。
+Provides viewing and modification of the motor's key registers, with categorized display and explanations.
 """
 
 import logging
@@ -42,35 +42,35 @@ logger = logging.getLogger(__name__)
 
 
 class RegisterCategory(Enum):
-    """寄存器分类"""
-    CONTROL = "control"      # 核心控制
-    POSITION = "position"    # 位置控制
-    VELOCITY = "velocity"    # 速度控制
-    HOMING = "homing"        # 回零控制
-    DI_CONFIG = "di_config"  # DI 配置
-    ENCODER = "encoder"      # 编码器配置
+    """Register category"""
+    CONTROL = "control"      # Core control
+    POSITION = "position"    # Position control
+    VELOCITY = "velocity"    # Velocity control
+    HOMING = "homing"        # Homing control
+    DI_CONFIG = "di_config"  # DI configuration
+    ENCODER = "encoder"      # Encoder configuration
 
 
 @dataclass
 class RegisterInfo:
-    """寄存器信息"""
-    name: str               # 寄存器名称
-    address: int            # Modbus 地址
-    cia402_index: str       # CiA402 索引 (如 "6040h")
-    size: int               # 1=16位, 2=32位
+    """Register information"""
+    name: str               # Register name
+    address: int            # Modbus address
+    cia402_index: str       # CiA402 index (e.g. "6040h")
+    size: int               # 1=16-bit, 2=32-bit
     access: str             # "RO", "RW", "WO"
-    signed: bool            # 是否有符号
+    signed: bool            # Whether signed
     category: RegisterCategory
-    description_zh: str     # 中文描述
-    description_en: str     # 英文描述
-    unit: str = ""          # 单位
-    default_value: Optional[int] = None  # 默认值
-    critical: bool = False  # 是否关键 (外部修改可能导致问题)
+    description_zh: str     # Chinese description
+    description_en: str     # English description
+    unit: str = ""          # Unit
+    default_value: Optional[int] = None  # Default value
+    critical: bool = False  # Whether critical (external modification may cause problems)
 
 
-# 定义所有关键寄存器
+# Define all key registers
 REGISTER_DEFINITIONS: List[RegisterInfo] = [
-    # ==================== 核心控制寄存器 ====================
+    # ==================== Core Control Registers ====================
     RegisterInfo(
         name="CONTROL_WORD",
         address=0x0380,
@@ -79,7 +79,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.CONTROL,
-        description_zh="控制字 - 状态机控制、运动触发",
+        description_zh="Control Word - State machine control, motion trigger",
         description_en="Control Word - State machine control, motion trigger",
         critical=True,
     ),
@@ -91,7 +91,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RO",
         signed=False,
         category=RegisterCategory.CONTROL,
-        description_zh="状态字 - 状态反馈、目标到达检测",
+        description_zh="Status Word - State feedback, target reached detection",
         description_en="Status Word - State feedback, target reached detection",
     ),
     RegisterInfo(
@@ -102,7 +102,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.CONTROL,
-        description_zh="操作模式设置 (1=PP, 3=PV, 6=HM)",
+        description_zh="Operation Mode (1=PP, 3=PV, 6=HM)",
         description_en="Operation Mode (1=PP, 3=PV, 6=HM)",
         critical=True,
     ),
@@ -114,7 +114,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RO",
         signed=False,
         category=RegisterCategory.CONTROL,
-        description_zh="操作模式显示 - 当前模式读取",
+        description_zh="Operation Mode Display - Current mode readback",
         description_en="Operation Mode Display - Current mode readback",
     ),
     RegisterInfo(
@@ -125,11 +125,11 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RO",
         signed=False,
         category=RegisterCategory.CONTROL,
-        description_zh="错误码 - 当前故障代码",
+        description_zh="Error Code - Current fault code",
         description_en="Error Code - Current fault code",
     ),
 
-    # ==================== 位置控制寄存器 ====================
+    # ==================== Position Control Registers ====================
     RegisterInfo(
         name="TARGET_POSITION",
         address=0x03E7,
@@ -138,7 +138,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=True,
         category=RegisterCategory.POSITION,
-        description_zh="目标位置",
+        description_zh="Target Position",
         description_en="Target Position",
         unit="pulse",
         critical=True,
@@ -151,7 +151,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RO",
         signed=True,
         category=RegisterCategory.POSITION,
-        description_zh="实际位置",
+        description_zh="Actual Position",
         description_en="Actual Position",
         unit="pulse",
     ),
@@ -163,7 +163,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.POSITION,
-        description_zh="轮廓速度 (PP模式)",
+        description_zh="Profile Velocity (PP Mode)",
         description_en="Profile Velocity (PP Mode)",
         unit="pulse/s",
         critical=True,
@@ -176,7 +176,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.POSITION,
-        description_zh="轮廓加速度",
+        description_zh="Profile Acceleration",
         description_en="Profile Acceleration",
         unit="pulse/s²",
         critical=True,
@@ -189,7 +189,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.POSITION,
-        description_zh="轮廓减速度",
+        description_zh="Profile Deceleration",
         description_en="Profile Deceleration",
         unit="pulse/s²",
         critical=True,
@@ -202,12 +202,12 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.POSITION,
-        description_zh="快速停止减速度",
+        description_zh="Quick Stop Deceleration",
         description_en="Quick Stop Deceleration",
         unit="pulse/s²",
     ),
 
-    # ==================== 速度控制寄存器 ====================
+    # ==================== Velocity Control Registers ====================
     RegisterInfo(
         name="TARGET_VELOCITY",
         address=0x0448,
@@ -216,7 +216,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=True,
         category=RegisterCategory.VELOCITY,
-        description_zh="目标速度 (PV模式)",
+        description_zh="Target Velocity (PV Mode)",
         description_en="Target Velocity (PV Mode)",
         unit="pulse/s",
         critical=True,
@@ -229,12 +229,12 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RO",
         signed=True,
         category=RegisterCategory.VELOCITY,
-        description_zh="实际速度",
+        description_zh="Actual Velocity",
         description_en="Actual Velocity",
         unit="RPM",
     ),
 
-    # ==================== 回零控制寄存器 ====================
+    # ==================== Homing Control Registers ====================
     RegisterInfo(
         name="HOMING_METHOD",
         address=0x0416,
@@ -243,7 +243,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=True,
         category=RegisterCategory.HOMING,
-        description_zh="回零方式 (17=负限位, 38=负向堵转)",
+        description_zh="Homing Method (17=Neg Limit, 38=Neg Blocking)",
         description_en="Homing Method (17=Neg Limit, 38=Neg Blocking)",
         critical=True,
     ),
@@ -255,7 +255,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.HOMING,
-        description_zh="回零高速 (搜索开关)",
+        description_zh="Homing Speed High (Search Switch)",
         description_en="Homing Speed High (Search Switch)",
         unit="pulse/s",
     ),
@@ -267,7 +267,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.HOMING,
-        description_zh="回零低速 (搜索零点)",
+        description_zh="Homing Speed Low (Search Zero)",
         description_en="Homing Speed Low (Search Zero)",
         unit="pulse/s",
     ),
@@ -279,7 +279,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.HOMING,
-        description_zh="回零加速度",
+        description_zh="Homing Acceleration",
         description_en="Homing Acceleration",
         unit="pulse/s²",
     ),
@@ -291,7 +291,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.HOMING,
-        description_zh="回零超时 (默认0会立即超时!)",
+        description_zh="Homing Timeout (Default 0 = instant timeout!)",
         description_en="Homing Timeout (Default 0 = instant timeout!)",
         unit="ms",
         default_value=60000,
@@ -305,7 +305,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.HOMING,
-        description_zh="堵转扭矩阈值 (0.1% 单位, 300=30%)",
+        description_zh="Blocking Torque Threshold (0.1% unit, 300=30%)",
         description_en="Blocking Torque Threshold (0.1% unit, 300=30%)",
         unit="0.1%",
         default_value=300,
@@ -318,13 +318,13 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.HOMING,
-        description_zh="堵转检测时间",
+        description_zh="Blocking Detection Time",
         description_en="Blocking Detection Time",
         unit="ms",
         default_value=500,
     ),
 
-    # ==================== DI 配置寄存器 ====================
+    # ==================== DI Configuration Registers ====================
     RegisterInfo(
         name="DI1_FUNCTION",
         address=0x00D5,
@@ -333,7 +333,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="DI1 功能 (14=正限位, 15=负限位, 31=原点)",
+        description_zh="DI1 Function (14=PosLimit, 15=NegLimit, 31=Home)",
         description_en="DI1 Function (14=PosLimit, 15=NegLimit, 31=Home)",
         critical=True,
     ),
@@ -345,7 +345,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="DI1 逻辑 (0=低电平有效, 1=高电平有效)",
+        description_zh="DI1 Logic (0=Active Low, 1=Active High)",
         description_en="DI1 Logic (0=Active Low, 1=Active High)",
     ),
     RegisterInfo(
@@ -356,7 +356,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="DI2 功能",
+        description_zh="DI2 Function",
         description_en="DI2 Function",
         critical=True,
     ),
@@ -368,7 +368,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="DI2 逻辑",
+        description_zh="DI2 Logic",
         description_en="DI2 Logic",
     ),
     RegisterInfo(
@@ -379,7 +379,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="DI3 功能",
+        description_zh="DI3 Function",
         description_en="DI3 Function",
         critical=True,
     ),
@@ -391,7 +391,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="DI3 逻辑",
+        description_zh="DI3 Logic",
         description_en="DI3 Logic",
     ),
     RegisterInfo(
@@ -402,7 +402,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RO",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="DI 物理状态 (位0=DI1, 位1=DI2, 位2=DI3)",
+        description_zh="DI Physical State (bit0=DI1, bit1=DI2, bit2=DI3)",
         description_en="DI Physical State (bit0=DI1, bit1=DI2, bit2=DI3)",
     ),
     RegisterInfo(
@@ -413,11 +413,11 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RO",
         signed=False,
         category=RegisterCategory.DI_CONFIG,
-        description_zh="CiA402 数字输入 (位0=负限位, 位1=正限位)",
+        description_zh="CiA402 Digital Inputs (bit0=NegLimit, bit1=PosLimit)",
         description_en="CiA402 Digital Inputs (bit0=NegLimit, bit1=PosLimit)",
     ),
 
-    # ==================== 编码器配置寄存器 ====================
+    # ==================== Encoder Configuration Registers ====================
     RegisterInfo(
         name="ENCODER_RESOLUTION_NUM",
         address=0x0408,
@@ -426,7 +426,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.ENCODER,
-        description_zh="编码器分辨率-分子 (脉冲/转)",
+        description_zh="Encoder Resolution Numerator (pulses/rev)",
         description_en="Encoder Resolution Numerator (pulses/rev)",
         default_value=10000,
         critical=True,
@@ -439,7 +439,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.ENCODER,
-        description_zh="编码器分辨率-分母",
+        description_zh="Encoder Resolution Denominator",
         description_en="Encoder Resolution Denominator",
         default_value=1,
     ),
@@ -451,7 +451,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.ENCODER,
-        description_zh="减速比-分子 (电机圈数)",
+        description_zh="Gear Ratio Numerator (Motor Revs)",
         description_en="Gear Ratio Numerator (Motor Revs)",
         default_value=1,
     ),
@@ -463,7 +463,7 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
         access="RW",
         signed=False,
         category=RegisterCategory.ENCODER,
-        description_zh="减速比-分母 (轴圈数)",
+        description_zh="Gear Ratio Denominator (Shaft Revs)",
         description_en="Gear Ratio Denominator (Shaft Revs)",
         default_value=1,
     ),
@@ -472,12 +472,12 @@ REGISTER_DEFINITIONS: List[RegisterInfo] = [
 
 class RegisterConfigPanel(QGroupBox):
     """
-    寄存器配置面板
+    Register configuration panel
 
-    用于查看和修改电机的关键寄存器。
+    Used to view and modify the motor's key registers.
     """
 
-    # 信号
+    # Signals
     request_pause_timer = pyqtSignal()
     request_resume_timer = pyqtSignal()
 
@@ -487,35 +487,35 @@ class RegisterConfigPanel(QGroupBox):
         parent: Optional[QWidget] = None,
     ) -> None:
         """
-        初始化寄存器配置面板
+        Initialize register configuration panel
 
         Args:
-            service: 伺服服务实例
-            parent: 父组件
+            service: Servo service instance
+            parent: Parent widget
         """
         super().__init__(tr("regconfig.title"), parent)
         self._service = service
-        self._register_values: Dict[int, int] = {}  # 地址 -> 值
+        self._register_values: Dict[int, int] = {}  # address -> value
         self._init_ui()
 
     def _init_ui(self) -> None:
-        """初始化界面"""
+        """Initialize interface"""
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
 
-        # 顶部工具栏
+        # Top toolbar
         toolbar = self._create_toolbar()
         layout.addWidget(toolbar)
 
-        # 主体使用分割器
+        # Main body uses a splitter
         splitter = QSplitter(Qt.Horizontal)
 
-        # 左侧: 分类选项卡 + 寄存器表格
+        # Left: category tabs + register table
         left_widget = QWidget()
         left_layout = QVBoxLayout(left_widget)
         left_layout.setContentsMargins(0, 0, 0, 0)
 
-        # 分类选项卡
+        # Category tabs
         self._category_tabs = QTabWidget()
         self._register_tables: Dict[RegisterCategory, QTableWidget] = {}
 
@@ -527,7 +527,7 @@ class RegisterConfigPanel(QGroupBox):
 
         left_layout.addWidget(self._category_tabs)
 
-        # 右侧: 详细信息 + 编辑区
+        # Right: detail information + edit area
         right_widget = self._create_detail_panel()
 
         splitter.addWidget(left_widget)
@@ -537,31 +537,31 @@ class RegisterConfigPanel(QGroupBox):
         layout.addWidget(splitter)
 
     def _create_toolbar(self) -> QWidget:
-        """创建工具栏"""
+        """Create toolbar"""
         toolbar = QWidget()
         layout = QHBoxLayout(toolbar)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        # 读取全部按钮
+        # Read all button
         self._read_all_btn = QPushButton(tr("regconfig.read_all"))
         self._read_all_btn.clicked.connect(self._read_all_registers)
         layout.addWidget(self._read_all_btn)
 
-        # 读取当前分类
+        # Read current category
         self._read_category_btn = QPushButton(tr("regconfig.read_category"))
         self._read_category_btn.clicked.connect(self._read_category_registers)
         layout.addWidget(self._read_category_btn)
 
-        # 分隔
+        # Spacer
         layout.addStretch()
 
-        # 验证配置按钮
+        # Verify configuration button
         self._verify_btn = QPushButton(tr("regconfig.verify"))
         self._verify_btn.setProperty("class", "warning")
         self._verify_btn.clicked.connect(self._verify_configuration)
         layout.addWidget(self._verify_btn)
 
-        # 保存到 EEPROM 按钮
+        # Save to EEPROM button
         self._save_eeprom_btn = QPushButton(tr("regconfig.save_eeprom"))
         self._save_eeprom_btn.setProperty("class", "danger")
         self._save_eeprom_btn.clicked.connect(self._save_to_eeprom)
@@ -570,7 +570,7 @@ class RegisterConfigPanel(QGroupBox):
         return toolbar
 
     def _create_register_table(self, category: RegisterCategory) -> QTableWidget:
-        """创建寄存器表格"""
+        """Create register table"""
         table = QTableWidget()
         table.setColumnCount(7)
         table.setHorizontalHeaderLabels([
@@ -583,7 +583,7 @@ class RegisterConfigPanel(QGroupBox):
             tr("regconfig.col.critical"),
         ])
 
-        # 设置列宽
+        # Set column widths
         header = table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
@@ -593,42 +593,42 @@ class RegisterConfigPanel(QGroupBox):
         header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(6, QHeaderView.ResizeToContents)
 
-        # 填充数据
+        # Populate data
         registers = [r for r in REGISTER_DEFINITIONS if r.category == category]
         table.setRowCount(len(registers))
 
         for row, reg in enumerate(registers):
-            # 名称
+            # Name
             name_item = QTableWidgetItem(reg.name)
-            name_item.setData(Qt.UserRole, reg)  # 存储寄存器信息
+            name_item.setData(Qt.UserRole, reg)  # Store register information
             table.setItem(row, 0, name_item)
 
-            # 地址
+            # Address
             addr_item = QTableWidgetItem(f"0x{reg.address:04X}")
             table.setItem(row, 1, addr_item)
 
-            # CiA402 索引
+            # CiA402 index
             cia_item = QTableWidgetItem(reg.cia402_index)
             table.setItem(row, 2, cia_item)
 
-            # 值 (初始为空)
+            # Value (initially empty)
             value_item = QTableWidgetItem("--")
             value_item.setTextAlignment(Qt.AlignCenter)
             table.setItem(row, 3, value_item)
 
-            # 访问类型
+            # Access type
             access_item = QTableWidgetItem(reg.access)
             access_item.setTextAlignment(Qt.AlignCenter)
             if reg.access == "RO":
                 access_item.setForeground(QColor("#808080"))
             table.setItem(row, 4, access_item)
 
-            # 单位
+            # Unit
             unit_item = QTableWidgetItem(reg.unit)
             unit_item.setTextAlignment(Qt.AlignCenter)
             table.setItem(row, 5, unit_item)
 
-            # 关键标记
+            # Critical marker
             critical_item = QTableWidgetItem("!" if reg.critical else "")
             critical_item.setTextAlignment(Qt.AlignCenter)
             if reg.critical:
@@ -636,7 +636,7 @@ class RegisterConfigPanel(QGroupBox):
                 critical_item.setFont(QFont("", -1, QFont.Bold))
             table.setItem(row, 6, critical_item)
 
-        # 选择变化信号
+        # Selection change signal
         table.itemSelectionChanged.connect(self._on_selection_changed)
         table.setSelectionBehavior(QTableWidget.SelectRows)
         table.setSelectionMode(QTableWidget.SingleSelection)
@@ -644,25 +644,25 @@ class RegisterConfigPanel(QGroupBox):
         return table
 
     def _create_detail_panel(self) -> QWidget:
-        """创建详细信息面板"""
+        """Create detail information panel"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
 
-        # 任意寄存器读写组
+        # Arbitrary register read/write group
         arbitrary_group = self._create_arbitrary_register_group()
         layout.addWidget(arbitrary_group)
 
-        # 详细信息组
+        # Detail information group
         detail_group = QGroupBox(tr("regconfig.detail"))
         detail_layout = QVBoxLayout(detail_group)
 
-        # 描述
+        # Description
         self._desc_label = QLabel()
         self._desc_label.setWordWrap(True)
         self._desc_label.setStyleSheet("padding: 8px; background-color: #3d3d3d; border-radius: 4px;")
         detail_layout.addWidget(self._desc_label)
 
-        # 地址信息
+        # Address information
         addr_layout = QGridLayout()
         addr_layout.addWidget(QLabel(tr("regconfig.modbus_addr")), 0, 0)
         self._addr_label = QLabel("--")
@@ -687,11 +687,11 @@ class RegisterConfigPanel(QGroupBox):
         detail_layout.addLayout(addr_layout)
         layout.addWidget(detail_group)
 
-        # 编辑组
+        # Edit group
         edit_group = QGroupBox(tr("regconfig.edit"))
         edit_layout = QVBoxLayout(edit_group)
 
-        # 当前值
+        # Current value
         current_layout = QHBoxLayout()
         current_layout.addWidget(QLabel(tr("regconfig.current_value")))
         self._current_value_label = QLabel("--")
@@ -704,7 +704,7 @@ class RegisterConfigPanel(QGroupBox):
         current_layout.addWidget(self._read_btn)
         edit_layout.addLayout(current_layout)
 
-        # 新值输入
+        # New value input
         new_value_layout = QHBoxLayout()
         new_value_layout.addWidget(QLabel(tr("regconfig.new_value")))
         self._new_value_edit = QLineEdit()
@@ -717,7 +717,7 @@ class RegisterConfigPanel(QGroupBox):
         new_value_layout.addWidget(self._write_btn)
         edit_layout.addLayout(new_value_layout)
 
-        # 格式选择
+        # Format selection
         format_layout = QHBoxLayout()
         format_layout.addWidget(QLabel(tr("regconfig.format")))
         self._format_combo = QComboBox()
@@ -732,7 +732,7 @@ class RegisterConfigPanel(QGroupBox):
 
         layout.addWidget(edit_group)
 
-        # 警告信息
+        # Warning message
         self._warning_label = QLabel()
         self._warning_label.setStyleSheet(
             "padding: 8px; background-color: #5a3d00; border: 1px solid #ff8c00; "
@@ -747,11 +747,11 @@ class RegisterConfigPanel(QGroupBox):
         return widget
 
     def _create_arbitrary_register_group(self) -> QGroupBox:
-        """创建任意寄存器读写组"""
+        """Create arbitrary register read/write group"""
         group = QGroupBox(tr("regconfig.arbitrary.title"))
         layout = QVBoxLayout(group)
 
-        # 地址输入行
+        # Address input row
         addr_layout = QHBoxLayout()
         self._arb_addr_label = QLabel(tr("regconfig.arbitrary.address"))
         addr_layout.addWidget(self._arb_addr_label)
@@ -760,7 +760,7 @@ class RegisterConfigPanel(QGroupBox):
         self._arb_addr_edit.setMaximumWidth(100)
         addr_layout.addWidget(self._arb_addr_edit)
 
-        # 数据类型选择
+        # Data type selection
         self._arb_type_label = QLabel(tr("regconfig.arbitrary.type"))
         addr_layout.addWidget(self._arb_type_label)
         self._arb_type_combo = QComboBox()
@@ -771,7 +771,7 @@ class RegisterConfigPanel(QGroupBox):
         addr_layout.addStretch()
         layout.addLayout(addr_layout)
 
-        # 读取行
+        # Read row
         read_layout = QHBoxLayout()
         self._arb_read_btn = QPushButton(tr("regconfig.arbitrary.read"))
         self._arb_read_btn.clicked.connect(self._read_arbitrary_register)
@@ -782,7 +782,7 @@ class RegisterConfigPanel(QGroupBox):
         self._arb_read_value_label.setMinimumWidth(120)
         read_layout.addWidget(self._arb_read_value_label)
 
-        # 显示格式
+        # Display format
         self._arb_hex_label = QLabel("")
         self._arb_hex_label.setStyleSheet("color: #888; font-family: monospace;")
         read_layout.addWidget(self._arb_hex_label)
@@ -790,7 +790,7 @@ class RegisterConfigPanel(QGroupBox):
         read_layout.addStretch()
         layout.addLayout(read_layout)
 
-        # 写入行
+        # Write row
         write_layout = QHBoxLayout()
         self._arb_write_label = QLabel(tr("regconfig.arbitrary.value"))
         write_layout.addWidget(self._arb_write_label)
@@ -810,12 +810,12 @@ class RegisterConfigPanel(QGroupBox):
         return group
 
     def _read_arbitrary_register(self) -> None:
-        """读取任意寄存器"""
+        """Read an arbitrary register"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.connect_first"))
             return
 
-        # 解析地址
+        # Parse address
         addr_str = self._arb_addr_edit.text().strip()
         if not addr_str:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.arbitrary.enter_addr"))
@@ -830,7 +830,7 @@ class RegisterConfigPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.error"), tr("regconfig.arbitrary.invalid_addr"))
             return
 
-        # 获取数据类型
+        # Get data type
         type_str = self._arb_type_combo.currentText()
         is_32bit = "32" in type_str
         is_signed = type_str.startswith("INT")
@@ -867,12 +867,12 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def _write_arbitrary_register(self) -> None:
-        """写入任意寄存器"""
+        """Write an arbitrary register"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.connect_first"))
             return
 
-        # 解析地址
+        # Parse address
         addr_str = self._arb_addr_edit.text().strip()
         if not addr_str:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.arbitrary.enter_addr"))
@@ -887,7 +887,7 @@ class RegisterConfigPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.error"), tr("regconfig.arbitrary.invalid_addr"))
             return
 
-        # 解析值
+        # Parse value
         value_str = self._arb_write_edit.text().strip()
         if not value_str:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.enter_value"))
@@ -904,12 +904,12 @@ class RegisterConfigPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.error"), tr("regconfig.invalid_value"))
             return
 
-        # 获取数据类型
+        # Get data type
         type_str = self._arb_type_combo.currentText()
         is_32bit = "32" in type_str
         is_signed = type_str.startswith("INT")
 
-        # 确认写入
+        # Confirm write
         reply = QMessageBox.warning(
             self,
             tr("common.confirm"),
@@ -937,7 +937,7 @@ class RegisterConfigPanel(QGroupBox):
             else:
                 client.write_register(motor.slave_id, address, value)
 
-            # 读回验证
+            # Read back to verify
             if is_32bit:
                 actual = client.read_register_32bit(
                     motor.slave_id, address, signed=is_signed
@@ -965,12 +965,12 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def _get_current_category(self) -> RegisterCategory:
-        """获取当前选择的分类"""
+        """Get the currently selected category"""
         index = self._category_tabs.currentIndex()
         return list(RegisterCategory)[index]
 
     def _get_selected_register(self) -> Optional[RegisterInfo]:
-        """获取当前选择的寄存器"""
+        """Get the currently selected register"""
         category = self._get_current_category()
         table = self._register_tables[category]
         selected = table.selectedItems()
@@ -981,46 +981,46 @@ class RegisterConfigPanel(QGroupBox):
         return None
 
     def _on_selection_changed(self) -> None:
-        """选择变化时更新详情"""
+        """Update details when the selection changes"""
         reg = self._get_selected_register()
         if reg is None:
             return
 
-        # 更新描述
+        # Update description
         from ..i18n import is_chinese
         desc = reg.description_zh if is_chinese() else reg.description_en
         self._desc_label.setText(desc)
 
-        # 更新地址信息
+        # Update address information
         self._addr_label.setText(f"0x{reg.address:04X}")
         self._cia_label.setText(reg.cia402_index)
 
-        # 数据类型
+        # Data type
         type_str = "INT32" if reg.size == 2 else "INT16"
         if not reg.signed:
             type_str = "U" + type_str
         type_str += f" ({reg.access})"
         self._type_label.setText(type_str)
 
-        # 默认值
+        # Default value
         if reg.default_value is not None:
             self._default_label.setText(str(reg.default_value))
         else:
             self._default_label.setText("--")
 
-        # 当前值
+        # Current value
         if reg.address in self._register_values:
             value = self._register_values[reg.address]
             self._current_value_label.setText(str(value))
         else:
             self._current_value_label.setText("--")
 
-        # 编辑按钮状态
+        # Edit button state
         can_write = reg.access in ("RW", "WO")
         self._write_btn.setEnabled(can_write)
         self._new_value_edit.setEnabled(can_write)
 
-        # 警告
+        # Warning
         if reg.critical:
             self._warning_label.setText(tr("regconfig.critical_warning"))
             self._warning_label.show()
@@ -1028,7 +1028,7 @@ class RegisterConfigPanel(QGroupBox):
             self._warning_label.hide()
 
     def _read_all_registers(self) -> None:
-        """读取所有寄存器"""
+        """Read all registers"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.connect_first"))
             return
@@ -1045,7 +1045,7 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def _read_category_registers(self) -> None:
-        """读取当前分类的寄存器"""
+        """Read the registers of the current category"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.connect_first"))
             return
@@ -1064,7 +1064,7 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def _read_register(self, reg: RegisterInfo) -> int:
-        """读取单个寄存器"""
+        """Read a single register"""
         motor = self._service.get_motor()
         if motor is None:
             raise RuntimeError("No motor connected")
@@ -1082,16 +1082,16 @@ class RegisterConfigPanel(QGroupBox):
             if reg.signed and value > 32767:
                 value -= 65536
 
-        # 更新缓存
+        # Update cache
         self._register_values[reg.address] = value
 
-        # 更新表格
+        # Update table
         self._update_table_value(reg, value)
 
         return value
 
     def _update_table_value(self, reg: RegisterInfo, value: int) -> None:
-        """更新表格中的值"""
+        """Update the value in the table"""
         table = self._register_tables[reg.category]
         for row in range(table.rowCount()):
             item = table.item(row, 0)
@@ -1099,7 +1099,7 @@ class RegisterConfigPanel(QGroupBox):
                 value_item = table.item(row, 3)
                 value_item.setText(str(value))
 
-                # 检查是否与默认值不同
+                # Check whether it differs from the default value
                 if reg.default_value is not None and value != reg.default_value:
                     value_item.setForeground(QColor("#ff8c00"))
                 else:
@@ -1107,7 +1107,7 @@ class RegisterConfigPanel(QGroupBox):
                 break
 
     def _read_selected_register(self) -> None:
-        """读取选中的寄存器"""
+        """Read the selected register"""
         reg = self._get_selected_register()
         if reg is None:
             return
@@ -1126,7 +1126,7 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def _write_selected_register(self) -> None:
-        """写入选中的寄存器"""
+        """Write the selected register"""
         reg = self._get_selected_register()
         if reg is None:
             return
@@ -1135,13 +1135,13 @@ class RegisterConfigPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.connect_first"))
             return
 
-        # 获取新值
+        # Get the new value
         value_str = self._new_value_edit.text().strip()
         if not value_str:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.enter_value"))
             return
 
-        # 解析值
+        # Parse value
         try:
             if value_str.startswith("0x") or value_str.startswith("0X"):
                 value = int(value_str, 16)
@@ -1153,7 +1153,7 @@ class RegisterConfigPanel(QGroupBox):
             QMessageBox.warning(self, tr("common.error"), tr("regconfig.invalid_value"))
             return
 
-        # 关键寄存器确认
+        # Confirm for critical registers
         if reg.critical:
             reply = QMessageBox.warning(
                 self,
@@ -1182,7 +1182,7 @@ class RegisterConfigPanel(QGroupBox):
             else:
                 client.write_register(motor.slave_id, reg.address, value)
 
-            # 重新读取验证
+            # Re-read to verify
             actual = self._read_register(reg)
             self._current_value_label.setText(str(actual))
 
@@ -1199,7 +1199,7 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def _verify_configuration(self) -> None:
-        """验证配置"""
+        """Verify configuration"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.connect_first"))
             return
@@ -1231,7 +1231,7 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def _save_to_eeprom(self) -> None:
-        """保存到 EEPROM"""
+        """Save to EEPROM"""
         if not self._service.is_connected:
             QMessageBox.warning(self, tr("common.warning"), tr("regconfig.connect_first"))
             return
@@ -1256,7 +1256,7 @@ class RegisterConfigPanel(QGroupBox):
             if client is None:
                 raise RuntimeError("No Modbus client available")
 
-            # 写入 "save" (0x65766173) 到寄存器 0x0026
+            # Write "save" (0x65766173) to register 0x0026
             client.write_register_32bit(
                 motor.slave_id, 0x0026, 0x65766173
             )
@@ -1271,21 +1271,21 @@ class RegisterConfigPanel(QGroupBox):
             self.request_resume_timer.emit()
 
     def refresh_texts(self) -> None:
-        """刷新界面文本"""
+        """Refresh interface text"""
         self.setTitle(tr("regconfig.title"))
 
-        # 工具栏按钮
+        # Toolbar buttons
         self._read_all_btn.setText(tr("regconfig.read_all"))
         self._read_category_btn.setText(tr("regconfig.read_category"))
         self._verify_btn.setText(tr("regconfig.verify"))
         self._save_eeprom_btn.setText(tr("regconfig.save_eeprom"))
 
-        # 分类选项卡
+        # Category tabs
         for i, category in enumerate(RegisterCategory):
             tab_name = tr(f"regconfig.cat.{category.value}")
             self._category_tabs.setTabText(i, tab_name)
 
-        # 更新表格表头
+        # Update table headers
         for table in self._register_tables.values():
             table.setHorizontalHeaderLabels([
                 tr("regconfig.col.name"),
@@ -1297,7 +1297,7 @@ class RegisterConfigPanel(QGroupBox):
                 tr("regconfig.col.critical"),
             ])
 
-        # 任意寄存器读写组
+        # Arbitrary register read/write group
         self._arb_addr_label.setText(tr("regconfig.arbitrary.address"))
         self._arb_type_label.setText(tr("regconfig.arbitrary.type"))
         self._arb_read_btn.setText(tr("regconfig.arbitrary.read"))
@@ -1305,10 +1305,10 @@ class RegisterConfigPanel(QGroupBox):
         self._arb_write_edit.setPlaceholderText(tr("regconfig.arbitrary.value_hint"))
         self._arb_write_btn.setText(tr("regconfig.arbitrary.write"))
 
-        # 详情面板按钮
+        # Detail panel buttons
         self._read_btn.setText(tr("regconfig.read"))
         self._write_btn.setText(tr("regconfig.write"))
         self._new_value_edit.setPlaceholderText(tr("regconfig.enter_value"))
 
-        # 更新当前选择的详情
+        # Update details of the current selection
         self._on_selection_changed()

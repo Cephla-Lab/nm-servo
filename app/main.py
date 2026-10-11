@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-NiMotion 伺服电机控制系统
+NiMotion Servo Motor Control System
 
-应用程序主入口。
+Application main entry point.
 """
 
 import logging
 import sys
 from pathlib import Path
 
-# 添加项目根目录到路径
+# Add project root directory to path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
@@ -21,7 +21,7 @@ from app.main_window import MainWindow
 
 
 def setup_logging() -> None:
-    """配置日志"""
+    """Configure logging"""
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -32,42 +32,42 @@ def setup_logging() -> None:
 
 
 def main() -> int:
-    """主函数"""
-    # 配置日志
+    """Main function"""
+    # Configure logging
     setup_logging()
     logger = logging.getLogger(__name__)
 
-    logger.info("启动 NiMotion 伺服电机控制系统")
+    logger.info("Starting NiMotion Servo Motor Control System")
 
-    # 高 DPI 支持
+    # High DPI support
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
 
-    # 创建应用
+    # Create application
     app = QApplication(sys.argv)
-    app.setApplicationName("NiMotion Servo")  # 英文名称避免任务栏乱码
+    app.setApplicationName("NiMotion Servo")  # English name to avoid garbled text in taskbar
     app.setOrganizationName("NiMotion")
     app.setOrganizationDomain("nimotion.com")
 
-    # 设置默认字体 (增大字体以提高可读性)
+    # Set default font (larger font for better readability)
     font = QFont("Microsoft YaHei", 12)
     app.setFont(font)
 
-    # 设置应用图标
+    # Set application icon
     icon_path = Path(__file__).parent / "resources" / "motor_icon.png"
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
-        logger.info(f"已加载应用图标: {icon_path}")
+        logger.info(f"Application icon loaded: {icon_path}")
     else:
-        logger.warning(f"图标文件不存在: {icon_path}")
+        logger.warning(f"Icon file does not exist: {icon_path}")
 
-    # 创建主窗口
+    # Create main window
     window = MainWindow()
     window.show()
 
-    logger.info("应用程序已启动")
+    logger.info("Application started")
 
-    # 运行事件循环
+    # Run event loop
     return app.exec_()
 
 

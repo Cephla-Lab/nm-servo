@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
 """
-TC-L4-001: PP模式位置运动测试
+TC-L4-001: PP mode position motion test
 
-测试目标: 验证 Profile Position (PP) 模式下的位置运动功能
+Test objective: verify position motion functionality in Profile Position (PP) mode
 
-基于上次测试报告 (2026-01-09) 的结果:
-- 上次测试使用了错误的寄存器地址 (已修正)
-- 上次测试结果: 4/7 通过
-- 问题: 位置反馈始终为 0，电机飞转
+Based on the results of the previous test report (2026-01-09):
+- The previous test used wrong register addresses (now corrected)
+- Previous test result: 4/7 passed
+- Problem: position feedback was always 0, motor ran away
 
-本次修正:
-- 使用正确的 Modbus 地址 (根据 NiMotion 手册验证)
-- 增加安全保护措施
+Corrections this time:
+- Use the correct Modbus addresses (verified against the NiMotion manual)
+- Add safety protection measures
 
-用法:
+Usage:
 =====
-python3 test_l4_001_pp_mode.py [选项]
+python3 test_l4_001_pp_mode.py [options]
 
-选项:
-  --auto        跳过确认提示，自动运行
-  --dry-run     干运行模式，不执行实际运动
+Options:
+  --auto        Skip confirmation prompt, run automatically
+  --dry-run     Dry run mode, do not perform actual motion
 
-安全警告:
+Safety warning:
 =========
-1. 确认电机轴上无负载或负载已固定
-2. 确认运动范围内无障碍物
-3. 确认急停按钮可用
-4. 测试过程中全程观察电机状态
-5. 如有异常立即 Ctrl+C 或断电
+1. Confirm no load on the motor shaft, or that the load is secured
+2. Confirm no obstacles within the range of motion
+3. Confirm the emergency stop button is available
+4. Observe the motor state throughout the test
+5. If anything abnormal occurs, immediately press Ctrl+C or cut power
 """
 
 import sys
@@ -38,13 +38,13 @@ from typing import Optional, Tuple
 from dataclasses import dataclass
 from enum import IntEnum
 
-# 添加项目路径
+# Add project path
 sys.path.insert(0, "/home/hds/codes/ServoMotorCreate/CreateServoMotor")
 
 from servo_service.modbus_rtu.client import ModbusClient
 from servo_service.serial_comm import SerialPort
 
-# 配置日志
+# Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s"
@@ -53,108 +53,108 @@ logger = logging.getLogger(__name__)
 
 
 # ============================================================
-# 测试配置 - 根据上次测试报告调整
+# Test configuration - adjusted based on the previous test report
 # ============================================================
 @dataclass
 class TestConfig:
     """
-    测试配置
+    Test configuration
 
-    PP 模式单位说明:
+    PP mode unit notes:
     ================
-    - 位置: user units (编码器脉冲)
-    - 速度: user units/s (不是 RPM!)
-    - 加速度: user units/s²
+    - Position: user units (encoder pulses)
+    - Velocity: user units/s (not RPM!)
+    - Acceleration: user units/s²
 
-    单位换算 (假设编码器 10000 脉冲/圈):
-    - 速度: user units/s = RPM × 10000 / 60
-    - 例如: 100 RPM ≈ 16667 user units/s
-    - 例如: 500 RPM ≈ 83333 user units/s
+    Unit conversion (assuming encoder 10000 pulses/rev):
+    - Velocity: user units/s = RPM × 10000 / 60
+    - Example: 100 RPM ≈ 16667 user units/s
+    - Example: 500 RPM ≈ 83333 user units/s
     """
 
-    # 串口配置 (与上次测试报告一致)
+    # Serial port configuration (consistent with the previous test report)
     port: str = "/dev/ttyUSB0"
     baudrate: int = 115200
-    slave_id: int = 0x03  # Z 轴地址 (上次测试报告使用的地址)
+    slave_id: int = 0x03  # Z axis address (address used in the previous test report)
 
-    # 运动参数 - PP 模式使用 user units
-    target_position: int = 10000     # 目标位置 (user units, 10000 = 1圈)
-    profile_velocity: int = 50000    # 轮廓速度 (user units/s, ≈300 RPM)
-    profile_acceleration: int = 100000  # 轮廓加速度 (user units/s²)
-    profile_deceleration: int = 100000  # 轮廓减速度 (user units/s²)
+    # Motion parameters - PP mode uses user units
+    target_position: int = 10000     # Target position (user units, 10000 = 1 rev)
+    profile_velocity: int = 50000    # Profile velocity (user units/s, ≈300 RPM)
+    profile_acceleration: int = 100000  # Profile acceleration (user units/s²)
+    profile_deceleration: int = 100000  # Profile deceleration (user units/s²)
 
-    # 安全限制
-    max_velocity_rpm: int = 1000     # 最大允许速度 (rpm, 用于安全监控)
-    max_position: int = 100000       # 最大允许位置 (user units)
-    motion_timeout: float = 10.0     # 运动超时 (秒)
+    # Safety limits
+    max_velocity_rpm: int = 1000     # Maximum allowed velocity (rpm, for safety monitoring)
+    max_position: int = 100000       # Maximum allowed position (user units)
+    motion_timeout: float = 10.0     # Motion timeout (seconds)
 
-    # 测试选项
-    require_confirmation: bool = True  # 需要用户确认
-    dry_run: bool = False              # 干运行模式
+    # Test options
+    require_confirmation: bool = True  # Requires user confirmation
+    dry_run: bool = False              # Dry run mode
 
 
 # ============================================================
-# 寄存器地址定义 - 已修正 (根据 NiMotion 手册)
+# Register address definitions - corrected (per the NiMotion manual)
 # ============================================================
 class Reg:
     """
-    寄存器地址 - 已通过 NiMotion 手册验证
+    Register addresses - verified against the NiMotion manual
 
-    对比上次测试报告中使用的错误地址:
-    | 寄存器     | 错误地址 | 正确地址 |
+    Comparison with the wrong addresses used in the previous test report:
+    | Register       | Wrong addr | Correct addr |
     |------------|----------|----------|
-    | 实际位置   | 0x03A7   | 0x03C8   |
-    | 目标位置   | 0x03BD   | 0x03E7   |
-    | 轮廓速度   | 0x03C4   | 0x03F8   |
-    | 实际速度   | 0x03AF   | 0x03D5   |
-    | 实际转矩   | 0x03BA   | 0x03E3   |
+    | Actual position   | 0x03A7   | 0x03C8   |
+    | Target position   | 0x03BD   | 0x03E7   |
+    | Profile velocity  | 0x03C4   | 0x03F8   |
+    | Actual velocity   | 0x03AF   | 0x03D5   |
+    | Actual torque     | 0x03BA   | 0x03E3   |
     """
 
-    # 控制寄存器
-    CONTROL_WORD = 0x0380           # 控制字
-    STATUS_WORD = 0x0381            # 状态字
-    ERROR_CODE = 0x0382             # 错误码
-    MODES_OF_OPERATION = 0x03C2     # 操作模式设置
-    MODES_OF_OPERATION_DISPLAY = 0x03C3  # 操作模式显示
+    # Control registers
+    CONTROL_WORD = 0x0380           # Control word
+    STATUS_WORD = 0x0381            # Status word
+    ERROR_CODE = 0x0382             # Error code
+    MODES_OF_OPERATION = 0x03C2     # Operation mode setting
+    MODES_OF_OPERATION_DISPLAY = 0x03C3  # Operation mode display
 
-    # 位置寄存器 (已修正)
-    TARGET_POSITION = 0x03E7        # 目标位置 (32位) - 旧: 0x03BD
-    POSITION_ACTUAL = 0x03C8        # 实际位置 (32位) - 旧: 0x03A7
-    FOLLOWING_ERROR = 0x0440        # 跟随误差 (32位)
+    # Position registers (corrected)
+    TARGET_POSITION = 0x03E7        # Target position (32-bit) - old: 0x03BD
+    POSITION_ACTUAL = 0x03C8        # Actual position (32-bit) - old: 0x03A7
+    FOLLOWING_ERROR = 0x0440        # Following error (32-bit)
 
-    # 速度寄存器 (已修正)
-    PROFILE_VELOCITY = 0x03F8       # 轮廓速度 (32位) - 旧: 0x03C4
-    VELOCITY_ACTUAL = 0x03D5        # 实际速度 (32位) - 旧: 0x03AF
+    # Velocity registers (corrected)
+    PROFILE_VELOCITY = 0x03F8       # Profile velocity (32-bit) - old: 0x03C4
+    VELOCITY_ACTUAL = 0x03D5        # Actual velocity (32-bit) - old: 0x03AF
 
-    # 加减速寄存器 (已修正)
-    PROFILE_ACCELERATION = 0x03FC   # 轮廓加速度 (32位)
-    PROFILE_DECELERATION = 0x03FE   # 轮廓减速度 (32位)
-    QUICK_STOP_DECEL = 0x0400       # 快速停止减速度 (32位)
+    # Acceleration/deceleration registers (corrected)
+    PROFILE_ACCELERATION = 0x03FC   # Profile acceleration (32-bit)
+    PROFILE_DECELERATION = 0x03FE   # Profile deceleration (32-bit)
+    QUICK_STOP_DECEL = 0x0400       # Quick stop deceleration (32-bit)
 
-    # 转矩寄存器 (已修正)
-    TORQUE_ACTUAL = 0x03E3          # 实际转矩 - 旧: 0x03BA
+    # Torque registers (corrected)
+    TORQUE_ACTUAL = 0x03E3          # Actual torque - old: 0x03BA
 
-    # 编码器参数
-    ENCODER_INCREMENT = 0x0408      # 编码器增量 (608Fh:01)
-    MOTOR_REVOLUTIONS = 0x040A      # 电机圈数 (608Fh:02)
+    # Encoder parameters
+    ENCODER_INCREMENT = 0x0408      # Encoder increment (608Fh:01)
+    MOTOR_REVOLUTIONS = 0x040A      # Motor revolutions (608Fh:02)
 
 
 class ControlWord:
-    """控制字命令"""
-    SHUTDOWN = 0x0006               # 关机
-    SWITCH_ON = 0x0007              # 开机
-    ENABLE_OPERATION = 0x000F       # 使能操作
-    DISABLE_VOLTAGE = 0x0000        # 禁用电压
-    QUICK_STOP = 0x0002             # 快速停止
-    FAULT_RESET = 0x0080            # 故障复位
+    """Control word commands"""
+    SHUTDOWN = 0x0006               # Shutdown
+    SWITCH_ON = 0x0007              # Switch on
+    ENABLE_OPERATION = 0x000F       # Enable operation
+    DISABLE_VOLTAGE = 0x0000        # Disable voltage
+    QUICK_STOP = 0x0002             # Quick stop
+    FAULT_RESET = 0x0080            # Fault reset
 
-    # PP 模式启动运动
-    START_ABSOLUTE = 0x001F         # 启动绝对位置运动
-    START_RELATIVE = 0x005F         # 启动相对位置运动
+    # PP mode start motion
+    START_ABSOLUTE = 0x001F         # Start absolute position motion
+    START_RELATIVE = 0x005F         # Start relative position motion
 
 
 class StatusMask:
-    """状态字掩码"""
+    """Status word masks"""
     STATE_MASK = 0x006F
     READY_TO_SWITCH_ON = 0x0021
     SWITCHED_ON = 0x0023
@@ -167,10 +167,10 @@ class StatusMask:
 
 
 # ============================================================
-# 测试类
+# Test class
 # ============================================================
 class PPModeTest:
-    """PP 模式位置运动测试 (对应测试报告 TC-L4-001)"""
+    """PP mode position motion test (corresponds to test report TC-L4-001)"""
 
     def __init__(self, config: TestConfig):
         self.config = config
@@ -179,10 +179,10 @@ class PPModeTest:
         self.test_results = []
 
     def connect(self) -> bool:
-        """连接到电机驱动器"""
+        """Connect to the motor drive"""
         try:
-            logger.info(f"连接到 {self.config.port} @ {self.config.baudrate}")
-            logger.info(f"目标从站: 0x{self.config.slave_id:02X}")
+            logger.info(f"Connecting to {self.config.port} @ {self.config.baudrate}")
+            logger.info(f"Target slave: 0x{self.config.slave_id:02X}")
 
             serial_port = SerialPort(
                 port=self.config.port,
@@ -197,56 +197,56 @@ class PPModeTest:
                 retries=3
             )
 
-            # 测试通信
+            # Test communication
             status = self._read_status()
-            logger.info(f"通信成功, 状态字: 0x{status:04X}")
+            logger.info(f"Communication succeeded, status word: 0x{status:04X}")
             return True
 
         except Exception as e:
-            logger.error(f"连接失败: {e}")
+            logger.error(f"Connection failed: {e}")
             return False
 
     def disconnect(self):
-        """断开连接"""
+        """Disconnect"""
         if self.client:
             try:
                 self._write_control(ControlWord.DISABLE_VOLTAGE)
             except:
                 pass
             self.client.disconnect()
-            logger.info("已断开连接")
+            logger.info("Disconnected")
 
     # ============================================================
-    # 寄存器读写方法
+    # Register read/write methods
     # ============================================================
 
     def _read_register(self, address: int) -> int:
-        """读取 16 位寄存器"""
+        """Read 16-bit register"""
         if not self.client:
-            raise RuntimeError("未连接")
+            raise RuntimeError("Not connected")
         return self.client.read_register(self.config.slave_id, address)
 
     def _write_register(self, address: int, value: int):
-        """写入 16 位寄存器"""
+        """Write 16-bit register"""
         if not self.client:
-            raise RuntimeError("未连接")
+            raise RuntimeError("Not connected")
         self.client.write_register(self.config.slave_id, address, value)
 
     def _read_register_32bit(self, address: int, signed: bool = True) -> int:
-        """读取 32 位寄存器 (大端序: 高字在前)"""
+        """Read 32-bit register (big-endian: high word first)"""
         if not self.client:
-            raise RuntimeError("未连接")
+            raise RuntimeError("Not connected")
         values = self.client.read_holding_registers(self.config.slave_id, address, 2)
-        # NiMotion 实际使用大端序: [高字, 低字]
+        # NiMotion actually uses big-endian: [high word, low word]
         value = ((values[0] & 0xFFFF) << 16) | (values[1] & 0xFFFF)
         if signed and value >= 0x80000000:
             value -= 0x100000000
         return value
 
     def _write_register_32bit(self, address: int, value: int):
-        """写入 32 位寄存器 (大端序)"""
+        """Write 32-bit register (big-endian)"""
         if not self.client:
-            raise RuntimeError("未连接")
+            raise RuntimeError("Not connected")
         if value < 0:
             value += 0x100000000
         high = (value >> 16) & 0xFFFF
@@ -268,7 +268,7 @@ class PPModeTest:
         return self._read_register_32bit(Reg.VELOCITY_ACTUAL)
 
     def _get_state_name(self, status: int) -> str:
-        """获取状态名称"""
+        """Get state name"""
         if status & StatusMask.FAULT:
             return "Fault"
         state = status & StatusMask.STATE_MASK
@@ -283,33 +283,33 @@ class PPModeTest:
         return states.get(state, f"Unknown(0x{state:04X})")
 
     def confirm(self, message: str) -> bool:
-        """请求用户确认"""
+        """Request user confirmation"""
         if not self.config.require_confirmation:
             return True
-        print(f"\n[确认] {message}")
-        response = input("继续? (y/n): ").strip().lower()
+        print(f"\n[Confirm] {message}")
+        response = input("Continue? (y/n): ").strip().lower()
         return response == 'y'
 
     def emergency_stop(self):
-        """急停"""
-        logger.warning("执行急停!")
+        """Emergency stop"""
+        logger.warning("Executing emergency stop!")
         try:
             self._write_control(ControlWord.QUICK_STOP)
             time.sleep(0.1)
             self._write_control(ControlWord.DISABLE_VOLTAGE)
         except Exception as e:
-            logger.error(f"急停失败: {e}")
+            logger.error(f"Emergency stop failed: {e}")
 
     # ============================================================
-    # 安全监控
+    # Safety monitoring
     # ============================================================
 
     def _check_velocity_safety(self) -> bool:
-        """检查速度是否安全 (实际速度寄存器 606Ch 返回 rpm)"""
+        """Check whether velocity is safe (actual velocity register 606Ch returns rpm)"""
         try:
             velocity = abs(self._read_velocity())
             if velocity > self.config.max_velocity_rpm:
-                logger.error(f"速度异常! {velocity} rpm > {self.config.max_velocity_rpm} rpm")
+                logger.error(f"Abnormal velocity! {velocity} rpm > {self.config.max_velocity_rpm} rpm")
                 self.emergency_stop()
                 return False
             return True
@@ -317,11 +317,11 @@ class PPModeTest:
             return True
 
     # ============================================================
-    # 测试步骤 (对应测试报告中的 7 个测试)
+    # Test steps (corresponding to the 7 tests in the test report)
     # ============================================================
 
     def test_01_check_initial_state(self) -> Tuple[bool, dict]:
-        """测试 1: 检查初始状态"""
+        """Test 1: check initial state"""
         result = {}
         try:
             status = self._read_status()
@@ -329,144 +329,144 @@ class PPModeTest:
             mode = self._read_register(Reg.MODES_OF_OPERATION_DISPLAY)
 
             result = {
-                "状态字": f"0x{status:04X}",
-                "驱动器状态": self._get_state_name(status),
-                "当前位置": f"{position} 脉冲",
-                "当前模式": f"{mode} ({'PP' if mode == 1 else 'Other'})",
+                "status_word": f"0x{status:04X}",
+                "drive_state": self._get_state_name(status),
+                "current_position": f"{position} pulses",
+                "current_mode": f"{mode} ({'PP' if mode == 1 else 'Other'})",
             }
 
             self.initial_position = position
-            logger.info(f"初始状态: {result}")
+            logger.info(f"Initial state: {result}")
 
             return True, result
 
         except Exception as e:
-            return False, {"错误": str(e)}
+            return False, {"error": str(e)}
 
     def test_02_set_pp_mode(self) -> Tuple[bool, dict]:
-        """测试 2: 设置 PP 模式"""
+        """Test 2: set PP mode"""
         result = {}
         try:
-            # 写入 PP 模式 (1)
+            # Write PP mode (1)
             self._write_register(Reg.MODES_OF_OPERATION, 1)
             time.sleep(0.1)
 
-            # 读回验证
+            # Read back and verify
             mode = self._read_register(Reg.MODES_OF_OPERATION_DISPLAY)
 
             result = {
-                "写入值": "1 (PP 模式)",
-                "读回值": f"{mode} ({'PP 模式' if mode == 1 else '其他'})",
+                "written_value": "1 (PP mode)",
+                "readback_value": f"{mode} ({'PP mode' if mode == 1 else 'other'})",
             }
 
             success = (mode == 1)
             return success, result
 
         except Exception as e:
-            return False, {"错误": str(e)}
+            return False, {"error": str(e)}
 
     def test_03_set_motion_parameters(self) -> Tuple[bool, dict]:
-        """测试 3: 设置运动参数"""
+        """Test 3: set motion parameters"""
         result = {}
         errors = []
 
         try:
-            # 设置轮廓速度
+            # Set profile velocity
             try:
                 self._write_register_32bit(Reg.PROFILE_VELOCITY, self.config.profile_velocity)
                 vel_read = self._read_register_32bit(Reg.PROFILE_VELOCITY, signed=False)
-                result["轮廓速度"] = f"写入 {self.config.profile_velocity}, 读回 {vel_read}"
+                result["profile_velocity"] = f"wrote {self.config.profile_velocity}, read back {vel_read}"
             except Exception as e:
-                errors.append(f"轮廓速度写入失败: {e}")
-                result["轮廓速度"] = f"失败: {e}"
+                errors.append(f"Profile velocity write failed: {e}")
+                result["profile_velocity"] = f"Failed: {e}"
 
-            # 设置加速度
+            # Set acceleration
             try:
                 self._write_register_32bit(Reg.PROFILE_ACCELERATION, self.config.profile_acceleration)
                 acc_read = self._read_register_32bit(Reg.PROFILE_ACCELERATION, signed=False)
-                result["轮廓加速度"] = f"写入 {self.config.profile_acceleration}, 读回 {acc_read}"
+                result["profile_acceleration"] = f"wrote {self.config.profile_acceleration}, read back {acc_read}"
             except Exception as e:
-                errors.append(f"加速度写入失败: {e}")
-                result["轮廓加速度"] = f"失败: {e}"
+                errors.append(f"Acceleration write failed: {e}")
+                result["profile_acceleration"] = f"Failed: {e}"
 
-            # 设置减速度
+            # Set deceleration
             try:
                 self._write_register_32bit(Reg.PROFILE_DECELERATION, self.config.profile_deceleration)
                 dec_read = self._read_register_32bit(Reg.PROFILE_DECELERATION, signed=False)
-                result["轮廓减速度"] = f"写入 {self.config.profile_deceleration}, 读回 {dec_read}"
+                result["profile_deceleration"] = f"wrote {self.config.profile_deceleration}, read back {dec_read}"
             except Exception as e:
-                errors.append(f"减速度写入失败: {e}")
-                result["轮廓减速度"] = f"失败: {e}"
+                errors.append(f"Deceleration write failed: {e}")
+                result["profile_deceleration"] = f"Failed: {e}"
 
             success = len(errors) == 0
             return success, result
 
         except Exception as e:
-            return False, {"错误": str(e)}
+            return False, {"error": str(e)}
 
     def test_04_enable_operation(self) -> Tuple[bool, dict]:
-        """测试 4: 使能操作"""
+        """Test 4: enable operation"""
         result = {}
         try:
             # Step 1: Shutdown
             self._write_control(ControlWord.SHUTDOWN)
             time.sleep(0.1)
             status = self._read_status()
-            result["Shutdown 后"] = f"{self._get_state_name(status)} (0x{status:04X})"
+            result["After Shutdown"] = f"{self._get_state_name(status)} (0x{status:04X})"
 
             # Step 2: Switch On
             self._write_control(ControlWord.SWITCH_ON)
             time.sleep(0.1)
             status = self._read_status()
-            result["Switch On 后"] = f"{self._get_state_name(status)} (0x{status:04X})"
+            result["After Switch On"] = f"{self._get_state_name(status)} (0x{status:04X})"
 
             # Step 3: Enable Operation
             self._write_control(ControlWord.ENABLE_OPERATION)
             time.sleep(0.1)
             status = self._read_status()
-            result["Enable 后"] = f"{self._get_state_name(status)} (0x{status:04X})"
+            result["After Enable"] = f"{self._get_state_name(status)} (0x{status:04X})"
 
-            # 检查是否使能成功
+            # Check whether enabling succeeded
             state = status & StatusMask.STATE_MASK
             success = (state == StatusMask.OPERATION_ENABLED)
 
             return success, result
 
         except Exception as e:
-            return False, {"错误": str(e)}
+            return False, {"error": str(e)}
 
     def test_05_execute_position_motion(self) -> Tuple[bool, dict]:
-        """测试 5: 执行位置运动"""
+        """Test 5: execute position motion"""
         result = {}
 
         if self.config.dry_run:
-            return True, {"说明": "干运行模式 - 跳过实际运动"}
+            return True, {"note": "Dry run mode - skipping actual motion"}
 
         try:
-            # 记录起始位置
+            # Record start position
             start_pos = self._read_position()
             target_pos = start_pos + self.config.target_position
 
-            result["起始位置"] = f"{start_pos} 脉冲"
-            result["目标位置"] = f"{target_pos} 脉冲"
+            result["start_position"] = f"{start_pos} pulses"
+            result["target_position"] = f"{target_pos} pulses"
 
-            # 设置目标位置
+            # Set target position
             self._write_register_32bit(Reg.TARGET_POSITION, target_pos)
 
-            # 触发运动 (使用绝对位置)
+            # Trigger motion (using absolute position)
             self._write_control(ControlWord.ENABLE_OPERATION)
             time.sleep(0.05)
             self._write_control(ControlWord.START_ABSOLUTE)
 
-            result["触发控制字"] = f"0x{ControlWord.START_ABSOLUTE:04X}"
+            result["trigger_control_word"] = f"0x{ControlWord.START_ABSOLUTE:04X}"
 
-            # 检查 SET_POINT_ACK
+            # Check SET_POINT_ACK
             time.sleep(0.1)
             status = self._read_status()
             set_point_ack = bool(status & StatusMask.SET_POINT_ACK)
             result["SET_POINT_ACK"] = str(set_point_ack)
 
-            # 等待运动完成
+            # Wait for motion to complete
             start_time = time.time()
             motion_detected = False
 
@@ -475,72 +475,72 @@ class PPModeTest:
                 position = self._read_position()
                 velocity = self._read_velocity()
 
-                # 安全检查: 速度是否异常 (实际速度寄存器返回 rpm)
+                # Safety check: is the velocity abnormal (actual velocity register returns rpm)
                 if abs(velocity) > self.config.max_velocity_rpm:
                     self.emergency_stop()
-                    result["错误"] = f"速度异常: {velocity} rpm > {self.config.max_velocity_rpm} rpm"
+                    result["error"] = f"Abnormal velocity: {velocity} rpm > {self.config.max_velocity_rpm} rpm"
                     return False, result
 
-                # 检测到运动
+                # Motion detected
                 if abs(position - start_pos) > 10 or abs(velocity) > 10:
                     motion_detected = True
 
-                # 检查目标到达
+                # Check target reached
                 if status & StatusMask.TARGET_REACHED:
                     final_pos = self._read_position()
                     result["TARGET_REACHED"] = "True"
-                    result["最终位置"] = f"{final_pos} 脉冲"
-                    result["位置误差"] = f"{final_pos - target_pos} 脉冲"
-                    result["运动检测"] = str(motion_detected)
+                    result["final_position"] = f"{final_pos} pulses"
+                    result["position_error"] = f"{final_pos - target_pos} pulses"
+                    result["motion_detected"] = str(motion_detected)
                     return True, result
 
-                # 检查故障
+                # Check fault
                 if status & StatusMask.FAULT:
                     error_code = self._read_register(Reg.ERROR_CODE)
-                    result["错误"] = f"故障 0x{error_code:04X}"
+                    result["error"] = f"Fault 0x{error_code:04X}"
                     self.emergency_stop()
                     return False, result
 
                 time.sleep(0.1)
 
-            # 超时
+            # Timeout
             final_pos = self._read_position()
-            result["TARGET_REACHED"] = "False (超时)"
-            result["最终位置"] = f"{final_pos} 脉冲"
-            result["运动检测"] = str(motion_detected)
+            result["TARGET_REACHED"] = "False (timeout)"
+            result["final_position"] = f"{final_pos} pulses"
+            result["motion_detected"] = str(motion_detected)
 
             self.emergency_stop()
             return False, result
 
         except Exception as e:
             self.emergency_stop()
-            return False, {"错误": str(e)}
+            return False, {"error": str(e)}
 
     def test_06_return_to_origin(self) -> Tuple[bool, dict]:
-        """测试 6: 返回原位"""
+        """Test 6: return to origin"""
         result = {}
 
         if self.config.dry_run:
-            return True, {"说明": "干运行模式 - 跳过"}
+            return True, {"note": "Dry run mode - skipped"}
 
         try:
-            # 设置目标为初始位置
+            # Set target to the initial position
             self._write_register_32bit(Reg.TARGET_POSITION, self.initial_position)
 
-            # 重新触发运动
+            # Re-trigger motion
             self._write_control(ControlWord.ENABLE_OPERATION)
             time.sleep(0.05)
             self._write_control(ControlWord.START_ABSOLUTE)
 
-            # 等待完成
+            # Wait for completion
             start_time = time.time()
             while time.time() - start_time < self.config.motion_timeout:
                 status = self._read_status()
                 position = self._read_position()
 
                 if status & StatusMask.TARGET_REACHED:
-                    result["最终位置"] = f"{position} 脉冲"
-                    result["初始位置"] = f"{self.initial_position} 脉冲"
+                    result["final_position"] = f"{position} pulses"
+                    result["initial_position"] = f"{self.initial_position} pulses"
                     return True, result
 
                 if status & StatusMask.FAULT:
@@ -549,56 +549,56 @@ class PPModeTest:
                 time.sleep(0.1)
 
             position = self._read_position()
-            result["最终位置"] = f"{position} 脉冲"
-            result["状态"] = "超时或故障"
+            result["final_position"] = f"{position} pulses"
+            result["status"] = "Timeout or fault"
             return False, result
 
         except Exception as e:
-            return False, {"错误": str(e)}
+            return False, {"error": str(e)}
 
     def test_07_disable_operation(self) -> Tuple[bool, dict]:
-        """测试 7: 禁用操作"""
+        """Test 7: disable operation"""
         result = {}
         try:
             self._write_control(ControlWord.DISABLE_VOLTAGE)
             time.sleep(0.1)
 
             status = self._read_status()
-            result["最终状态"] = f"{self._get_state_name(status)} (0x{status:04X})"
+            result["final_state"] = f"{self._get_state_name(status)} (0x{status:04X})"
 
             return True, result
 
         except Exception as e:
-            return False, {"错误": str(e)}
+            return False, {"error": str(e)}
 
     # ============================================================
-    # 运行所有测试
+    # Run all tests
     # ============================================================
 
     def run_all_tests(self):
-        """运行所有测试"""
+        """Run all tests"""
         tests = [
-            ("检查初始状态", self.test_01_check_initial_state),
-            ("设置 PP 模式", self.test_02_set_pp_mode),
-            ("设置运动参数", self.test_03_set_motion_parameters),
-            ("使能操作", self.test_04_enable_operation),
-            ("执行位置运动", self.test_05_execute_position_motion),
-            ("返回原位", self.test_06_return_to_origin),
-            ("禁用操作", self.test_07_disable_operation),
+            ("Check initial state", self.test_01_check_initial_state),
+            ("Set PP mode", self.test_02_set_pp_mode),
+            ("Set motion parameters", self.test_03_set_motion_parameters),
+            ("Enable operation", self.test_04_enable_operation),
+            ("Execute position motion", self.test_05_execute_position_motion),
+            ("Return to origin", self.test_06_return_to_origin),
+            ("Disable operation", self.test_07_disable_operation),
         ]
 
         print("\n" + "=" * 60)
-        print("TC-L4-001: PP模式位置运动测试")
+        print("TC-L4-001: PP mode position motion test")
         print("=" * 60)
-        print(f"测试设备: {self.config.port}")
-        print(f"目标从站: 0x{self.config.slave_id:02X} (Z 轴)")
-        print(f"目标位置: +{self.config.target_position} user units")
-        print(f"轮廓速度: {self.config.profile_velocity} user units/s")
-        print(f"干运行模式: {self.config.dry_run}")
+        print(f"Test device: {self.config.port}")
+        print(f"Target slave: 0x{self.config.slave_id:02X} (Z axis)")
+        print(f"Target position: +{self.config.target_position} user units")
+        print(f"Profile velocity: {self.config.profile_velocity} user units/s")
+        print(f"Dry run mode: {self.config.dry_run}")
         print("=" * 60)
 
-        if not self.confirm("开始测试?"):
-            print("测试已取消")
+        if not self.confirm("Start test?"):
+            print("Test cancelled")
             return
 
         self.test_results = []
@@ -606,12 +606,12 @@ class PPModeTest:
         failed = 0
 
         for i, (name, test_func) in enumerate(tests, 1):
-            print(f"\n--- 测试 {i}: {name} ---")
+            print(f"\n--- Test {i}: {name} ---")
 
-            # 关键测试需要确认
-            if name in ["使能操作", "执行位置运动"] and not self.config.dry_run:
-                if not self.confirm(f"即将执行: {name}"):
-                    self.test_results.append((name, False, {"说明": "用户跳过"}))
+            # Critical tests require confirmation
+            if name in ["Enable operation", "Execute position motion"] and not self.config.dry_run:
+                if not self.confirm(f"About to execute: {name}"):
+                    self.test_results.append((name, False, {"note": "User skipped"}))
                     failed += 1
                     continue
 
@@ -619,7 +619,7 @@ class PPModeTest:
                 success, result = test_func()
                 self.test_results.append((name, success, result))
 
-                status = "通过" if success else "失败"
+                status = "PASS" if success else "FAIL"
                 print(f"[{status}] {name}")
                 for key, value in result.items():
                     print(f"  {key}: {value}")
@@ -629,121 +629,121 @@ class PPModeTest:
                 else:
                     failed += 1
 
-                # 关键测试失败则停止
-                if not success and name in ["使能操作", "执行位置运动"]:
-                    print("\n关键测试失败，停止后续测试")
+                # Stop if a critical test fails
+                if not success and name in ["Enable operation", "Execute position motion"]:
+                    print("\nCritical test failed, stopping remaining tests")
                     break
 
             except Exception as e:
-                self.test_results.append((name, False, {"错误": str(e)}))
-                print(f"[错误] {name}: {e}")
+                self.test_results.append((name, False, {"error": str(e)}))
+                print(f"[Error] {name}: {e}")
                 failed += 1
                 break
 
-        # 汇总
+        # Summary
         print("\n" + "=" * 60)
-        print("测试结果汇总")
+        print("Test results summary")
         print("=" * 60)
 
         for name, success, result in self.test_results:
-            status = "通过" if success else "失败"
+            status = "PASS" if success else "FAIL"
             print(f"  [{status}] {name}")
 
         total = passed + failed
-        print(f"\n总计: {passed}/{total} 通过, {failed}/{total} 失败")
+        print(f"\nTotal: {passed}/{total} passed, {failed}/{total} failed")
         print("=" * 60)
 
 
 # ============================================================
-# 主程序
+# Main program
 # ============================================================
 def main():
-    """主程序"""
+    """Main program"""
 
-    # 解析命令行参数
-    parser = argparse.ArgumentParser(description="TC-L4-001: PP模式位置运动测试")
-    parser.add_argument("--auto", action="store_true", help="跳过确认提示，自动运行")
-    parser.add_argument("--dry-run", action="store_true", help="干运行模式，不执行实际运动")
-    parser.add_argument("--port", default="/dev/ttyUSB0", help="串口设备")
-    parser.add_argument("--slave-id", type=int, default=0x03, help="从站地址 (默认: 3)")
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description="TC-L4-001: PP mode position motion test")
+    parser.add_argument("--auto", action="store_true", help="Skip confirmation prompt, run automatically")
+    parser.add_argument("--dry-run", action="store_true", help="Dry run mode, do not perform actual motion")
+    parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
+    parser.add_argument("--slave-id", type=int, default=0x03, help="Slave address (default: 3)")
     args = parser.parse_args()
 
-    # 编码器分辨率 (用于显示换算)
-    encoder_resolution = 10000  # 脉冲/圈
+    # Encoder resolution (used for display conversion)
+    encoder_resolution = 10000  # pulses/rev
 
     config = TestConfig(
         port=args.port,
         baudrate=115200,
         slave_id=args.slave_id,
 
-        # 运动参数 - PP 模式使用 user units
-        target_position=10000,       # 10000 user units = 1 圈
+        # Motion parameters - PP mode uses user units
+        target_position=10000,       # 10000 user units = 1 rev
         profile_velocity=50000,      # 50000 user units/s ≈ 300 RPM
         profile_acceleration=100000, # user units/s²
         profile_deceleration=100000, # user units/s²
 
-        # 安全限制
-        max_velocity_rpm=1000,       # 最大速度 (rpm)
-        max_position=100000,         # 最大位置 (user units)
+        # Safety limits
+        max_velocity_rpm=1000,       # Maximum velocity (rpm)
+        max_position=100000,         # Maximum position (user units)
         motion_timeout=10.0,
 
-        # 选项 - 根据命令行参数设置
+        # Options - set from command line arguments
         require_confirmation=not args.auto,
         dry_run=args.dry_run,
     )
 
-    # 计算换算值
+    # Compute converted values
     velocity_rpm = config.profile_velocity * 60 / encoder_resolution
     position_rev = config.target_position / encoder_resolution
 
-    # 安全警告
+    # Safety warning
     print("""
-╔══════════════════════════════════════════════════════════════╗
-║                      安 全 警 告                              ║
-╠══════════════════════════════════════════════════════════════╣
-║  本测试将使电机进行位置运动                                   ║
-║                                                              ║
-║  测试前请确认:                                                ║
-║  1. 电机轴上无负载或负载已牢固固定                            ║
-║  2. 运动范围内无障碍物                                        ║
-║  3. 急停按钮可用                                              ║
-║  4. 可以快速断电                                              ║
-║                                                              ║
-║  如有异常，立即按 Ctrl+C 或断电!                              ║
-╚══════════════════════════════════════════════════════════════╝
+============================================================
+                      SAFETY WARNING
+============================================================
+  This test will make the motor perform position motion
+
+  Before testing, please confirm:
+  1. No load on the motor shaft, or the load is firmly secured
+  2. No obstacles within the range of motion
+  3. Emergency stop button available
+  4. Power can be cut quickly
+
+  If anything abnormal occurs, immediately press Ctrl+C or cut power!
+============================================================
 """)
 
-    print("测试参数 (PP 模式使用 user units):")
-    print(f"  串口: {config.port}")
-    print(f"  从站地址: 0x{config.slave_id:02X}")
-    print(f"  目标位置: {config.target_position} user units ({position_rev:.2f} 圈)")
-    print(f"  轮廓速度: {config.profile_velocity} user units/s (≈{velocity_rpm:.0f} RPM)")
-    print(f"  轮廓加速度: {config.profile_acceleration} user units/s²")
-    print(f"  轮廓减速度: {config.profile_deceleration} user units/s²")
-    print(f"  最大允许速度: {config.max_velocity_rpm} RPM")
-    print(f"  干运行模式: {config.dry_run}")
-    print(f"  自动模式: {args.auto}")
+    print("Test parameters (PP mode uses user units):")
+    print(f"  Serial port: {config.port}")
+    print(f"  Slave address: 0x{config.slave_id:02X}")
+    print(f"  Target position: {config.target_position} user units ({position_rev:.2f} rev)")
+    print(f"  Profile velocity: {config.profile_velocity} user units/s (≈{velocity_rpm:.0f} RPM)")
+    print(f"  Profile acceleration: {config.profile_acceleration} user units/s²")
+    print(f"  Profile deceleration: {config.profile_deceleration} user units/s²")
+    print(f"  Max allowed velocity: {config.max_velocity_rpm} RPM")
+    print(f"  Dry run mode: {config.dry_run}")
+    print(f"  Auto mode: {args.auto}")
     print()
 
     if not args.auto:
-        response = input("确认参数并开始测试? (y/n): ").strip().lower()
+        response = input("Confirm parameters and start test? (y/n): ").strip().lower()
         if response != 'y':
-            print("已取消")
+            print("Cancelled")
             return
     else:
-        print("自动模式: 跳过确认，开始测试...")
+        print("Auto mode: skipping confirmation, starting test...")
 
     test = PPModeTest(config)
 
     try:
         if not test.connect():
-            print("连接失败")
+            print("Connection failed")
             return
 
         test.run_all_tests()
 
     except KeyboardInterrupt:
-        print("\n\n用户中断!")
+        print("\n\nUser interrupted!")
         test.emergency_stop()
 
     finally:

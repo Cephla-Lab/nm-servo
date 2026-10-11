@@ -1,7 +1,7 @@
 """
-Modbus RTU 帧构建与解析模块
+Modbus RTU frame building and parsing module
 
-提供 Modbus RTU 帧的构建、解析和验证功能。
+Provides functionality for building, parsing, and validating Modbus RTU frames.
 """
 
 import struct
@@ -14,7 +14,7 @@ from .exceptions import CRCError, FrameError, ModbusExceptionResponse
 
 
 class FunctionCode(IntEnum):
-    """Modbus 功能码"""
+    """Modbus function code"""
 
     READ_COILS = 0x01
     READ_DISCRETE_INPUTS = 0x02
@@ -27,7 +27,7 @@ class FunctionCode(IntEnum):
 
     @property
     def is_read(self) -> bool:
-        """是否为读取功能码"""
+        """Whether this is a read function code"""
         return self in (
             FunctionCode.READ_COILS,
             FunctionCode.READ_DISCRETE_INPUTS,
@@ -37,7 +37,7 @@ class FunctionCode(IntEnum):
 
     @property
     def is_write(self) -> bool:
-        """是否为写入功能码"""
+        """Whether this is a write function code"""
         return self in (
             FunctionCode.WRITE_SINGLE_COIL,
             FunctionCode.WRITE_SINGLE_REGISTER,
@@ -48,30 +48,30 @@ class FunctionCode(IntEnum):
 
 @dataclass
 class ModbusRequest:
-    """Modbus 请求帧"""
+    """Modbus request frame"""
 
     slave_id: int
-    """从站地址 (1-247, 0 为广播)"""
+    """Slave address (1-247, 0 for broadcast)"""
 
     function_code: int
-    """功能码"""
+    """Function code"""
 
     data: bytes
-    """数据部分"""
+    """Data portion"""
 
     def to_bytes(self) -> bytes:
         """
-        构建完整的请求帧 (包含 CRC)
+        Build the complete request frame (including CRC)
 
         Returns:
-            完整的帧字节
+            Complete frame bytes
         """
         frame = bytes([self.slave_id, self.function_code]) + self.data
         return append_crc(frame)
 
     @property
     def is_broadcast(self) -> bool:
-        """是否为广播请求"""
+        """Whether this is a broadcast request"""
         return self.slave_id == 0
 
     def __repr__(self) -> str:
@@ -83,57 +83,57 @@ class ModbusRequest:
 
 @dataclass
 class ModbusResponse:
-    """Modbus 响应帧"""
+    """Modbus response frame"""
 
     slave_id: int
-    """从站地址"""
+    """Slave address"""
 
     function_code: int
-    """功能码"""
+    """Function code"""
 
     data: bytes
-    """数据部分"""
+    """Data portion"""
 
     is_exception: bool = False
-    """是否为异常响应"""
+    """Whether this is an exception response"""
 
     exception_code: int = 0
-    """异常码 (仅当 is_exception=True 时有效)"""
+    """Exception code (valid only when is_exception=True)"""
 
     @classmethod
     def from_bytes(cls, raw_data: bytes, validate_crc: bool = True) -> "ModbusResponse":
         """
-        从字节数据解析响应帧
+        Parse a response frame from byte data
 
         Args:
-            raw_data: 原始响应数据 (包含 CRC)
-            validate_crc: 是否验证 CRC
+            raw_data: Raw response data (including CRC)
+            validate_crc: Whether to validate the CRC
 
         Returns:
-            ModbusResponse 实例
+            ModbusResponse instance
 
         Raises:
-            FrameError: 帧格式错误
-            CRCError: CRC 校验失败
+            FrameError: Frame format error
+            CRCError: CRC check failed
         """
-        if len(raw_data) < 5:  # 最小帧: slave_id + fc + 1 byte data + 2 bytes CRC
+        if len(raw_data) < 5:  # Minimum frame: slave_id + fc + 1 byte data + 2 bytes CRC
             raise FrameError(
-                f"响应帧长度不足: 需要至少 5 字节, 实际 {len(raw_data)} 字节",
+                f"Response frame length insufficient: need at least 5 bytes, got {len(raw_data)} bytes",
                 raw_data=raw_data,
             )
 
         if validate_crc:
             if not verify_crc(raw_data):
-                # 计算期望的 CRC
+                # Calculate the expected CRC
                 expected_crc = calculate_crc(raw_data[:-2])
                 received_crc = raw_data[-2] | (raw_data[-1] << 8)
                 raise CRCError(expected_crc, received_crc)
 
         slave_id = raw_data[0]
         function_code = raw_data[1]
-        data = raw_data[2:-2]  # 去掉从站地址、功能码和 CRC
+        data = raw_data[2:-2]  # Strip the slave address, function code, and CRC
 
-        # 检查是否为异常响应
+        # Check whether this is an exception response
         is_exception = (function_code & 0x80) != 0
         exception_code = 0
 
@@ -151,10 +151,10 @@ class ModbusResponse:
 
     def raise_for_exception(self) -> None:
         """
-        如果是异常响应则抛出异常
+        Raise an exception if this is an exception response
 
         Raises:
-            ModbusExceptionResponse: 当响应为异常响应时
+            ModbusExceptionResponse: When the response is an exception response
         """
         if self.is_exception:
             raise ModbusExceptionResponse(
@@ -165,31 +165,31 @@ class ModbusResponse:
 
     def get_registers(self) -> List[int]:
         """
-        获取响应中的寄存器值
+        Get the register values from the response
 
-        用于读取寄存器响应 (FC=0x03, 0x04)。
+        Used for read-register responses (FC=0x03, 0x04).
 
         Returns:
-            寄存器值列表 (16 位无符号整数)
+            List of register values (16-bit unsigned integers)
 
         Raises:
-            FrameError: 数据格式错误
+            FrameError: Data format error
         """
         if len(self.data) < 1:
-            raise FrameError("响应数据为空", raw_data=self.data)
+            raise FrameError("Response data is empty", raw_data=self.data)
 
         byte_count = self.data[0]
         register_data = self.data[1:]
 
         if len(register_data) != byte_count:
             raise FrameError(
-                f"数据长度不匹配: 声明 {byte_count} 字节, 实际 {len(register_data)} 字节",
+                f"Data length mismatch: declared {byte_count} bytes, got {len(register_data)} bytes",
                 raw_data=self.data,
             )
 
         if byte_count % 2 != 0:
             raise FrameError(
-                f"寄存器数据长度必须为偶数: {byte_count}",
+                f"Register data length must be even: {byte_count}",
                 raw_data=self.data,
             )
 
@@ -213,7 +213,7 @@ class ModbusResponse:
 
 
 class FrameBuilder:
-    """Modbus 帧构建器"""
+    """Modbus frame builder"""
 
     @staticmethod
     def build_read_holding_registers(
@@ -222,18 +222,18 @@ class FrameBuilder:
         quantity: int,
     ) -> ModbusRequest:
         """
-        构建读取保持寄存器请求 (FC=0x03)
+        Build a read-holding-registers request (FC=0x03)
 
         Args:
-            slave_id: 从站地址
-            start_address: 起始地址
-            quantity: 读取数量 (1-125)
+            slave_id: Slave address
+            start_address: Start address
+            quantity: Number of registers to read (1-125)
 
         Returns:
             ModbusRequest
         """
         if not 1 <= quantity <= 125:
-            raise ValueError(f"读取数量必须在 1-125 之间: {quantity}")
+            raise ValueError(f"Read quantity must be between 1 and 125: {quantity}")
 
         data = struct.pack(">HH", start_address, quantity)
         return ModbusRequest(
@@ -249,18 +249,18 @@ class FrameBuilder:
         quantity: int,
     ) -> ModbusRequest:
         """
-        构建读取输入寄存器请求 (FC=0x04)
+        Build a read-input-registers request (FC=0x04)
 
         Args:
-            slave_id: 从站地址
-            start_address: 起始地址
-            quantity: 读取数量 (1-125)
+            slave_id: Slave address
+            start_address: Start address
+            quantity: Number of registers to read (1-125)
 
         Returns:
             ModbusRequest
         """
         if not 1 <= quantity <= 125:
-            raise ValueError(f"读取数量必须在 1-125 之间: {quantity}")
+            raise ValueError(f"Read quantity must be between 1 and 125: {quantity}")
 
         data = struct.pack(">HH", start_address, quantity)
         return ModbusRequest(
@@ -276,18 +276,18 @@ class FrameBuilder:
         value: int,
     ) -> ModbusRequest:
         """
-        构建写入单个寄存器请求 (FC=0x06)
+        Build a write-single-register request (FC=0x06)
 
         Args:
-            slave_id: 从站地址
-            address: 寄存器地址
-            value: 寄存器值 (0-65535)
+            slave_id: Slave address
+            address: Register address
+            value: Register value (0-65535)
 
         Returns:
             ModbusRequest
         """
         if not 0 <= value <= 0xFFFF:
-            raise ValueError(f"寄存器值必须在 0-65535 之间: {value}")
+            raise ValueError(f"Register value must be between 0 and 65535: {value}")
 
         data = struct.pack(">HH", address, value)
         return ModbusRequest(
@@ -303,27 +303,27 @@ class FrameBuilder:
         values: List[int],
     ) -> ModbusRequest:
         """
-        构建写入多个寄存器请求 (FC=0x10)
+        Build a write-multiple-registers request (FC=0x10)
 
         Args:
-            slave_id: 从站地址
-            start_address: 起始地址
-            values: 寄存器值列表 (每个值 0-65535)
+            slave_id: Slave address
+            start_address: Start address
+            values: List of register values (each value 0-65535)
 
         Returns:
             ModbusRequest
         """
         quantity = len(values)
         if not 1 <= quantity <= 123:
-            raise ValueError(f"写入数量必须在 1-123 之间: {quantity}")
+            raise ValueError(f"Write quantity must be between 1 and 123: {quantity}")
 
         byte_count = quantity * 2
 
-        # 构建数据: 起始地址(2) + 数量(2) + 字节数(1) + 值(2*N)
+        # Build data: start address(2) + quantity(2) + byte count(1) + values(2*N)
         data = struct.pack(">HHB", start_address, quantity, byte_count)
         for value in values:
             if not 0 <= value <= 0xFFFF:
-                raise ValueError(f"寄存器值必须在 0-65535 之间: {value}")
+                raise ValueError(f"Register value must be between 0 and 65535: {value}")
             data += struct.pack(">H", value)
 
         return ModbusRequest(
@@ -335,54 +335,54 @@ class FrameBuilder:
 
 def calculate_response_length(function_code: int, quantity: int = 0) -> int:
     """
-    计算预期响应长度
+    Calculate the expected response length
 
     Args:
-        function_code: 功能码
-        quantity: 请求数量 (用于读取请求)
+        function_code: Function code
+        quantity: Requested quantity (used for read requests)
 
     Returns:
-        预期响应字节数 (包含 CRC)
+        Expected number of response bytes (including CRC)
     """
-    # 基础长度: slave_id(1) + fc(1) + CRC(2) = 4
+    # Base length: slave_id(1) + fc(1) + CRC(2) = 4
     base_length = 4
 
     if function_code == FunctionCode.READ_HOLDING_REGISTERS:
-        # 响应: slave_id(1) + fc(1) + byte_count(1) + data(2*quantity) + CRC(2)
+        # Response: slave_id(1) + fc(1) + byte_count(1) + data(2*quantity) + CRC(2)
         return base_length + 1 + quantity * 2
 
     elif function_code == FunctionCode.READ_INPUT_REGISTERS:
         return base_length + 1 + quantity * 2
 
     elif function_code == FunctionCode.WRITE_SINGLE_REGISTER:
-        # 响应: slave_id(1) + fc(1) + address(2) + value(2) + CRC(2)
+        # Response: slave_id(1) + fc(1) + address(2) + value(2) + CRC(2)
         return base_length + 4
 
     elif function_code == FunctionCode.WRITE_MULTIPLE_REGISTERS:
-        # 响应: slave_id(1) + fc(1) + address(2) + quantity(2) + CRC(2)
+        # Response: slave_id(1) + fc(1) + address(2) + quantity(2) + CRC(2)
         return base_length + 4
 
     else:
-        # 默认最小响应长度
+        # Default minimum response length
         return 5
 
 
 def parse_write_response(response: ModbusResponse) -> Tuple[int, int]:
     """
-    解析写入响应
+    Parse a write response
 
     Args:
-        response: ModbusResponse 实例
+        response: ModbusResponse instance
 
     Returns:
-        (地址, 值或数量)
+        (address, value or quantity)
 
     Raises:
-        FrameError: 数据格式错误
+        FrameError: Data format error
     """
     if len(response.data) < 4:
         raise FrameError(
-            f"写入响应数据长度不足: 需要 4 字节, 实际 {len(response.data)} 字节",
+            f"Write response data length insufficient: need 4 bytes, got {len(response.data)} bytes",
             raw_data=response.data,
         )
 

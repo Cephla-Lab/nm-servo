@@ -1,7 +1,7 @@
 """
-Modbus RTU 协议模块
+Modbus RTU protocol module
 
-提供 Modbus RTU 通信功能，包括帧构建、CRC 校验、客户端等。
+Provides Modbus RTU communication functionality, including frame building, CRC checking, client, etc.
 """
 
 from .client import ModbusClient
@@ -34,7 +34,7 @@ from .frame import (
 )
 
 __all__ = [
-    # 客户端
+    # Client
     "ModbusClient",
     # CRC
     "calculate_crc",
@@ -42,14 +42,14 @@ __all__ = [
     "verify_crc",
     "append_crc",
     "extract_crc",
-    # 帧
+    # Frame
     "FunctionCode",
     "ModbusRequest",
     "ModbusResponse",
     "FrameBuilder",
     "calculate_response_length",
     "parse_write_response",
-    # 异常
+    # Exceptions
     "ModbusError",
     "ModbusExceptionResponse",
     "CRCError",

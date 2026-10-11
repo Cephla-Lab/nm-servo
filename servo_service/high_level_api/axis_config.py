@@ -1,7 +1,7 @@
 """
-轴配置模块
+Axis Configuration Module
 
-定义 XYG321-A 三轴平台的轴配置和参数。
+Defines the axis configuration and parameters for the XYG321-A 3-axis platform.
 """
 
 from dataclasses import dataclass, field
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class AxisName(Enum):
-    """轴名称枚举"""
+    """Axis name enumeration"""
 
     Z4 = "Z4"
     Y2 = "Y2"
@@ -22,214 +22,214 @@ class AxisName(Enum):
 
 @dataclass
 class AxisConfig:
-    """轴配置数据类"""
+    """Axis configuration data class"""
 
     name: AxisName
-    """轴名称"""
+    """Axis name"""
 
     slave_id: int
-    """Modbus 从站地址"""
+    """Modbus slave address"""
 
     model: str
-    """电机型号"""
+    """Motor model"""
 
     motor_power: int
-    """电机功率 (W)"""
+    """Motor power (W)"""
 
     has_brake: bool
-    """是否有抱闸"""
+    """Whether a brake is present"""
 
     ball_screw_lead: float
-    """丝杠导程 (mm/rev)"""
+    """Ball screw lead (mm/rev)"""
 
     max_velocity: float
-    """最大速度 (mm/s)"""
+    """Maximum velocity (mm/s)"""
 
     stroke_min: float
-    """行程最小值 (mm)"""
+    """Minimum stroke value (mm)"""
 
     stroke_max: float
-    """行程最大值 (mm)"""
+    """Maximum stroke value (mm)"""
 
     positioning_accuracy: float
-    """定位精度 (mm)"""
+    """Positioning accuracy (mm)"""
 
     repeat_accuracy: float
-    """重复定位精度 (mm)"""
+    """Repeat positioning accuracy (mm)"""
 
     max_payload_horizontal: float
-    """最大水平负载 (kg)"""
+    """Maximum horizontal payload (kg)"""
 
     max_payload_vertical: float
-    """最大垂直负载 (kg)"""
+    """Maximum vertical payload (kg)"""
 
-    # 编码器参数 (608Fh)
+    # Encoder parameters (608Fh)
     encoder_resolution: int = 10000
-    """编码器分辨率分子 - 每圈脉冲数 (608Fh:01)"""
+    """Encoder resolution numerator - pulses per revolution (608Fh:01)"""
 
     encoder_resolution_denominator: int = 1
-    """编码器分辨率分母 - 电机圈数 (608Fh:02)"""
+    """Encoder resolution denominator - motor revolutions (608Fh:02)"""
 
-    # 减速比参数 (6091h)
+    # Gear ratio parameters (6091h)
     gear_ratio_numerator: int = 1
-    """减速比分子 - 电机轴圈数 (6091h:01)"""
+    """Gear ratio numerator - motor shaft revolutions (6091h:01)"""
 
     gear_ratio_denominator: int = 1
-    """减速比分母 - 驱动轴圈数 (6091h:02)"""
+    """Gear ratio denominator - drive shaft revolutions (6091h:02)"""
 
-    # 默认运动参数
+    # Default motion parameters
     default_velocity: float = 100.0
-    """默认速度 (mm/s)"""
+    """Default velocity (mm/s)"""
 
     default_acceleration: float = 500.0
-    """默认加速度 (mm/s²)"""
+    """Default acceleration (mm/s²)"""
 
     default_deceleration: float = 500.0
-    """默认减速度 (mm/s²)"""
+    """Default deceleration (mm/s²)"""
 
-    # 回零参数
+    # Homing parameters
     homing_velocity_high: float = 50.0
-    """回零高速 (mm/s)"""
+    """Homing high speed (mm/s)"""
 
     homing_velocity_low: float = 10.0
-    """回零低速 (mm/s)"""
+    """Homing low speed (mm/s)"""
 
     homing_acceleration: float = 100.0
-    """回零加速度 (mm/s²)"""
+    """Homing acceleration (mm/s²)"""
 
     homing_method: Optional[int] = None
-    """回零方式 (HomingMethod 枚举值)"""
+    """Homing method (HomingMethod enum value)"""
 
     homing_timeout: int = 60000
-    """回零超时时间 (ms)，默认60秒"""
+    """Homing timeout (ms), default 60 seconds"""
 
     velocity_polarity: int = 1
-    """速度极性 (1 或 -1，用于软件层面修正运动方向)"""
+    """Velocity polarity (1 or -1, used to correct motion direction in software)"""
 
     driver_polarity: int = 0x00
-    """驱动器极性 (607Eh)，用于硬件层面反转方向
-    - 0x00: 位置正向, 速度正向
-    - 0x40: 位置正向, 速度反向
-    - 0x80: 位置反向, 速度正向
-    - 0xC0: 位置反向, 速度反向
+    """Driver polarity (607Eh), used to reverse direction in hardware
+    - 0x00: position forward, velocity forward
+    - 0x40: position forward, velocity reversed
+    - 0x80: position reversed, velocity forward
+    - 0xC0: position reversed, velocity reversed
     """
 
-    # DI 配置 (数字输入)
+    # DI configuration (digital inputs)
     di1_function: Optional[int] = None
-    """DI1 功能编号 (None=不配置)"""
+    """DI1 function number (None=not configured)"""
 
     di1_logic: int = 0
-    """DI1 逻辑 (0=低电平有效, 1=高电平有效)"""
+    """DI1 logic (0=active low, 1=active high)"""
 
     di2_function: Optional[int] = None
-    """DI2 功能编号"""
+    """DI2 function number"""
 
     di2_logic: int = 0
-    """DI2 逻辑"""
+    """DI2 logic"""
 
     di3_function: Optional[int] = None
-    """DI3 功能编号"""
+    """DI3 function number"""
 
     di3_logic: int = 0
-    """DI3 逻辑"""
+    """DI3 logic"""
 
-    # 堵转回零参数
+    # Stall homing parameters
     blocking_torque: int = 300
-    """堵转回零扭矩阈值 (0.1% 单位，300=30%)"""
+    """Stall homing torque threshold (0.1% units, 300=30%)"""
 
     blocking_time: int = 500
-    """堵转检测时间 (ms)"""
+    """Stall detection time (ms)"""
 
-    # 抱闸配置 (仅当 has_brake=True 时有效)
+    # Brake configuration (only valid when has_brake=True)
     brake_do_number: int = 1
-    """抱闸使用的 DO 端口号 (默认 DO1)"""
+    """DO port number used by the brake (default DO1)"""
 
     brake_do_logic: int = 1
-    """抱闸 DO 逻辑 (0=低电平释放, 1=高电平释放)"""
+    """Brake DO logic (0=release on low level, 1=release on high level)"""
 
     brake_release_delay_ms: int = 500
-    """抱闸释放延迟时间 (ms)"""
+    """Brake release delay (ms)"""
 
     brake_auto_control: bool = True
-    """是否启用抱闸自动控制 (True=跟随电机使能状态)"""
+    """Whether to enable automatic brake control (True=follows motor enable state)"""
 
     @property
     def stroke(self) -> float:
-        """有效行程 (mm)"""
+        """Effective stroke (mm)"""
         return self.stroke_max - self.stroke_min
 
     @property
     def mm_per_pulse(self) -> float:
-        """每脉冲位移 (mm/pulse)"""
+        """Displacement per pulse (mm/pulse)"""
         return self.ball_screw_lead / self.encoder_resolution
 
     @property
     def pulses_per_mm(self) -> float:
-        """每毫米脉冲数 (pulse/mm)"""
+        """Pulses per millimeter (pulse/mm)"""
         return self.encoder_resolution / self.ball_screw_lead
 
     def mm_to_pulses(self, mm: float) -> int:
         """
-        毫米转脉冲
+        Convert millimeters to pulses
 
         Args:
-            mm: 毫米值
+            mm: value in millimeters
 
         Returns:
-            脉冲值
+            value in pulses
         """
         return int(mm * self.pulses_per_mm)
 
     def pulses_to_mm(self, pulses: int) -> float:
         """
-        脉冲转毫米
+        Convert pulses to millimeters
 
         Args:
-            pulses: 脉冲值
+            pulses: value in pulses
 
         Returns:
-            毫米值
+            value in millimeters
         """
         return pulses * self.mm_per_pulse
 
     def velocity_mm_to_pulses(self, velocity_mm_s: float) -> int:
         """
-        速度: mm/s 转 pulse/s
+        Velocity: convert mm/s to pulse/s
 
         Args:
-            velocity_mm_s: 速度 (mm/s)
+            velocity_mm_s: velocity (mm/s)
 
         Returns:
-            速度 (pulse/s)
+            velocity (pulse/s)
         """
         return int(velocity_mm_s * self.pulses_per_mm)
 
     def velocity_pulses_to_mm(self, velocity_pulses_s: int) -> float:
         """
-        速度: pulse/s 转 mm/s
+        Velocity: convert pulse/s to mm/s
 
         Args:
-            velocity_pulses_s: 速度 (pulse/s)
+            velocity_pulses_s: velocity (pulse/s)
 
         Returns:
-            速度 (mm/s)
+            velocity (mm/s)
         """
         return velocity_pulses_s * self.mm_per_pulse
 
     def is_position_valid(self, position_mm: float) -> bool:
         """
-        检查位置是否在有效行程内
+        Check whether the position is within the valid stroke
 
         Args:
-            position_mm: 位置 (mm)
+            position_mm: position (mm)
 
         Returns:
-            是否有效
+            whether the position is valid
         """
         return self.stroke_min <= position_mm <= self.stroke_max
 
 
-# 平台预定义配置
+# Platform predefined configurations
 DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
     AxisName.Z4: AxisConfig(
         name=AxisName.Z4,
@@ -238,13 +238,13 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         motor_power=100,
         has_brake=True,
         brake_do_number=1,
-        brake_do_logic=1,  # 高电平释放
+        brake_do_logic=1,  # release on high level
         brake_release_delay_ms=500,
         brake_auto_control=True,
         ball_screw_lead=10.0,
         max_velocity=500.0,
         stroke_min=0.0,
-        stroke_max=61.0,  # 实测行程
+        stroke_max=65.0,  # z_down needs 65mm (originally measured 61mm; the lower limit switch serves as physical protection)
         positioning_accuracy=0.01,
         repeat_accuracy=0.005,
         max_payload_horizontal=20.0,
@@ -256,15 +256,16 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_velocity_high=20.0,
         homing_velocity_low=4.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: 负限位开关回零
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home to positive limit (upper limit) — homing moves up to the top
         homing_timeout=60000,
-        velocity_polarity=-1,  # 速度方向反转 (点动方向修正)
-        # DI 配置
-        di2_function=15,  # DI2 = 负限位
-        di2_logic=0,  # 低电平有效
-        di3_function=14,  # DI3 = 正限位
-        di3_logic=0,  # 低电平有效
-        # 堵转回零参数
+        velocity_polarity=-1,  # velocity direction reversed (jog direction correction)
+        driver_polarity=0x80,  # only position polarity reversed (velocity normal) — top=0, position increases downward; homing still moves up
+        # DI configuration
+        di2_function=15,  # DI2 = negative limit switch
+        di2_logic=0,  # active low
+        di3_function=14,  # DI3 = positive limit switch
+        di3_logic=0,  # active low
+        # Stall homing parameters
         blocking_torque=300,  # 30%
         blocking_time=500,  # 500ms
     ),
@@ -289,16 +290,16 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_velocity_high=30.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: 负限位回零
-        homing_timeout=60000,  # 60秒回零超时
-        velocity_polarity=-1,  # 速度方向反转 (软件层面)
-        driver_polarity=0xC0,  # 驱动器极性反转 (位置+速度都反向)
-        # DI 配置 (Y轴限位开关)
-        di2_function=15,  # DI2 = 负限位
-        di2_logic=0,  # 低电平有效
-        di3_function=14,  # DI3 = 正限位
-        di3_logic=0,  # 低电平有效
-        # 堵转回零参数
+        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: home to negative limit
+        homing_timeout=60000,  # 60-second homing timeout
+        velocity_polarity=-1,  # velocity direction reversed (in software)
+        driver_polarity=0xC0,  # driver polarity reversed (both position and velocity reversed)
+        # DI configuration (Y-axis limit switches)
+        di2_function=15,  # DI2 = negative limit switch
+        di2_logic=0,  # active low
+        di3_function=14,  # DI3 = positive limit switch
+        di3_logic=0,  # active low
+        # Stall homing parameters
         blocking_torque=300,  # 30%
         blocking_time=500,  # 500ms
     ),
@@ -309,7 +310,7 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         motor_power=100,
         has_brake=True,
         brake_do_number=1,
-        brake_do_logic=1,  # 高电平释放
+        brake_do_logic=1,  # release on high level
         brake_release_delay_ms=500,
         brake_auto_control=True,
         ball_screw_lead=10.0,
@@ -327,15 +328,15 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_velocity_high=30.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: 负限位回零
-        homing_timeout=60000,  # 60秒回零超时
-        velocity_polarity=-1,  # 速度方向反转
-        # DI 配置 (Z轴限位开关，2026-01-12 验证)
-        di2_function=15,  # DI2 = 负限位 (下限位)
-        di2_logic=0,  # 低电平有效
-        di3_function=14,  # DI3 = 正限位 (上限位)
-        di3_logic=0,  # 低电平有效
-        # 堵转回零参数
+        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: home to negative limit
+        homing_timeout=60000,  # 60-second homing timeout
+        velocity_polarity=-1,  # velocity direction reversed
+        # DI configuration (Z-axis limit switches, verified 2026-01-12)
+        di2_function=15,  # DI2 = negative limit switch (lower limit)
+        di2_logic=0,  # active low
+        di3_function=14,  # DI3 = positive limit switch (upper limit)
+        di3_logic=0,  # active low
+        # Stall homing parameters
         blocking_torque=300,  # 30%
         blocking_time=500,  # 500ms
     ),
@@ -344,22 +345,22 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
 
 def get_axis_config(axis: AxisName) -> AxisConfig:
     """
-    获取轴配置
+    Get an axis configuration
 
     Args:
-        axis: 轴名称
+        axis: axis name
 
     Returns:
-        轴配置
+        axis configuration
     """
     return DEFAULT_AXIS_CONFIGS[axis]
 
 
 def get_all_axis_configs() -> Dict[AxisName, AxisConfig]:
     """
-    获取所有轴配置
+    Get all axis configurations
 
     Returns:
-        轴配置字典
+        dictionary of axis configurations
     """
     return DEFAULT_AXIS_CONFIGS.copy()

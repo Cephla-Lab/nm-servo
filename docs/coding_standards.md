@@ -1,48 +1,48 @@
-# 编码规则文档
+# Coding Standards Document
 
-## 文档信息
+## Document Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 项目名称 | NiMotion 伺服电机控制系统 |
-| 文档版本 | 1.0 |
-| 创建日期 | 2026-01-09 |
+| Project Name | NiMotion Servo Motor Control System |
+| Document Version | 1.0 |
+| Creation Date | 2026-01-09 |
 
 ---
 
-## 目录
+## Table of Contents
 
-1. [通用规范](#1-通用规范)
-2. [命名规范](#2-命名规范)
-3. [代码格式](#3-代码格式)
-4. [注释规范](#4-注释规范)
-5. [文档字符串](#5-文档字符串)
-6. [类型注解](#6-类型注解)
-7. [异常处理](#7-异常处理)
-8. [日志规范](#8-日志规范)
-9. [测试规范](#9-测试规范)
-10. [Git 提交规范](#10-git-提交规范)
-11. [PyQt5 规范](#11-pyqt5-规范)
-12. [代码审查清单](#12-代码审查清单)
+1. [General Standards](#1-general-standards)
+2. [Naming Conventions](#2-naming-conventions)
+3. [Code Formatting](#3-code-formatting)
+4. [Comment Conventions](#4-comment-conventions)
+5. [Docstrings](#5-docstrings)
+6. [Type Annotations](#6-type-annotations)
+7. [Exception Handling](#7-exception-handling)
+8. [Logging Standards](#8-logging-standards)
+9. [Testing Standards](#9-testing-standards)
+10. [Git Commit Standards](#10-git-commit-standards)
+11. [PyQt5 Standards](#11-pyqt5-standards)
+12. [Code Review Checklist](#12-code-review-checklist)
 
 ---
 
-## 1. 通用规范
+## 1. General Standards
 
-### 1.1 Python 版本
+### 1.1 Python Version
 
-- 项目使用 **Python 3.9+**
-- 充分利用新版本特性（类型注解、dataclass、walrus operator 等）
+- The project uses **Python 3.9+**
+- Take full advantage of newer language features (type annotations, dataclass, walrus operator, etc.)
 
-### 1.2 代码风格
+### 1.2 Code Style
 
-- 遵循 **PEP 8** 代码风格指南
-- 使用 **Black** 进行代码格式化
-- 使用 **isort** 进行 import 排序
-- 使用 **flake8** 进行代码检查
-- 使用 **mypy** 进行类型检查
+- Follow the **PEP 8** code style guide
+- Use **Black** for code formatting
+- Use **isort** for import sorting
+- Use **flake8** for linting
+- Use **mypy** for type checking
 
-### 1.3 工具配置
+### 1.3 Tool Configuration
 
 ```toml
 # pyproject.toml
@@ -79,41 +79,41 @@ extend-ignore = ["E203", "W503"]
 exclude = [".git", "__pycache__", "build", "dist", ".venv"]
 ```
 
-### 1.4 行长度
+### 1.4 Line Length
 
-- 最大行长度: **100 字符**
-- 文档字符串和注释: **80 字符**（建议）
+- Maximum line length: **100 characters**
+- Docstrings and comments: **80 characters** (recommended)
 
 ---
 
-## 2. 命名规范
+## 2. Naming Conventions
 
-### 2.1 总体原则
+### 2.1 General Principles
 
-- 名称应清晰、准确、有意义
-- 避免使用缩写，除非是广泛认可的缩写
-- 使用英文命名，不使用拼音
+- Names should be clear, accurate, and meaningful
+- Avoid abbreviations unless they are widely recognized
+- Use English for names; do not use pinyin
 
-### 2.2 命名风格
+### 2.2 Naming Styles
 
-| 类型 | 风格 | 示例 |
+| Type | Style | Example |
 |------|------|------|
-| 模块 | snake_case | `serial_port.py`, `motor_control.py` |
-| 包 | snake_case | `servo_service`, `high_level_api` |
-| 类 | PascalCase | `SerialPort`, `MotorController` |
-| 异常类 | PascalCase + Error | `SerialPortError`, `ModbusTimeoutError` |
-| 函数/方法 | snake_case | `read_register()`, `get_status()` |
-| 变量 | snake_case | `slave_id`, `target_position` |
-| 常量 | UPPER_SNAKE_CASE | `MAX_RETRIES`, `DEFAULT_TIMEOUT` |
-| 私有成员 | _前缀 | `_port`, `_is_connected` |
-| 受保护成员 | _前缀 | `_parse_frame()` |
-| 名称混淆 | __前缀 | `__internal_state` (极少使用) |
-| 类型变量 | PascalCase | `T`, `ResponseType` |
-| 枚举成员 | UPPER_SNAKE_CASE | `Axis.X`, `OperationMode.HOMING` |
+| Module | snake_case | `serial_port.py`, `motor_control.py` |
+| Package | snake_case | `servo_service`, `high_level_api` |
+| Class | PascalCase | `SerialPort`, `MotorController` |
+| Exception class | PascalCase + Error | `SerialPortError`, `ModbusTimeoutError` |
+| Function/method | snake_case | `read_register()`, `get_status()` |
+| Variable | snake_case | `slave_id`, `target_position` |
+| Constant | UPPER_SNAKE_CASE | `MAX_RETRIES`, `DEFAULT_TIMEOUT` |
+| Private member | _ prefix | `_port`, `_is_connected` |
+| Protected member | _ prefix | `_parse_frame()` |
+| Name mangling | __ prefix | `__internal_state` (rarely used) |
+| Type variable | PascalCase | `T`, `ResponseType` |
+| Enum member | UPPER_SNAKE_CASE | `Axis.X`, `OperationMode.HOMING` |
 
-### 2.3 具体命名规则
+### 2.3 Specific Naming Rules
 
-#### 2.3.1 类命名
+#### 2.3.1 Class Naming
 
 ```python
 # Good
@@ -130,44 +130,44 @@ class AxisConfig:
     pass
 
 # Bad
-class serialport:  # 应使用 PascalCase
+class serialport:  # Should use PascalCase
     pass
 
-class Modbus_Client:  # 不应使用下划线
+class Modbus_Client:  # Should not use underscores
     pass
 ```
 
-#### 2.3.2 函数/方法命名
+#### 2.3.2 Function/Method Naming
 
 ```python
-# Good - 使用动词开头
+# Good - start with a verb
 def read_register(address: int) -> int:
     pass
 
 def write_control_word(value: int) -> bool:
     pass
 
-def is_connected() -> bool:  # 布尔返回值使用 is_/has_/can_
+def is_connected() -> bool:  # Use is_/has_/can_ for boolean return values
     pass
 
 def has_brake() -> bool:
     pass
 
-def get_current_position() -> int:  # 获取属性使用 get_
+def get_current_position() -> int:  # Use get_ to retrieve a property
     pass
 
-def set_target_velocity(velocity: int) -> None:  # 设置属性使用 set_
+def set_target_velocity(velocity: int) -> None:  # Use set_ to set a property
     pass
 
 # Bad
-def register_read():  # 动词应在前面
+def register_read():  # Verb should come first
     pass
 
-def position():  # 不清楚是获取还是设置
+def position():  # Unclear whether this gets or sets
     pass
 ```
 
-#### 2.3.3 变量命名
+#### 2.3.3 Variable Naming
 
 ```python
 # Good
@@ -179,13 +179,13 @@ fault_code = 0x2300
 axis_config = AxisConfig(...)
 
 # Bad
-id = 1           # 避免使用内置名称
-pos = 10000      # 避免过度缩写
-maxV = 1000      # 不使用驼峰式
-flag = True      # 意义不明确
+id = 1           # Avoid shadowing built-in names
+pos = 10000      # Avoid excessive abbreviation
+maxV = 1000      # Do not use camelCase
+flag = True      # Unclear meaning
 ```
 
-#### 2.3.4 常量命名
+#### 2.3.4 Constant Naming
 
 ```python
 # Good
@@ -194,13 +194,13 @@ DEFAULT_BAUDRATE = 115200
 CONTROL_WORD_ADDRESS = 0x0380
 STATUS_WORD_ADDRESS = 0x0381
 
-# 寄存器地址常量
+# Register address constants
 class Registers:
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     TARGET_POSITION = 0x03C5
 
-# 协议相关常量
+# Protocol-related constants
 class ModbusFunctionCode:
     READ_HOLDING_REGISTERS = 0x03
     READ_INPUT_REGISTERS = 0x04
@@ -208,21 +208,21 @@ class ModbusFunctionCode:
     WRITE_MULTIPLE_REGISTERS = 0x10
 ```
 
-#### 2.3.5 私有成员命名
+#### 2.3.5 Private Member Naming
 
 ```python
 class Motor:
     def __init__(self):
-        # 私有属性
+        # Private attributes
         self._controller = None
         self._axis_config = None
         self._is_enabled = False
 
-        # 缓存/内部状态
+        # Cache/internal state
         self._status_cache = {}
         self._last_update_time = 0.0
 
-    # 私有方法
+    # Private methods
     def _validate_position(self, position: int) -> bool:
         pass
 
@@ -230,24 +230,24 @@ class Motor:
         pass
 ```
 
-### 2.4 特殊命名
+### 2.4 Special Naming
 
 ```python
-# 迭代变量
+# Iteration variables
 for i, item in enumerate(items):
     pass
 
 for axis in [Axis.X, Axis.Y, Axis.Z]:
     pass
 
-# 临时变量
-_, result = some_function()  # 忽略不需要的返回值
+# Temporary variables
+_, result = some_function()  # Ignore return values you don't need
 
-# 上下文管理器
+# Context managers
 with open(file_path) as f:
     pass
 
-# 异常变量
+# Exception variables
 try:
     pass
 except SomeError as e:
@@ -256,12 +256,12 @@ except SomeError as e:
 
 ---
 
-## 3. 代码格式
+## 3. Code Formatting
 
-### 3.1 导入顺序
+### 3.1 Import Order
 
 ```python
-# 1. 标准库导入
+# 1. Standard library imports
 import os
 import sys
 import time
@@ -270,25 +270,25 @@ from dataclasses import dataclass
 from enum import Enum, IntEnum
 from typing import Dict, List, Optional, Tuple, Callable
 
-# 2. 第三方库导入
+# 2. Third-party library imports
 import serial
 from PyQt5.QtCore import Qt, pyqtSignal, QThread
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QPushButton
 
-# 3. 本地应用导入
+# 3. Local application imports
 from servo_service.serial_comm import SerialPort
 from servo_service.modbus_rtu import ModbusClient
 from servo_service.high_level_api import Motor, Axis
 
-# 4. 相对导入 (同一包内)
+# 4. Relative imports (within the same package)
 from .exceptions import MotorError
 from .constants import Registers
 ```
 
-### 3.2 空行规则
+### 3.2 Blank Line Rules
 
 ```python
-# 模块级别: 顶层定义之间使用两个空行
+# Module level: use two blank lines between top-level definitions
 import os
 
 
@@ -307,42 +307,42 @@ def top_level_function():
     pass
 
 
-# 类内部: 方法之间使用一个空行
+# Inside a class: use one blank line between methods
 class Motor:
-    """电机控制类"""
+    """Motor control class"""
 
     def __init__(self):
         self._enabled = False
 
     def enable(self) -> bool:
-        """使能电机"""
+        """Enable the motor"""
         pass
 
     def disable(self) -> bool:
-        """去使能电机"""
+        """Disable the motor"""
         pass
 
 
-# 函数内部: 逻辑块之间使用空行分隔
+# Inside a function: use blank lines to separate logical blocks
 def complex_function():
-    # 初始化
+    # Initialization
     result = []
     counter = 0
 
-    # 处理逻辑
+    # Processing logic
     for item in items:
         processed = process(item)
         result.append(processed)
         counter += 1
 
-    # 返回结果
+    # Return result
     return result
 ```
 
-### 3.3 缩进
+### 3.3 Indentation
 
-- 使用 **4 个空格** 进行缩进
-- 不使用 Tab 字符
+- Use **4 spaces** for indentation
+- Do not use Tab characters
 
 ```python
 # Good
@@ -352,20 +352,20 @@ def function():
         if another_condition:
             do_another_thing()
 
-# 多行参数
+# Multi-line arguments
 result = some_function(
     first_argument,
     second_argument,
     third_argument,
 )
 
-# 多行条件
+# Multi-line conditions
 if (condition_one
         and condition_two
         and condition_three):
     do_something()
 
-# 多行列表/字典
+# Multi-line lists/dictionaries
 config = {
     'baudrate': 115200,
     'timeout': 0.1,
@@ -373,7 +373,7 @@ config = {
 }
 ```
 
-### 3.4 空格使用
+### 3.4 Whitespace Usage
 
 ```python
 # Good
@@ -389,109 +389,109 @@ def function(arg1: int, arg2: str = 'default') -> bool:
     pass
 
 # Bad
-x=1                              # 赋值符号两边需要空格
-result = function( arg1, arg2 )  # 括号内不需要空格
-my_list = [ 1, 2, 3 ]            # 括号内不需要空格
-my_dict = { 'key' : 'value' }    # 冒号前不需要空格
+x=1                              # Spaces are needed around the assignment operator
+result = function( arg1, arg2 )  # No spaces needed inside parentheses
+my_list = [ 1, 2, 3 ]            # No spaces needed inside brackets
+my_dict = { 'key' : 'value' }    # No space needed before the colon
 
-def function(arg1 : int):        # 类型注解冒号前不需要空格
+def function(arg1 : int):        # No space needed before the type annotation colon
     pass
 ```
 
-### 3.5 字符串格式化
+### 3.5 String Formatting
 
 ```python
-# 推荐: f-string (Python 3.6+)
+# Recommended: f-string (Python 3.6+)
 name = "Motor"
 position = 12345
-message = f"当前 {name} 位置: {position}"
+message = f"Current {name} position: {position}"
 
-# 调试信息
+# Debug info
 logger.debug(f"Reading register 0x{address:04X}, count={count}")
 
-# 多行 f-string
+# Multi-line f-string
 error_message = (
-    f"通信错误: 从站 {slave_id}, "
-    f"功能码 0x{function_code:02X}, "
-    f"超时 {timeout}s"
+    f"Communication error: slave {slave_id}, "
+    f"function code 0x{function_code:02X}, "
+    f"timeout {timeout}s"
 )
 
-# 复杂表达式使用变量
+# Use variables for complex expressions
 velocity_mm = velocity * lead / encoder_resolution
-message = f"速度: {velocity_mm:.2f} mm/s"
+message = f"Speed: {velocity_mm:.2f} mm/s"
 
-# 不推荐: % 格式化 (旧式)
-message = "位置: %d" % position
+# Not recommended: % formatting (old style)
+message = "Position: %d" % position
 
-# 不推荐: str.format() (除非必要)
-message = "位置: {}".format(position)
+# Not recommended: str.format() (unless necessary)
+message = "Position: {}".format(position)
 ```
 
 ---
 
-## 4. 注释规范
+## 4. Comment Conventions
 
-### 4.1 注释原则
+### 4.1 Commenting Principles
 
-- 注释应解释 **为什么 (Why)**，而非 **是什么 (What)**
-- 代码应该自解释，避免冗余注释
-- 保持注释与代码同步更新
-- 使用中文注释（本项目约定）
+- Comments should explain **why (Why)**, not **what (What)**
+- Code should be self-explanatory; avoid redundant comments
+- Keep comments updated in sync with the code
+- Use English comments (project convention)
 
-### 4.2 行内注释
+### 4.2 Inline Comments
 
 ```python
 # Good
-x = x + 1  # 补偿边界条件
-timeout = 0.1  # 单位: 秒
+x = x + 1  # Compensate for boundary condition
+timeout = 0.1  # Unit: seconds
 
-# 计算 CRC-16 校验值 (Modbus RTU 标准)
+# Compute CRC-16 checksum (Modbus RTU standard)
 crc = calculate_crc(data)
 
 # Bad
-x = x + 1  # x 加 1 (冗余注释)
-i += 1  # 增加计数器 (显而易见)
+x = x + 1  # Add 1 to x (redundant comment)
+i += 1  # Increment the counter (obvious)
 ```
 
-### 4.3 块注释
+### 4.3 Block Comments
 
 ```python
-# Good: 解释复杂逻辑
-# 状态机转换需要按特定顺序执行:
-# 1. 先发送 Shutdown 命令进入 Ready to Switch On 状态
-# 2. 再发送 Switch On 命令进入 Switched On 状态
-# 3. 最后发送 Enable Operation 命令进入 Operation Enabled 状态
-# 每次转换后需要等待状态确认
+# Good: explain complex logic
+# State machine transitions must be executed in a specific order:
+# 1. First send the Shutdown command to enter the Ready to Switch On state
+# 2. Then send the Switch On command to enter the Switched On state
+# 3. Finally send the Enable Operation command to enter the Operation Enabled state
+# After each transition, wait for state confirmation
 self._execute_state_transition()
 
-# 解释业务规则
-# Z 轴配有抱闸，使能前需要先释放抱闸
-# 去使能后需要自动锁定抱闸以防止滑落
+# Explain business rules
+# The Z axis has a brake; the brake must be released before enabling
+# After disabling, the brake must be automatically engaged to prevent the load from slipping
 if self._axis_config.has_brake:
     self._release_brake()
 ```
 
-### 4.4 TODO 注释
+### 4.4 TODO Comments
 
 ```python
-# TODO: 实现自动重连机制
-# TODO(author): 添加超时参数配置
-# FIXME: 高并发时可能存在竞态条件
-# HACK: 临时解决方案，等待上游库修复
-# NOTE: 此处性能关键，避免频繁分配内存
-# XXX: 需要重构此部分代码
+# TODO: Implement automatic reconnection mechanism
+# TODO(author): Add timeout parameter configuration
+# FIXME: Race condition may exist under high concurrency
+# HACK: Temporary workaround, waiting for upstream library fix
+# NOTE: Performance-critical here, avoid frequent memory allocation
+# XXX: This section of code needs refactoring
 ```
 
-### 4.5 禁用检查注释
+### 4.5 Check-Disabling Comments
 
 ```python
-# 类型检查禁用 (谨慎使用)
+# Disable type checking (use with caution)
 value = some_dynamic_value  # type: ignore
 
-# flake8 禁用
+# Disable flake8
 from module import *  # noqa: F401
 
-# 格式化禁用
+# Disable formatting
 # fmt: off
 matrix = [
     [1, 0, 0],
@@ -503,26 +503,26 @@ matrix = [
 
 ---
 
-## 5. 文档字符串
+## 5. Docstrings
 
-### 5.1 风格
+### 5.1 Style
 
-采用 **Google 风格** 文档字符串。
+Use **Google-style** docstrings.
 
-### 5.2 模块文档
+### 5.2 Module Documentation
 
 ```python
 """
-串口通信模块
+Serial communication module
 
-本模块提供串口通信的基础功能，包括:
-- 串口设备枚举和扫描
-- 串口打开/关闭
-- 数据收发
-- 超时和错误处理
+This module provides basic serial communication functionality, including:
+- Serial device enumeration and scanning
+- Opening/closing the serial port
+- Sending and receiving data
+- Timeout and error handling
 
 Example:
-    基本使用示例::
+    Basic usage example::
 
         from servo_service.serial_comm import SerialPort
 
@@ -533,11 +533,11 @@ Example:
         port.close()
 
 Note:
-    所有串口操作都是线程安全的。
+    All serial operations are thread-safe.
 
 Attributes:
-    DEFAULT_BAUDRATE (int): 默认波特率 115200
-    DEFAULT_TIMEOUT (float): 默认超时时间 0.1 秒
+    DEFAULT_BAUDRATE (int): Default baud rate 115200
+    DEFAULT_TIMEOUT (float): Default timeout 0.1 seconds
 """
 
 import serial
@@ -547,23 +547,23 @@ DEFAULT_BAUDRATE = 115200
 DEFAULT_TIMEOUT = 0.1
 ```
 
-### 5.3 类文档
+### 5.3 Class Documentation
 
 ```python
 class SerialPort:
     """
-    串口通信类
+    Serial communication class
 
-    封装 pyserial 库，提供线程安全的串口操作。
+    Wraps the pyserial library to provide thread-safe serial operations.
 
     Attributes:
-        port_name (str): 串口名称
-        baudrate (int): 波特率
-        timeout (float): 读取超时时间（秒）
-        is_open (bool): 串口是否打开
+        port_name (str): Serial port name
+        baudrate (int): Baud rate
+        timeout (float): Read timeout (seconds)
+        is_open (bool): Whether the serial port is open
 
     Example:
-        创建并使用串口::
+        Create and use a serial port::
 
             port = SerialPort('/dev/ttyUSB0', 115200)
             try:
@@ -573,33 +573,33 @@ class SerialPort:
             finally:
                 port.close()
 
-        使用上下文管理器::
+        Use a context manager::
 
             with SerialPort('/dev/ttyUSB0') as port:
                 port.write(data)
                 response = port.read(10)
 
     Note:
-        多线程环境下，所有读写操作都会自动加锁。
+        In multi-threaded environments, all read/write operations are automatically locked.
     """
 
     def __init__(self, port_name: str, baudrate: int = 115200,
                  timeout: float = 0.1):
         """
-        初始化串口实例
+        Initialize a serial port instance
 
         Args:
-            port_name: 串口名称，如 '/dev/ttyUSB0' 或 'COM3'
-            baudrate: 波特率，默认 115200
-            timeout: 读取超时时间（秒），默认 0.1
+            port_name: Serial port name, e.g. '/dev/ttyUSB0' or 'COM3'
+            baudrate: Baud rate, default 115200
+            timeout: Read timeout (seconds), default 0.1
 
         Raises:
-            ValueError: 如果波特率不在支持范围内
+            ValueError: If the baud rate is outside the supported range
         """
         pass
 ```
 
-### 5.4 函数/方法文档
+### 5.4 Function/Method Documentation
 
 ```python
 def read_holding_registers(
@@ -610,111 +610,113 @@ def read_holding_registers(
     timeout: float = None
 ) -> List[int]:
     """
-    读取保持寄存器
+    Read holding registers
 
-    使用 Modbus 功能码 0x03 读取指定从站的保持寄存器。
+    Read the holding registers of the specified slave using Modbus function code 0x03.
 
     Args:
-        slave_id: 从站地址，范围 1-247
-        address: 起始寄存器地址
-        count: 读取的寄存器数量，范围 1-125
-        timeout: 超时时间（秒），None 表示使用默认值
+        slave_id: Slave address, range 1-247
+        address: Starting register address
+        count: Number of registers to read, range 1-125
+        timeout: Timeout (seconds), None means use the default value
 
     Returns:
-        读取到的寄存器值列表，每个元素为 16 位无符号整数
+        List of register values read, each element being a 16-bit unsigned integer
 
     Raises:
-        ModbusTimeoutError: 通信超时
-        ModbusCRCError: CRC 校验失败
-        ModbusExceptionError: 从站返回异常响应
-        ValueError: 参数超出有效范围
+        ModbusTimeoutError: Communication timeout
+        ModbusCRCError: CRC check failed
+        ModbusExceptionError: Slave returned an exception response
+        ValueError: Parameter out of valid range
 
     Example:
-        读取控制字和状态字::
+        Read the control word and status word::
 
             values = client.read_holding_registers(1, 0x0380, 2)
             control_word = values[0]
             status_word = values[1]
 
     Note:
-        单次最多读取 125 个寄存器。如需读取更多，请分多次读取。
+        At most 125 registers can be read in a single call. To read more, split into multiple reads.
 
     See Also:
-        write_single_register: 写单个寄存器
-        write_multiple_registers: 写多个寄存器
+        write_single_register: Write a single register
+        write_multiple_registers: Write multiple registers
     """
     pass
 
 
 def enable(self) -> bool:
     """
-    使能电机
+    Enable the motor
 
-    自动执行 CiA402 状态机转换，将电机从任意状态转换到
-    Operation Enabled 状态。如果电机有故障，会先尝试故障复位。
-    如果是 Z 轴（配有抱闸），会先释放抱闸。
+    Automatically performs the CiA402 state machine transitions to move the motor
+    from any state to the Operation Enabled state. If the motor has a fault, it will
+    first attempt a fault reset. For the Z axis (equipped with a brake), it will
+    first release the brake.
 
     Returns:
-        使能成功返回 True，失败返回 False
+        True if enabling succeeds, False if it fails
 
     Raises:
-        MotorFaultError: 故障复位失败
-        CommunicationError: 通信错误
+        MotorFaultError: Fault reset failed
+        CommunicationError: Communication error
 
     Example:
-        基本使能::
+        Basic enable::
 
             motor = service.get_motor_by_axis(Axis.Z)
             if motor.enable():
-                print("电机使能成功")
+                print("Motor enabled successfully")
             else:
-                print("电机使能失败")
+                print("Motor enable failed")
 
     Warning:
-        使能前请确保电机和负载处于安全状态。
+        Before enabling, make sure the motor and load are in a safe state.
     """
     pass
 ```
 
-### 5.5 属性文档
+### 5.5 Property Documentation
 
 ```python
 class AxisConfig:
-    """轴配置类"""
+    """Axis configuration class"""
 
     @property
     def max_velocity(self) -> float:
         """
-        最大速度 (mm/s)
+        Maximum velocity (mm/s)
 
-        返回该轴允许的最大运行速度。设置目标速度时不应超过此值。
+        Returns the maximum operating velocity allowed for this axis. The target
+        velocity should not exceed this value when set.
 
         Returns:
-            最大速度值，单位 mm/s
+            Maximum velocity value, in mm/s
 
         Example:
             >>> config = AXIS_CONFIGS[Axis.Z]
-            >>> print(f"Z轴最大速度: {config.max_velocity} mm/s")
-            Z轴最大速度: 500.0 mm/s
+            >>> print(f"Z axis max velocity: {config.max_velocity} mm/s")
+            Z axis max velocity: 500.0 mm/s
         """
         return self._max_velocity
 
     @property
     def stroke_range(self) -> Tuple[float, float]:
         """
-        行程范围 (mm)
+        Stroke range (mm)
 
         Returns:
-            元组 (最小位置, 最大位置)，单位 mm
+            Tuple (minimum position, maximum position), in mm
         """
         return (self._stroke_min, self._stroke_max)
 ```
 
 ---
 
-## 6. 类型注解
+## 6. Type Annotations
 
-### 6.1 基本类型注解
+### 6.1 Basic Type Annotations
 
 ```python
 from typing import (
@@ -726,36 +728,36 @@ from typing import (
 )
 
 
-# 基本类型
+# Basic types
 name: str = "Motor"
 count: int = 10
 value: float = 3.14
 is_enabled: bool = True
 
-# 可选类型 (可能为 None)
+# Optional types (may be None)
 result: Optional[int] = None
 config: Optional[AxisConfig] = None
 
-# 联合类型
+# Union types
 value: Union[int, float] = 10
 identifier: Union[str, int] = "motor_1"
 
-# 容器类型
+# Container types
 values: List[int] = [1, 2, 3]
 mapping: Dict[str, int] = {'a': 1, 'b': 2}
 coordinates: Tuple[float, float, float] = (1.0, 2.0, 3.0)
 unique_ids: Set[int] = {1, 2, 3}
 
-# 可调用类型
+# Callable types
 callback: Callable[[int], None] = lambda x: print(x)
 handler: Callable[[str, int], bool] = some_function
 
-# Final (常量)
+# Final (constants)
 MAX_RETRIES: Final[int] = 3
 DEFAULT_TIMEOUT: Final[float] = 0.1
 ```
 
-### 6.2 函数类型注解
+### 6.2 Function Type Annotations
 
 ```python
 def simple_function(x: int, y: int) -> int:
@@ -782,27 +784,27 @@ def function_with_callback(
     pass
 
 
-# 生成器函数
+# Generator function
 def generate_values(start: int, end: int) -> Iterator[int]:
     for i in range(start, end):
         yield i
 
 
-# 异步函数
+# Async function
 async def async_read(address: int) -> int:
     pass
 ```
 
-### 6.3 类类型注解
+### 6.3 Class Type Annotations
 
 ```python
-from __future__ import annotations  # 支持前向引用
+from __future__ import annotations  # Support forward references
 from dataclasses import dataclass
 from typing import ClassVar, Self
 
 
 class Motor:
-    # 类变量
+    # Class variables
     instances: ClassVar[Dict[int, Motor]] = {}
 
     def __init__(self, slave_id: int) -> None:
@@ -810,25 +812,25 @@ class Motor:
         self._controller: Optional[MotorController] = None
 
     def clone(self) -> Self:
-        """返回自身类型的实例"""
+        """Return an instance of the same type"""
         return type(self)(self._slave_id)
 
     @classmethod
     def create(cls, slave_id: int) -> Motor:
-        """工厂方法"""
+        """Factory method"""
         return cls(slave_id)
 
 
 @dataclass
 class MotorStatus:
-    """电机状态数据类"""
+    """Motor status data class"""
     enabled: bool
     position: float
     velocity: float
     fault_code: int = 0
 ```
 
-### 6.4 泛型类型
+### 6.4 Generic Types
 
 ```python
 from typing import TypeVar, Generic
@@ -838,7 +840,7 @@ ResponseT = TypeVar('ResponseT', bound='Response')
 
 
 class Cache(Generic[T]):
-    """泛型缓存类"""
+    """Generic cache class"""
 
     def __init__(self) -> None:
         self._data: Dict[str, T] = {}
@@ -850,27 +852,27 @@ class Cache(Generic[T]):
         self._data[key] = value
 
 
-# 使用
+# Usage
 status_cache: Cache[MotorStatus] = Cache()
 config_cache: Cache[AxisConfig] = Cache()
 ```
 
-### 6.5 类型别名
+### 6.5 Type Aliases
 
 ```python
 from typing import TypeAlias
 
-# 简单别名
+# Simple aliases
 SlaveId: TypeAlias = int
 RegisterAddress: TypeAlias = int
 RegisterValue: TypeAlias = int
 
-# 复杂别名
+# Complex aliases
 RegisterMap: TypeAlias = Dict[RegisterAddress, RegisterValue]
 Callback: TypeAlias = Callable[[MotorStatus], None]
 AxisMotorMap: TypeAlias = Dict[Axis, Motor]
 
-# 使用
+# Usage
 def read_registers(
     slave_id: SlaveId,
     addresses: List[RegisterAddress]
@@ -880,46 +882,46 @@ def read_registers(
 
 ---
 
-## 7. 异常处理
+## 7. Exception Handling
 
-### 7.1 异常处理原则
+### 7.1 Exception Handling Principles
 
-- 只捕获你能处理的异常
-- 避免裸 `except:` 语句
-- 使用具体的异常类型
-- 记录异常信息
-- 适当重新抛出异常
+- Only catch exceptions you can handle
+- Avoid bare `except:` statements
+- Use specific exception types
+- Log exception information
+- Re-raise exceptions when appropriate
 
-### 7.2 异常处理模式
+### 7.2 Exception Handling Patterns
 
 ```python
-# Good: 捕获具体异常
+# Good: catch specific exceptions
 try:
     result = client.read_holding_registers(1, 0x0380, 1)
 except ModbusTimeoutError:
-    logger.warning("通信超时，重试中...")
+    logger.warning("Communication timeout, retrying...")
     result = client.read_holding_registers(1, 0x0380, 1)
 except ModbusCRCError as e:
-    logger.error(f"CRC 校验失败: {e}")
+    logger.error(f"CRC check failed: {e}")
     raise
 
 
-# Good: 多个异常类型
+# Good: multiple exception types
 try:
     port.open()
     port.write(data)
 except FileNotFoundError:
-    logger.error(f"串口 {port_name} 不存在")
+    logger.error(f"Serial port {port_name} does not exist")
     raise SerialPortError(f"Port not found: {port_name}")
 except PermissionError:
-    logger.error(f"无权限访问串口 {port_name}")
+    logger.error(f"No permission to access serial port {port_name}")
     raise SerialPortError(f"Permission denied: {port_name}")
 except serial.SerialException as e:
-    logger.error(f"串口错误: {e}")
+    logger.error(f"Serial port error: {e}")
     raise SerialPortError(str(e))
 
 
-# Good: finally 确保资源释放
+# Good: finally ensures resource release
 port = None
 try:
     port = SerialPort(port_name)
@@ -930,30 +932,30 @@ finally:
         port.close()
 
 
-# Good: 上下文管理器
+# Good: context manager
 with SerialPort(port_name) as port:
     return port.read(size)
 
 
-# Bad: 裸 except
+# Bad: bare except
 try:
     do_something()
-except:  # 捕获所有异常，包括 KeyboardInterrupt
+except:  # Catches all exceptions, including KeyboardInterrupt
     pass
 
 
-# Bad: 过于宽泛的异常
+# Bad: overly broad exception
 try:
     do_something()
-except Exception:  # 应该更具体
+except Exception:  # Should be more specific
     pass
 ```
 
-### 7.3 自定义异常
+### 7.3 Custom Exceptions
 
 ```python
 class ServoMotorError(Exception):
-    """基础异常类"""
+    """Base exception class"""
 
     def __init__(
         self,
@@ -973,7 +975,7 @@ class ServoMotorError(Exception):
 
 
 class MotorFaultError(ServoMotorError):
-    """电机故障异常"""
+    """Motor fault exception"""
 
     def __init__(self, fault_code: int, axis: Optional[Axis] = None):
         fault_info = get_fault_info(fault_code)
@@ -985,28 +987,28 @@ class MotorFaultError(ServoMotorError):
         self.fault_info = fault_info
 ```
 
-### 7.4 异常链
+### 7.4 Exception Chaining
 
 ```python
-# 保留原始异常信息
+# Preserve the original exception information
 try:
     result = low_level_operation()
 except LowLevelError as e:
-    raise HighLevelError("操作失败") from e
+    raise HighLevelError("Operation failed") from e
 
 
-# 明确抑制原始异常
+# Explicitly suppress the original exception
 try:
     cleanup()
 except CleanupError:
-    raise OperationError("清理失败") from None
+    raise OperationError("Cleanup failed") from None
 ```
 
 ---
 
-## 8. 日志规范
+## 8. Logging Standards
 
-### 8.1 日志配置
+### 8.1 Logging Configuration
 
 ```python
 import logging
@@ -1020,23 +1022,23 @@ def setup_logging(
     max_bytes: int = 10 * 1024 * 1024,  # 10MB
     backup_count: int = 5
 ) -> None:
-    """配置日志系统"""
+    """Configure the logging system"""
 
-    # 创建日志目录
+    # Create the log directory
     Path(log_dir).mkdir(parents=True, exist_ok=True)
 
-    # 日志格式
+    # Log format
     formatter = logging.Formatter(
         fmt='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         datefmt='%Y-%m-%d %H:%M:%S'
     )
 
-    # 控制台处理器
+    # Console handler
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.DEBUG)
     console_handler.setFormatter(formatter)
 
-    # 文件处理器 (轮转)
+    # File handler (rotating)
     file_handler = logging.handlers.RotatingFileHandler(
         filename=f"{log_dir}/servo_motor.log",
         maxBytes=max_bytes,
@@ -1046,19 +1048,19 @@ def setup_logging(
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(formatter)
 
-    # 配置根日志器
+    # Configure the root logger
     root_logger = logging.getLogger()
     root_logger.setLevel(log_level)
     root_logger.addHandler(console_handler)
     root_logger.addHandler(file_handler)
 ```
 
-### 8.2 日志使用
+### 8.2 Logging Usage
 
 ```python
 import logging
 
-# 获取模块日志器
+# Get the module logger
 logger = logging.getLogger(__name__)
 
 
@@ -1068,101 +1070,101 @@ class MotorController:
         self._logger = logging.getLogger(f"{__name__}.Motor{slave_id}")
 
     def enable(self) -> bool:
-        self._logger.info("开始使能电机")
+        self._logger.info("Starting to enable the motor")
 
         try:
-            # 操作...
-            self._logger.debug(f"写入控制字: 0x{control_word:04X}")
+            # Operation...
+            self._logger.debug(f"Writing control word: 0x{control_word:04X}")
 
             if success:
-                self._logger.info("电机使能成功")
+                self._logger.info("Motor enabled successfully")
                 return True
             else:
-                self._logger.warning("电机使能失败，状态异常")
+                self._logger.warning("Motor enable failed, abnormal state")
                 return False
 
         except CommunicationError as e:
-            self._logger.error(f"通信错误: {e}")
+            self._logger.error(f"Communication error: {e}")
             raise
         except Exception as e:
-            self._logger.exception("未预期的错误")  # 自动记录堆栈
+            self._logger.exception("Unexpected error")  # Automatically logs the stack
             raise
 ```
 
-### 8.3 日志级别使用
+### 8.3 Log Level Usage
 
-| 级别 | 使用场景 | 示例 |
+| Level | Use Case | Example |
 |------|----------|------|
-| DEBUG | 详细调试信息 | 寄存器读写值、帧内容 |
-| INFO | 正常操作记录 | 连接成功、使能完成 |
-| WARNING | 异常但可恢复 | 通信超时重试、参数越界修正 |
-| ERROR | 错误但程序继续 | 命令执行失败、故障发生 |
-| CRITICAL | 严重错误 | 系统无法继续运行 |
+| DEBUG | Detailed debug information | Register read/write values, frame contents |
+| INFO | Normal operation records | Connection succeeded, enable completed |
+| WARNING | Abnormal but recoverable | Communication timeout retry, out-of-range parameter correction |
+| ERROR | Error but program continues | Command execution failed, fault occurred |
+| CRITICAL | Serious error | System cannot continue running |
 
 ```python
-# DEBUG - 调试详情
-logger.debug(f"发送帧: {frame.hex(' ')}")
-logger.debug(f"接收帧: {response.hex(' ')}")
-logger.debug(f"读取寄存器 0x{address:04X} = 0x{value:04X}")
+# DEBUG - debug details
+logger.debug(f"Sent frame: {frame.hex(' ')}")
+logger.debug(f"Received frame: {response.hex(' ')}")
+logger.debug(f"Read register 0x{address:04X} = 0x{value:04X}")
 
-# INFO - 操作记录
-logger.info(f"连接到 {port_name}, 波特率 {baudrate}")
-logger.info(f"电机 {slave_id} 使能成功")
-logger.info(f"开始回零，方式: {homing_method}")
+# INFO - operation records
+logger.info(f"Connected to {port_name}, baud rate {baudrate}")
+logger.info(f"Motor {slave_id} enabled successfully")
+logger.info(f"Starting homing, method: {homing_method}")
 
-# WARNING - 警告
-logger.warning(f"通信超时，第 {retry}/{max_retries} 次重试")
-logger.warning(f"速度 {velocity} 超过最大值，已限制为 {max_velocity}")
+# WARNING - warnings
+logger.warning(f"Communication timeout, retry {retry}/{max_retries}")
+logger.warning(f"Velocity {velocity} exceeds the maximum, limited to {max_velocity}")
 
-# ERROR - 错误
-logger.error(f"故障发生: 0x{fault_code:04X} - {fault_name}")
-logger.error(f"使能失败，当前状态: {state}")
+# ERROR - errors
+logger.error(f"Fault occurred: 0x{fault_code:04X} - {fault_name}")
+logger.error(f"Enable failed, current state: {state}")
 
-# CRITICAL - 严重
-logger.critical("紧急停止触发")
-logger.critical("硬件限位触发，停止所有运动")
+# CRITICAL - critical
+logger.critical("Emergency stop triggered")
+logger.critical("Hardware limit switch triggered, stopping all motion")
 ```
 
 ---
 
-## 9. 测试规范
+## 9. Testing Standards
 
-### 9.1 测试结构
+### 9.1 Test Structure
 
 ```
 tests/
 ├── __init__.py
-├── conftest.py                 # pytest 配置和 fixtures
-├── unit/                       # 单元测试
+├── conftest.py                 # pytest configuration and fixtures
+├── unit/                       # Unit tests
 │   ├── __init__.py
 │   ├── test_serial_port.py
 │   ├── test_modbus_client.py
 │   ├── test_motor_controller.py
 │   └── test_state_machine.py
-├── integration/                # 集成测试
+├── integration/                # Integration tests
 │   ├── __init__.py
 │   ├── test_servo_service.py
 │   └── test_motor_operations.py
-└── fixtures/                   # 测试数据
+└── fixtures/                   # Test data
     ├── modbus_frames.py
     └── motor_responses.py
 ```
 
-### 9.2 测试命名
+### 9.2 Test Naming
 
 ```python
-# 测试文件: test_<模块名>.py
+# Test file: test_<module_name>.py
 # test_serial_port.py
 # test_motor_controller.py
 
-# 测试类: Test<被测试类名>
+# Test class: Test<ClassUnderTest>
 class TestSerialPort:
     pass
 
 class TestMotorController:
     pass
 
-# 测试方法: test_<方法名>_<场景>_<期望结果>
+# Test method: test_<method_name>_<scenario>_<expected_result>
 class TestMotorController:
     def test_enable_when_not_connected_raises_error(self):
         pass
@@ -1174,7 +1176,7 @@ class TestMotorController:
         pass
 ```
 
-### 9.3 测试编写
+### 9.3 Writing Tests
 
 ```python
 import pytest
@@ -1182,22 +1184,22 @@ from unittest.mock import Mock, patch, MagicMock
 
 
 class TestModbusClient:
-    """Modbus 客户端测试"""
+    """Modbus client tests"""
 
     @pytest.fixture
     def mock_serial(self):
-        """模拟串口"""
+        """Mock serial port"""
         serial = Mock()
         serial.is_open = True
         return serial
 
     @pytest.fixture
     def client(self, mock_serial):
-        """创建测试客户端"""
+        """Create a test client"""
         return ModbusClient(mock_serial)
 
     def test_read_holding_registers_success(self, client, mock_serial):
-        """测试成功读取保持寄存器"""
+        """Test successfully reading holding registers"""
         # Arrange
         mock_serial.read.return_value = bytes([
             0x01, 0x03, 0x02, 0x00, 0x27, 0xF9, 0xB4
@@ -1211,7 +1213,7 @@ class TestModbusClient:
         mock_serial.write.assert_called_once()
 
     def test_read_holding_registers_timeout(self, client, mock_serial):
-        """测试读取超时"""
+        """Test read timeout"""
         # Arrange
         mock_serial.read.return_value = b''
 
@@ -1220,8 +1222,8 @@ class TestModbusClient:
             client.read_holding_registers(1, 0x0380, 1)
 
     def test_read_holding_registers_crc_error(self, client, mock_serial):
-        """测试 CRC 错误"""
-        # Arrange - 错误的 CRC
+        """Test CRC error"""
+        # Arrange - incorrect CRC
         mock_serial.read.return_value = bytes([
             0x01, 0x03, 0x02, 0x00, 0x27, 0xFF, 0xFF
         ])
@@ -1231,34 +1233,34 @@ class TestModbusClient:
             client.read_holding_registers(1, 0x0380, 1)
 
     @pytest.mark.parametrize("slave_id,address,count", [
-        (0, 0x0380, 1),     # 无效从站地址
-        (248, 0x0380, 1),   # 无效从站地址
-        (1, 0x0380, 0),     # 无效数量
-        (1, 0x0380, 126),   # 数量超限
+        (0, 0x0380, 1),     # Invalid slave address
+        (248, 0x0380, 1),   # Invalid slave address
+        (1, 0x0380, 0),     # Invalid count
+        (1, 0x0380, 126),   # Count exceeds limit
     ])
     def test_read_holding_registers_invalid_params(
         self, client, slave_id, address, count
     ):
-        """测试无效参数"""
+        """Test invalid parameters"""
         with pytest.raises(ValueError):
             client.read_holding_registers(slave_id, address, count)
 ```
 
-### 9.4 测试覆盖率
+### 9.4 Test Coverage
 
 ```bash
-# 运行测试并生成覆盖率报告
+# Run tests and generate a coverage report
 pytest --cov=servo_service --cov-report=html tests/
 
-# 要求最小覆盖率
+# Require a minimum coverage
 pytest --cov=servo_service --cov-fail-under=80 tests/
 ```
 
 ---
 
-## 10. Git 提交规范
+## 10. Git Commit Standards
 
-### 10.1 提交消息格式
+### 10.1 Commit Message Format
 
 ```
 <type>(<scope>): <subject>
@@ -1268,73 +1270,73 @@ pytest --cov=servo_service --cov-fail-under=80 tests/
 <footer>
 ```
 
-### 10.2 类型 (type)
+### 10.2 Type
 
-| 类型 | 说明 | 示例 |
+| Type | Description | Example |
 |------|------|------|
-| feat | 新功能 | feat(motor): 添加多轴控制支持 |
-| fix | 修复 bug | fix(modbus): 修复 CRC 计算错误 |
-| docs | 文档更新 | docs: 更新 API 文档 |
-| style | 代码格式 | style: 格式化代码 |
-| refactor | 重构 | refactor(serial): 重构串口类 |
-| test | 测试 | test: 添加状态机测试 |
-| chore | 构建/工具 | chore: 更新依赖版本 |
-| perf | 性能优化 | perf: 优化通信响应时间 |
+| feat | New feature | feat(motor): add multi-axis control support |
+| fix | Bug fix | fix(modbus): fix CRC calculation error |
+| docs | Documentation update | docs: update API documentation |
+| style | Code formatting | style: format code |
+| refactor | Refactoring | refactor(serial): refactor serial port class |
+| test | Testing | test: add state machine tests |
+| chore | Build/tooling | chore: update dependency versions |
+| perf | Performance optimization | perf: optimize communication response time |
 
-### 10.3 范围 (scope)
+### 10.3 Scope
 
-- `serial` - 串口通信层
-- `modbus` - Modbus 协议层
-- `motor` - 电机控制层
-- `api` - 高级 API 层
-- `ui` - 界面层
-- `config` - 配置相关
-- `docs` - 文档相关
+- `serial` - Serial communication layer
+- `modbus` - Modbus protocol layer
+- `motor` - Motor control layer
+- `api` - High-level API layer
+- `ui` - UI layer
+- `config` - Configuration-related
+- `docs` - Documentation-related
 
-### 10.4 示例
+### 10.4 Examples
 
 ```
-feat(motor): 添加 Z 轴抱闸控制功能
+feat(motor): add Z-axis brake control feature
 
-- 新增 release_brake() 和 engage_brake() 方法
-- 使能时自动释放抱闸
-- 去使能时自动锁定抱闸
-- 添加抱闸状态检测
+- Add release_brake() and engage_brake() methods
+- Automatically release the brake when enabling
+- Automatically engage the brake when disabling
+- Add brake state detection
 
 Closes #123
 ```
 
 ```
-fix(modbus): 修复多寄存器写入时的字节序问题
+fix(modbus): fix byte order issue when writing multiple registers
 
-写入多个寄存器时，数据字节序不正确导致值错误。
-现在正确使用大端序（MSB first）。
+When writing multiple registers, an incorrect byte order caused wrong values.
+Now correctly uses big-endian order (MSB first).
 
 Fixes #456
 ```
 
-### 10.5 分支命名
+### 10.5 Branch Naming
 
 ```
-main                    # 主分支
-develop                 # 开发分支
-feature/multi-axis      # 功能分支
-bugfix/crc-calculation  # 修复分支
-release/v1.0.0          # 发布分支
-hotfix/critical-bug     # 热修复分支
+main                    # Main branch
+develop                 # Development branch
+feature/multi-axis      # Feature branch
+bugfix/crc-calculation  # Bug fix branch
+release/v1.0.0          # Release branch
+hotfix/critical-bug     # Hotfix branch
 ```
 
 ---
 
-## 11. PyQt5 规范
+## 11. PyQt5 Standards
 
-### 11.1 信号和槽命名
+### 11.1 Signal and Slot Naming
 
 ```python
 class MotorControlView(QWidget):
-    """电机控制视图"""
+    """Motor control view"""
 
-    # 信号命名: <动作>_<对象> 或 <对象>_<状态>
+    # Signal naming: <action>_<object> or <object>_<state>
     enable_requested = pyqtSignal()
     axis_changed = pyqtSignal(Axis)
     position_updated = pyqtSignal(float)
@@ -1346,27 +1348,27 @@ class MotorControlView(QWidget):
         self._connect_signals()
 
     def _connect_signals(self):
-        """连接信号和槽"""
-        # 槽命名: _on_<信号来源>_<信号名> 或 _handle_<事件>
+        """Connect signals and slots"""
+        # Slot naming: _on_<signal_source>_<signal_name> or _handle_<event>
         self._enable_btn.clicked.connect(self._on_enable_btn_clicked)
         self._axis_selector.axis_changed.connect(self._on_axis_changed)
         self._status_monitor.fault_detected.connect(self._handle_fault)
 
     def _on_enable_btn_clicked(self):
-        """处理使能按钮点击"""
+        """Handle enable button click"""
         self.enable_requested.emit()
 
     def _on_axis_changed(self, axis: Axis):
-        """处理轴切换"""
+        """Handle axis switch"""
         self._update_axis_info(axis)
         self.axis_changed.emit(axis)
 
     def _handle_fault(self, fault_code: int):
-        """处理故障"""
+        """Handle fault"""
         self._show_fault_dialog(fault_code)
 ```
 
-### 11.2 UI 组件组织
+### 11.2 UI Component Organization
 
 ```python
 class MotorControlView(QWidget):
@@ -1377,19 +1379,19 @@ class MotorControlView(QWidget):
         self._connect_signals()
 
     def _setup_ui(self):
-        """设置 UI 组件"""
-        # 创建主布局
+        """Set up UI components"""
+        # Create the main layout
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(16, 16, 16, 16)
         main_layout.setSpacing(16)
 
-        # 创建子组件
+        # Create sub-components
         self._create_connection_panel()
         self._create_axis_panel()
         self._create_status_panel()
         self._create_control_panel()
 
-        # 添加到布局
+        # Add to the layout
         main_layout.addWidget(self._connection_panel)
         main_layout.addWidget(self._axis_panel)
         main_layout.addWidget(self._status_panel)
@@ -1397,27 +1399,27 @@ class MotorControlView(QWidget):
         main_layout.addStretch()
 
     def _create_connection_panel(self):
-        """创建连接配置面板"""
-        self._connection_panel = QGroupBox("连接配置")
+        """Create the connection configuration panel"""
+        self._connection_panel = QGroupBox("Connection Settings")
         layout = QHBoxLayout(self._connection_panel)
 
-        # 串口选择
-        layout.addWidget(QLabel("串口:"))
+        # Serial port selection
+        layout.addWidget(QLabel("Serial Port:"))
         self._port_combo = QComboBox()
         layout.addWidget(self._port_combo)
 
-        # 波特率
-        layout.addWidget(QLabel("波特率:"))
+        # Baud rate
+        layout.addWidget(QLabel("Baud Rate:"))
         self._baudrate_combo = QComboBox()
         self._baudrate_combo.addItems(['9600', '115200', '256000'])
         layout.addWidget(self._baudrate_combo)
 
-        # 连接按钮
-        self._connect_btn = QPushButton("连接")
+        # Connect button
+        self._connect_btn = QPushButton("Connect")
         layout.addWidget(self._connect_btn)
 
     def _setup_style(self):
-        """设置样式"""
+        """Set up styling"""
         self.setStyleSheet("""
             QGroupBox {
                 font-weight: bold;
@@ -1434,11 +1436,11 @@ class MotorControlView(QWidget):
         """)
 ```
 
-### 11.3 线程安全
+### 11.3 Thread Safety
 
 ```python
 class StatusMonitor(QThread):
-    """状态监控线程"""
+    """Status monitoring thread"""
 
     status_updated = pyqtSignal(MotorStatus)
 
@@ -1448,21 +1450,21 @@ class StatusMonitor(QThread):
         self._running = False
 
     def run(self):
-        """线程主函数"""
+        """Thread main function"""
         self._running = True
         while self._running:
             try:
                 status = self._motor.get_status()
-                # 通过信号发送数据到主线程
+                # Send data to the main thread via a signal
                 self.status_updated.emit(status)
             except Exception as e:
-                logging.error(f"状态读取错误: {e}")
+                logging.error(f"Status read error: {e}")
             time.sleep(0.1)
 
     def stop(self):
-        """停止线程"""
+        """Stop the thread"""
         self._running = False
-        self.wait()  # 等待线程结束
+        self.wait()  # Wait for the thread to finish
 
 
 class MotorControlView(QWidget):
@@ -1470,84 +1472,84 @@ class MotorControlView(QWidget):
         super().__init__()
         self._motor = motor
 
-        # 创建监控线程
+        # Create the monitoring thread
         self._monitor = StatusMonitor(motor)
         self._monitor.status_updated.connect(self._update_status)
         self._monitor.start()
 
     def _update_status(self, status: MotorStatus):
-        """在主线程中更新 UI"""
+        """Update the UI in the main thread"""
         self._position_label.setText(f"{status.position:.2f}")
         self._velocity_label.setText(f"{status.velocity:.1f}")
 
     def closeEvent(self, event):
-        """窗口关闭时停止线程"""
+        """Stop the thread when the window closes"""
         self._monitor.stop()
         super().closeEvent(event)
 ```
 
 ---
 
-## 12. 代码审查清单
+## 12. Code Review Checklist
 
-### 12.1 通用检查
+### 12.1 General Checks
 
-- [ ] 代码符合 PEP 8 规范
-- [ ] 所有公共接口都有文档字符串
-- [ ] 函数参数和返回值都有类型注解
-- [ ] 没有硬编码的魔法数字
-- [ ] 错误处理完善
-- [ ] 日志记录充分
-- [ ] 没有调试代码残留
+- [ ] Code conforms to PEP 8 standards
+- [ ] All public interfaces have docstrings
+- [ ] Function parameters and return values have type annotations
+- [ ] No hard-coded magic numbers
+- [ ] Error handling is thorough
+- [ ] Logging is sufficient
+- [ ] No leftover debug code
 
-### 12.2 安全检查
+### 12.2 Security Checks
 
-- [ ] 没有敏感信息泄露
-- [ ] 输入验证完善
-- [ ] 没有 SQL 注入风险
-- [ ] 没有命令注入风险
+- [ ] No sensitive information leakage
+- [ ] Input validation is thorough
+- [ ] No SQL injection risk
+- [ ] No command injection risk
 
-### 12.3 性能检查
+### 12.3 Performance Checks
 
-- [ ] 没有不必要的循环
-- [ ] 避免频繁的小内存分配
-- [ ] 使用适当的数据结构
-- [ ] 没有阻塞 UI 线程的操作
+- [ ] No unnecessary loops
+- [ ] Avoid frequent small memory allocations
+- [ ] Use appropriate data structures
+- [ ] No operations that block the UI thread
 
-### 12.4 可维护性检查
+### 12.4 Maintainability Checks
 
-- [ ] 函数职责单一
-- [ ] 类设计合理
-- [ ] 代码重复最小化
-- [ ] 命名清晰准确
+- [ ] Functions have a single responsibility
+- [ ] Class design is reasonable
+- [ ] Code duplication is minimized
+- [ ] Naming is clear and accurate
 
 ---
 
-## 附录
+## Appendix
 
-### A. 常用缩写
+### A. Common Abbreviations
 
-| 缩写 | 全称 | 说明 |
+| Abbreviation | Full Name | Description |
 |------|------|------|
-| ID | Identifier | 标识符 |
-| CRC | Cyclic Redundancy Check | 循环冗余校验 |
-| RTU | Remote Terminal Unit | 远程终端单元 |
-| DI | Digital Input | 数字输入 |
-| DO | Digital Output | 数字输出 |
-| PP | Profile Position | 轮廓位置模式 |
-| PV | Profile Velocity | 轮廓速度模式 |
-| HM | Homing Mode | 回零模式 |
-| CSP | Cyclic Sync Position | 周期同步位置 |
-| CSV | Cyclic Sync Velocity | 周期同步速度 |
+| ID | Identifier | Identifier |
+| CRC | Cyclic Redundancy Check | Cyclic redundancy check |
+| RTU | Remote Terminal Unit | Remote terminal unit |
+| DI | Digital Input | Digital input |
+| DO | Digital Output | Digital output |
+| PP | Profile Position | Profile position mode |
+| PV | Profile Velocity | Profile velocity mode |
+| HM | Homing Mode | Homing mode |
+| CSP | Cyclic Sync Position | Cyclic synchronous position |
+| CSV | Cyclic Sync Velocity | Cyclic synchronous velocity |
 
-### B. 参考资料
+### B. References
 
-- [PEP 8 - Python 代码风格指南](https://pep8.org/)
-- [PEP 257 - 文档字符串约定](https://www.python.org/dev/peps/pep-0257/)
-- [PEP 484 - 类型提示](https://www.python.org/dev/peps/pep-0484/)
-- [Google Python 风格指南](https://google.github.io/styleguide/pyguide.html)
-- [Black 代码格式化工具](https://black.readthedocs.io/)
+- [PEP 8 - Python Code Style Guide](https://pep8.org/)
+- [PEP 257 - Docstring Conventions](https://www.python.org/dev/peps/pep-0257/)
+- [PEP 484 - Type Hints](https://www.python.org/dev/peps/pep-0484/)
+- [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)
+- [Black Code Formatter](https://black.readthedocs.io/)
 
 ---
 
-*文档结束*
+*End of document*

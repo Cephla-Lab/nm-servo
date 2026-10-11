@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-限位开关与回零配置诊断脚本
+Limit switch and homing configuration diagnostic script
 
-在进行 TC-L4-003 回零测试之前，使用此脚本检查：
-1. 数字输入 (DI) 配置状态
-2. 限位开关当前状态
-3. 回零参数配置
-4. 实时监控限位开关变化
+Before running the TC-L4-003 homing test, use this script to check:
+1. Digital input (DI) configuration status
+2. Current limit switch states
+3. Homing parameter configuration
+4. Real-time monitoring of limit switch changes
 
-用法:
+Usage:
     python3 diagnose_limit_switches.py [--port PORT] [--slave-id ID] [--monitor]
 """
 
@@ -31,12 +31,12 @@ logger = logging.getLogger(__name__)
 
 
 class Reg:
-    """寄存器地址"""
-    # 状态寄存器
+    """Register addresses"""
+    # Status registers
     STATUS_WORD = 0x0381
     ERROR_CODE = 0x0382
 
-    # DI 配置 (2003h 组)
+    # DI configuration (2003h group)
     DI1_FUNCTION = 0x00D5
     DI1_LOGIC = 0x00D6
     DI2_FUNCTION = 0x00D7
@@ -44,81 +44,81 @@ class Reg:
     DI3_FUNCTION = 0x00D9
     DI3_LOGIC = 0x00DA
 
-    # 数字输入状态
+    # Digital input state
     DIGITAL_INPUTS = 0x0447   # 60FDh
 
-    # 回零参数
+    # Homing parameters
     HOMING_METHOD = 0x0416    # 6098h
     HOMING_SPEED_FAST = 0x0417  # 6099h:01
     HOMING_SPEED_SLOW = 0x0419  # 6099h:02
     HOMING_ACCELERATION = 0x041B  # 609Ah
     HOME_OFFSET = 0x03ED      # 607Ch
 
-    # 堵转回零参数
+    # Blocking homing parameters
     BLOCKING_TORQUE = 0x0170  # 2007h:13h
     BLOCKING_TIME = 0x0172    # 2007h:15h
 
-    # 位置
+    # Position
     POSITION_ACTUAL = 0x03C8  # 6064h
 
 
-# DI 功能号定义
+# DI function number definitions
 DI_FUNCTIONS = {
-    0: "未定义",
-    1: "电机使能 (NiMotion)",
-    2: "报警复位",
-    6: "多段命令切换1",
-    7: "多段命令切换2",
-    8: "多段命令切换3",
-    9: "多段命令切换4",
-    12: "暂停",
-    14: "正限位开关",
-    15: "负限位开关",
-    20: "步进使能",
-    21: "速度方向",
-    28: "多段位置/速度使能",
-    31: "原点开关",
-    33: "设置原点",
-    36: "模拟输入方向",
-    38: "清除故障历史",
-    40: "正交脉冲A (DI1)",
-    41: "正交脉冲B (DI2)",
-    42: "脉冲输入 (DI1)",
-    43: "脉冲方向 (DI2)",
-    44: "占空比输入 (DI1)",
-    45: "占空比方向 (DI2)",
+    0: "Undefined",
+    1: "Motor enable (NiMotion)",
+    2: "Alarm reset",
+    6: "Multi-segment command switch 1",
+    7: "Multi-segment command switch 2",
+    8: "Multi-segment command switch 3",
+    9: "Multi-segment command switch 4",
+    12: "Pause",
+    14: "Positive limit switch",
+    15: "Negative limit switch",
+    20: "Step enable",
+    21: "Velocity direction",
+    28: "Multi-segment position/velocity enable",
+    31: "Home switch",
+    33: "Set origin",
+    36: "Analog input direction",
+    38: "Clear fault history",
+    40: "Quadrature pulse A (DI1)",
+    41: "Quadrature pulse B (DI2)",
+    42: "Pulse input (DI1)",
+    43: "Pulse direction (DI2)",
+    44: "Duty cycle input (DI1)",
+    45: "Duty cycle direction (DI2)",
 }
 
 DI_LOGIC = {
-    0: "低电平有效",
-    1: "高电平有效",
-    2: "上升沿",
-    3: "下降沿",
-    4: "双边沿",
+    0: "Active low",
+    1: "Active high",
+    2: "Rising edge",
+    3: "Falling edge",
+    4: "Both edges",
 }
 
 HOMING_METHODS = {
-    17: "负限位 (反向)",
-    18: "正限位 (正向)",
-    19: "原点开关 (正向, 正侧)",
-    20: "原点开关 (正向, 负侧)",
-    21: "原点开关 (反向, 负侧)",
-    22: "原点开关 (反向, 正侧)",
-    23: "原点+正限位 (正向)",
-    24: "原点+正限位 (正向)",
-    25: "原点+正限位 (正向)",
-    26: "原点+正限位 (正向)",
-    27: "原点+负限位 (反向)",
-    28: "原点+负限位 (反向)",
-    29: "原点+负限位 (反向)",
-    30: "原点+负限位 (反向)",
-    37: "堵转检测 (正向)",
-    38: "堵转检测 (反向)",
+    17: "Negative limit (reverse)",
+    18: "Positive limit (forward)",
+    19: "Home switch (forward, positive side)",
+    20: "Home switch (forward, negative side)",
+    21: "Home switch (reverse, negative side)",
+    22: "Home switch (reverse, positive side)",
+    23: "Home + positive limit (forward)",
+    24: "Home + positive limit (forward)",
+    25: "Home + positive limit (forward)",
+    26: "Home + positive limit (forward)",
+    27: "Home + negative limit (reverse)",
+    28: "Home + negative limit (reverse)",
+    29: "Home + negative limit (reverse)",
+    30: "Home + negative limit (reverse)",
+    37: "Blocking detection (forward)",
+    38: "Blocking detection (reverse)",
 }
 
 
 class LimitSwitchDiagnostics:
-    """限位开关诊断工具"""
+    """Limit switch diagnostic tool"""
 
     def __init__(self, port: str, slave_id: int):
         self.port = port
@@ -127,22 +127,22 @@ class LimitSwitchDiagnostics:
         self.serial: Optional[SerialPort] = None
 
     def connect(self) -> bool:
-        """连接到驱动器"""
+        """Connect to the driver"""
         try:
             self.serial = SerialPort(port=self.port, baudrate=115200, timeout=0.5)
             self.serial.open()
             self.client = ModbusClient(serial_port=self.serial)
 
-            # 验证通信
+            # Verify communication
             status = self.client.read_register(self.slave_id, Reg.STATUS_WORD)
-            logger.info(f"连接成功, 状态字: 0x{status:04X}")
+            logger.info(f"Connected successfully, status word: 0x{status:04X}")
             return True
         except Exception as e:
-            logger.error(f"连接失败: {e}")
+            logger.error(f"Connection failed: {e}")
             return False
 
     def disconnect(self):
-        """断开连接"""
+        """Disconnect"""
         if self.serial:
             self.serial.close()
 
@@ -150,7 +150,7 @@ class LimitSwitchDiagnostics:
         return self.client.read_register(self.slave_id, address)
 
     def _read_register_32bit(self, address: int, signed: bool = False) -> int:
-        """读取 32 位寄存器 (大端序)"""
+        """Read a 32-bit register (big-endian)"""
         values = self.client.read_holding_registers(self.slave_id, address, 2)
         value = (values[0] << 16) | values[1]
         if signed and value >= 0x80000000:
@@ -158,9 +158,9 @@ class LimitSwitchDiagnostics:
         return value
 
     def diagnose_di_config(self) -> Dict:
-        """诊断 DI 配置"""
+        """Diagnose DI configuration"""
         print("\n" + "=" * 60)
-        print("数字输入 (DI) 配置")
+        print("Digital input (DI) configuration")
         print("=" * 60)
 
         di_configs = []
@@ -175,8 +175,8 @@ class LimitSwitchDiagnostics:
                 func = self._read_register(func_reg)
                 logic = self._read_register(logic_reg)
 
-                func_name = DI_FUNCTIONS.get(func, f"未知({func})")
-                logic_name = DI_LOGIC.get(logic, f"未知({logic})")
+                func_name = DI_FUNCTIONS.get(func, f"Unknown({func})")
+                logic_name = DI_LOGIC.get(logic, f"Unknown({logic})")
 
                 di_configs.append({
                     "di": f"DI{i}",
@@ -186,9 +186,9 @@ class LimitSwitchDiagnostics:
                     "logic_name": logic_name,
                 })
 
-                print(f"  DI{i}: 功能={func} ({func_name}), 逻辑={logic} ({logic_name})")
+                print(f"  DI{i}: function={func} ({func_name}), logic={logic} ({logic_name})")
 
-                # 检查限位开关配置
+                # Check limit switch configuration
                 if func == 14:
                     limit_switches["positive"] = f"DI{i}"
                 elif func == 15:
@@ -197,122 +197,122 @@ class LimitSwitchDiagnostics:
                     limit_switches["home"] = f"DI{i}"
 
             except Exception as e:
-                print(f"  DI{i}: 读取失败 - {e}")
+                print(f"  DI{i}: read failed - {e}")
 
         print()
-        print("限位开关配置状态:")
-        print(f"  正限位 (功能14): {limit_switches['positive'] or '未配置'}")
-        print(f"  负限位 (功能15): {limit_switches['negative'] or '未配置'}")
-        print(f"  原点开关 (功能31): {limit_switches['home'] or '未配置'}")
+        print("Limit switch configuration status:")
+        print(f"  Positive limit (function 14): {limit_switches['positive'] or 'Not configured'}")
+        print(f"  Negative limit (function 15): {limit_switches['negative'] or 'Not configured'}")
+        print(f"  Home switch (function 31): {limit_switches['home'] or 'Not configured'}")
 
         return {"di_configs": di_configs, "limit_switches": limit_switches}
 
     def diagnose_di_state(self) -> Dict:
-        """诊断 DI 当前状态"""
+        """Diagnose current DI state"""
         print("\n" + "=" * 60)
-        print("数字输入当前状态")
+        print("Current digital input state")
         print("=" * 60)
 
         try:
             di_state = self._read_register_32bit(Reg.DIGITAL_INPUTS)
-            print(f"  数字输入寄存器 (60FDh): 0x{di_state:08X}")
+            print(f"  Digital input register (60FDh): 0x{di_state:08X}")
             print()
 
-            # 解析各位
-            # 根据 CiA402 标准，60FDh 的位定义:
-            # Bit 0: 负限位
-            # Bit 1: 正限位
-            # Bit 2: 原点开关
+            # Parse individual bits
+            # Per the CiA402 standard, the bit definitions of 60FDh:
+            # Bit 0: negative limit
+            # Bit 1: positive limit
+            # Bit 2: home switch
             signals = {
-                "负限位 (Bit 0)": bool(di_state & 0x0001),
-                "正限位 (Bit 1)": bool(di_state & 0x0002),
-                "原点开关 (Bit 2)": bool(di_state & 0x0004),
+                "Negative limit (Bit 0)": bool(di_state & 0x0001),
+                "Positive limit (Bit 1)": bool(di_state & 0x0002),
+                "Home switch (Bit 2)": bool(di_state & 0x0004),
             }
 
-            print("  信号状态 (根据 CiA402 60FDh 定义):")
+            print("  Signal state (per CiA402 60FDh definition):")
             for name, active in signals.items():
-                status = "触发" if active else "未触发"
+                status = "Triggered" if active else "Not triggered"
                 print(f"    {name}: {status}")
 
             return {"raw": di_state, "signals": signals}
 
         except Exception as e:
-            print(f"  读取失败: {e}")
+            print(f"  Read failed: {e}")
             return {"error": str(e)}
 
     def diagnose_homing_config(self) -> Dict:
-        """诊断回零配置"""
+        """Diagnose homing configuration"""
         print("\n" + "=" * 60)
-        print("回零配置参数")
+        print("Homing configuration parameters")
         print("=" * 60)
 
         config = {}
 
         try:
-            # 回零方式
+            # Homing method
             method = self._read_register(Reg.HOMING_METHOD)
-            method_name = HOMING_METHODS.get(method, f"未知方式({method})")
+            method_name = HOMING_METHODS.get(method, f"Unknown method({method})")
             config["method"] = method
             config["method_name"] = method_name
-            print(f"  回零方式 (6098h): {method} - {method_name}")
+            print(f"  Homing method (6098h): {method} - {method_name}")
 
-            # 回零速度
+            # Homing speeds
             speed_fast = self._read_register_32bit(Reg.HOMING_SPEED_FAST)
             speed_slow = self._read_register_32bit(Reg.HOMING_SPEED_SLOW)
             config["speed_fast"] = speed_fast
             config["speed_slow"] = speed_slow
-            print(f"  回零高速 (6099h:01): {speed_fast} user units/s")
-            print(f"  回零低速 (6099h:02): {speed_slow} user units/s")
+            print(f"  Homing high speed (6099h:01): {speed_fast} user units/s")
+            print(f"  Homing low speed (6099h:02): {speed_slow} user units/s")
 
-            # 回零加速度
+            # Homing acceleration
             accel = self._read_register_32bit(Reg.HOMING_ACCELERATION)
             config["acceleration"] = accel
-            print(f"  回零加速度 (609Ah): {accel} user units/s²")
+            print(f"  Homing acceleration (609Ah): {accel} user units/s²")
 
-            # 原点偏移
+            # Home offset
             offset = self._read_register_32bit(Reg.HOME_OFFSET, signed=True)
             config["offset"] = offset
-            print(f"  原点偏移 (607Ch): {offset} user units")
+            print(f"  Home offset (607Ch): {offset} user units")
 
-            # 堵转回零参数
+            # Blocking homing parameters
             if method in [37, 38]:
                 print()
-                print("  堵转回零参数:")
+                print("  Blocking homing parameters:")
                 try:
                     torque = self._read_register(Reg.BLOCKING_TORQUE)
                     blocking_time = self._read_register(Reg.BLOCKING_TIME)
                     config["blocking_torque"] = torque
                     config["blocking_time"] = blocking_time
-                    print(f"    堵转转矩 (2007h:13h): {torque} (0.1%)")
-                    print(f"    堵转时间 (2007h:15h): {blocking_time} ms")
+                    print(f"    Blocking torque (2007h:13h): {torque} (0.1%)")
+                    print(f"    Blocking time (2007h:15h): {blocking_time} ms")
                 except Exception as e:
-                    print(f"    读取失败: {e}")
+                    print(f"    Read failed: {e}")
 
         except Exception as e:
-            print(f"  读取失败: {e}")
+            print(f"  Read failed: {e}")
             config["error"] = str(e)
 
         return config
 
     def diagnose_position(self) -> Dict:
-        """诊断当前位置"""
+        """Diagnose current position"""
         print("\n" + "=" * 60)
-        print("当前位置")
+        print("Current position")
         print("=" * 60)
 
         try:
             position = self._read_register_32bit(Reg.POSITION_ACTUAL, signed=True)
-            print(f"  实际位置 (6064h): {position} user units")
-            print(f"  约等于: {position / 10000:.2f} 圈 (假设 10000 脉冲/圈)")
+            print(f"  Actual position (6064h): {position} user units")
+            print(f"  Approximately: {position / 10000:.2f} revolutions (assuming 10000 pulses/rev)")
             return {"position": position}
         except Exception as e:
-            print(f"  读取失败: {e}")
+            print(f"  Read failed: {e}")
             return {"error": str(e)}
 
     def check_safety(self, di_config: Dict, homing_config: Dict) -> List[str]:
-        """检查安全隐患"""
+        """Check for safety hazards"""
         print("\n" + "=" * 60)
-        print("安全检查")
+        print("Safety check")
         print("=" * 60)
 
         warnings = []
@@ -320,50 +320,50 @@ class LimitSwitchDiagnostics:
         limit_switches = di_config.get("limit_switches", {})
         method = homing_config.get("method", 0)
 
-        # 检查限位开关配置
-        if method in [17, 27, 28, 29, 30]:  # 需要负限位
+        # Check limit switch configuration
+        if method in [17, 27, 28, 29, 30]:  # requires negative limit
             if not limit_switches.get("negative"):
-                warnings.append("回零方式需要负限位开关，但未配置!")
+                warnings.append("Homing method requires a negative limit switch, but none is configured!")
 
-        if method in [18, 23, 24, 25, 26]:  # 需要正限位
+        if method in [18, 23, 24, 25, 26]:  # requires positive limit
             if not limit_switches.get("positive"):
-                warnings.append("回零方式需要正限位开关，但未配置!")
+                warnings.append("Homing method requires a positive limit switch, but none is configured!")
 
-        if method in [19, 20, 21, 22]:  # 需要原点开关
+        if method in [19, 20, 21, 22]:  # requires home switch
             if not limit_switches.get("home"):
-                warnings.append("回零方式需要原点开关，但未配置!")
+                warnings.append("Homing method requires a home switch, but none is configured!")
 
-        if method in [23, 24, 25, 26, 27, 28, 29, 30]:  # 需要原点+限位
+        if method in [23, 24, 25, 26, 27, 28, 29, 30]:  # requires home + limit
             if not limit_switches.get("home"):
-                warnings.append("回零方式需要原点开关，但未配置!")
+                warnings.append("Homing method requires a home switch, but none is configured!")
 
-        # 检查速度
+        # Check speed
         speed_fast = homing_config.get("speed_fast", 0)
         if speed_fast > 100000:  # > 600 RPM
-            warnings.append(f"回零高速过快 ({speed_fast} user units/s)，建议降低")
+            warnings.append(f"Homing high speed too fast ({speed_fast} user units/s), consider reducing it")
 
-        # 堵转回零检查
+        # Blocking homing check
         if method in [37, 38]:
             if not homing_config.get("blocking_torque"):
-                warnings.append("使用堵转回零，但堵转转矩参数未读取")
-            warnings.append("注意: 堵转回零可能导致电机过热或机械损伤")
+                warnings.append("Using blocking homing, but the blocking torque parameter was not read")
+            warnings.append("Note: blocking homing may cause motor overheating or mechanical damage")
 
-        # 打印结果
+        # Print results
         if warnings:
-            print("  发现以下安全隐患:")
+            print("  The following safety hazards were found:")
             for i, w in enumerate(warnings, 1):
                 print(f"    {i}. {w}")
         else:
-            print("  未发现明显安全隐患")
+            print("  No obvious safety hazards found")
 
         return warnings
 
     def monitor_di_state(self, duration: float = 30.0):
-        """实时监控 DI 状态变化"""
+        """Monitor DI state changes in real time"""
         print("\n" + "=" * 60)
-        print(f"实时监控数字输入状态 (持续 {duration} 秒)")
-        print("请手动触发限位开关进行测试...")
-        print("按 Ctrl+C 停止监控")
+        print(f"Real-time monitoring of digital input state (for {duration} seconds)")
+        print("Please manually trigger the limit switches to test...")
+        print("Press Ctrl+C to stop monitoring")
         print("=" * 60)
 
         last_state = None
@@ -376,29 +376,29 @@ class LimitSwitchDiagnostics:
 
                     if di_state != last_state:
                         elapsed = time.time() - start_time
-                        neg_limit = "触发" if di_state & 0x0001 else "---"
-                        pos_limit = "触发" if di_state & 0x0002 else "---"
-                        home_sw = "触发" if di_state & 0x0004 else "---"
+                        neg_limit = "Triggered" if di_state & 0x0001 else "---"
+                        pos_limit = "Triggered" if di_state & 0x0002 else "---"
+                        home_sw = "Triggered" if di_state & 0x0004 else "---"
 
-                        print(f"  [{elapsed:6.2f}s] 0x{di_state:08X} | 负限位:{neg_limit} | 正限位:{pos_limit} | 原点:{home_sw}")
+                        print(f"  [{elapsed:6.2f}s] 0x{di_state:08X} | Neg limit:{neg_limit} | Pos limit:{pos_limit} | Home:{home_sw}")
                         last_state = di_state
 
                     time.sleep(0.05)
 
                 except Exception as e:
-                    print(f"  读取错误: {e}")
+                    print(f"  Read error: {e}")
                     time.sleep(0.5)
 
         except KeyboardInterrupt:
-            print("\n  监控已停止")
+            print("\n  Monitoring stopped")
 
     def run_full_diagnosis(self, monitor: bool = False):
-        """运行完整诊断"""
+        """Run full diagnosis"""
         print("\n" + "=" * 60)
-        print("限位开关与回零配置诊断")
+        print("Limit switch and homing configuration diagnosis")
         print("=" * 60)
-        print(f"串口: {self.port}")
-        print(f"从站地址: 0x{self.slave_id:02X}")
+        print(f"Serial port: {self.port}")
+        print(f"Slave address: 0x{self.slave_id:02X}")
 
         if not self.connect():
             return
@@ -411,26 +411,26 @@ class LimitSwitchDiagnostics:
 
             warnings = self.check_safety(di_config, homing_config)
 
-            # 建议
+            # Recommendations
             print("\n" + "=" * 60)
-            print("建议")
+            print("Recommendations")
             print("=" * 60)
 
             limit_switches = di_config.get("limit_switches", {})
             if not any(limit_switches.values()):
-                print("  1. 当前没有配置任何限位开关")
-                print("     如果使用限位回零，需要先配置 DI 功能:")
-                print("     - 正限位: 写入 14 到 DI 功能寄存器")
-                print("     - 负限位: 写入 15 到 DI 功能寄存器")
-                print("     - 原点: 写入 31 到 DI 功能寄存器")
+                print("  1. No limit switches are currently configured")
+                print("     If using limit-switch homing, configure the DI functions first:")
+                print("     - Positive limit: write 14 to the DI function register")
+                print("     - Negative limit: write 15 to the DI function register")
+                print("     - Home: write 31 to the DI function register")
 
             if warnings:
-                print(f"  2. 发现 {len(warnings)} 个安全隐患，请先解决后再进行回零测试")
+                print(f"  2. Found {len(warnings)} safety hazards; please resolve them before running the homing test")
             else:
-                print("  2. 可以进行回零测试，但请确保:")
-                print("     - 手动验证限位开关能正确触发")
-                print("     - 准备好急停按钮")
-                print("     - 首次使用低速测试")
+                print("  2. Homing test can proceed, but please ensure:")
+                print("     - Manually verify the limit switches trigger correctly")
+                print("     - Have an emergency stop button ready")
+                print("     - Use low speed for the first test")
 
             if monitor:
                 self.monitor_di_state()
@@ -440,10 +440,10 @@ class LimitSwitchDiagnostics:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="限位开关与回零配置诊断")
-    parser.add_argument("--port", default="/dev/ttyUSB0", help="串口设备")
-    parser.add_argument("--slave-id", type=int, default=0x03, help="从站地址")
-    parser.add_argument("--monitor", action="store_true", help="启用实时监控模式")
+    parser = argparse.ArgumentParser(description="Limit switch and homing configuration diagnosis")
+    parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
+    parser.add_argument("--slave-id", type=int, default=0x03, help="Slave address")
+    parser.add_argument("--monitor", action="store_true", help="Enable real-time monitoring mode")
     args = parser.parse_args()
 
     diag = LimitSwitchDiagnostics(args.port, args.slave_id)

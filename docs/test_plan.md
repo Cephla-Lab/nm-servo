@@ -1,134 +1,134 @@
-# NiMotion 伺服电机控制系统 - 硬件集成测试计划
+# NiMotion Servo Motor Control System - Hardware Integration Test Plan
 
-## 文档信息
+## Document Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 项目名称 | NiMotion 伺服电机控制系统 |
-| 文档版本 | 1.0 |
-| 创建日期 | 2026-01-09 |
-| 适用硬件 | XYG321-A 三轴平台 + LMS-C12-24050 伺服电机 |
+| Project Name | NiMotion Servo Motor Control System |
+| Document Version | 1.0 |
+| Creation Date | 2026-01-09 |
+| Applicable Hardware | XYG321-A 3-axis platform + LMS-C12-24050 servo motor |
 
 ---
 
-## 目录
+## Table of Contents
 
-1. [测试概述](#1-测试概述)
-2. [测试环境](#2-测试环境)
-3. [Layer 1: 串口通信测试](#3-layer-1-串口通信测试)
-4. [Layer 2: Modbus RTU 协议测试](#4-layer-2-modbus-rtu-协议测试)
-5. [Layer 3: 电机控制层测试](#5-layer-3-电机控制层测试)
-6. [Layer 4: 高级 API 层测试](#6-layer-4-高级-api-层测试)
-7. [Layer 5: 应用层 (GUI) 测试](#7-layer-5-应用层-gui-测试)
-8. [集成测试](#8-集成测试)
-9. [系统测试](#9-系统测试)
-10. [性能测试](#10-性能测试)
-11. [安全测试](#11-安全测试)
-12. [测试检查清单](#12-测试检查清单)
+1. [Test Overview](#1-test-overview)
+2. [Test Environment](#2-test-environment)
+3. [Layer 1: Serial Communication Tests](#3-layer-1-serial-communication-tests)
+4. [Layer 2: Modbus RTU Protocol Tests](#4-layer-2-modbus-rtu-protocol-tests)
+5. [Layer 3: Motor Control Layer Tests](#5-layer-3-motor-control-layer-tests)
+6. [Layer 4: High-Level API Layer Tests](#6-layer-4-high-level-api-layer-tests)
+7. [Layer 5: Application Layer (GUI) Tests](#7-layer-5-application-layer-gui-tests)
+8. [Integration Tests](#8-integration-tests)
+9. [System Tests](#9-system-tests)
+10. [Performance Tests](#10-performance-tests)
+11. [Safety Tests](#11-safety-tests)
+12. [Test Checklist](#12-test-checklist)
 
 ---
 
-## 1. 测试概述
+## 1. Test Overview
 
-### 1.1 测试目标
+### 1.1 Test Objectives
 
-验证 NiMotion 伺服电机控制系统从底层串口通信到上层 GUI 应用的完整功能链路。
+Verify the complete functional chain of the NiMotion servo motor control system, from low-level serial communication up to the top-level GUI application.
 
-### 1.2 测试策略
+### 1.2 Test Strategy
 
-采用自底向上 (Bottom-Up) 的测试策略：
+A bottom-up test strategy is adopted:
 
 ```
-Layer 5: 应用层 (GUI)          ← 最后测试
+Layer 5: Application Layer (GUI)     ← Tested last
     ↑
-Layer 4: 高级 API (ServoService)
+Layer 4: High-Level API (ServoService)
     ↑
-Layer 3: 电机控制 (Motor, StateMachine)
+Layer 3: Motor Control (Motor, StateMachine)
     ↑
 Layer 2: Modbus RTU (ModbusClient)
     ↑
-Layer 1: 串口通信 (SerialPort)  ← 首先测试
+Layer 1: Serial Communication (SerialPort)  ← Tested first
 ```
 
-### 1.3 测试分类
+### 1.3 Test Categories
 
-| 类型 | 描述 | 是否需要硬件 |
+| Type | Description | Hardware Required |
 |------|------|--------------|
-| 单元测试 | 模块内部逻辑测试 | 否 |
-| 集成测试 | 模块间接口测试 | 是 |
-| 系统测试 | 完整功能验证 | 是 |
-| 性能测试 | 响应时间、吞吐量 | 是 |
+| Unit Tests | Internal module logic tests | No |
+| Integration Tests | Inter-module interface tests | Yes |
+| System Tests | Full functionality verification | Yes |
+| Performance Tests | Response time, throughput | Yes |
 
 ---
 
-## 2. 测试环境
+## 2. Test Environment
 
-### 2.1 硬件要求
+### 2.1 Hardware Requirements
 
-| 设备 | 规格 | 数量 |
+| Device | Specification | Quantity |
 |------|------|------|
-| XYG321-A 三轴平台 | X/Y/Z 轴 | 1 套 |
-| LMS-C12-24050 电机 | X轴: 200W, Y/Z轴: 100W | 3 台 |
-| USB-RS485 转换器 | 支持 115200bps | 1 个 |
-| 24V 直流电源 | ≥10A | 1 台 |
-| 急停按钮 | 常闭触点 | 1 个 |
+| XYG321-A 3-axis platform | X/Y/Z axes | 1 set |
+| LMS-C12-24050 motor | X axis: 200W, Y/Z axes: 100W | 3 units |
+| USB-RS485 converter | Supports 115200bps | 1 |
+| 24V DC power supply | ≥10A | 1 |
+| Emergency stop button | Normally closed contact | 1 |
 
-### 2.2 软件环境
+### 2.2 Software Environment
 
 ```bash
-# 操作系统
+# Operating system
 Linux Ubuntu 22.04+ / Windows 10+
 
-# Python 版本
+# Python version
 Python 3.9+
 
-# 依赖包
+# Dependency packages
 pip install -r requirements.txt
 pip install -r requirements-dev.txt
 ```
 
-### 2.3 通信配置
+### 2.3 Communication Configuration
 
-| 参数 | 值 |
+| Parameter | Value |
 |------|-----|
-| 波特率 | 115200 |
-| 数据位 | 8 |
-| 校验位 | 无 |
-| 停止位 | 1 |
-| 从站地址 | X=1, Y=2, Z=3 |
+| Baud rate | 115200 |
+| Data bits | 8 |
+| Parity | None |
+| Stop bits | 1 |
+| Slave address | X=1, Y=2, Z=3 |
 
-### 2.4 安全注意事项
+### 2.4 Safety Notes
 
-> **警告**: 进行硬件测试前，请确保：
-> - 急停按钮功能正常
-> - 运动范围内无障碍物
-> - 已了解各轴行程限制
-> - 首次测试使用低速设置
+> **Warning**: Before performing hardware tests, ensure that:
+> - The emergency stop button is functioning correctly
+> - There are no obstructions within the range of motion
+> - You understand the stroke limits of each axis
+> - Low-speed settings are used for the first test
 
 ---
 
-## 3. Layer 1: 串口通信测试
+## 3. Layer 1: Serial Communication Tests
 
-### 3.1 测试目标
+### 3.1 Test Objectives
 
-验证底层串口通信功能，确保能够正确打开/关闭串口、发送/接收数据。
+Verify low-level serial communication functionality, ensuring the ability to correctly open/close the serial port and send/receive data.
 
-### 3.2 前置条件
+### 3.2 Preconditions
 
-- USB-RS485 转换器已连接
-- 伺服驱动器已上电
-- 已知串口设备名称 (如 `/dev/ttyUSB0` 或 `COM3`)
+- The USB-RS485 converter is connected
+- The servo drive is powered on
+- The serial device name is known (e.g., `/dev/ttyUSB0` or `COM3`)
 
-### 3.3 测试用例
+### 3.3 Test Cases
 
-#### TC-L1-001: 串口扫描
+#### TC-L1-001: Serial Port Scan
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证系统能够扫描并列出可用串口 |
-| **测试步骤** | 1. 连接 USB-RS485 转换器<br>2. 运行端口扫描<br>3. 检查返回结果 |
-| **预期结果** | 返回包含目标串口的列表 |
-| **测试代码** | 见下方 |
+| **Test Purpose** | Verify that the system can scan and list available serial ports |
+| **Test Steps** | 1. Connect the USB-RS485 converter<br>2. Run the port scan<br>3. Check the returned results |
+| **Expected Result** | Returns a list containing the target serial port |
+| **Test Code** | See below |
 
 ```python
 from servo_service.serial_comm import PortScanner
@@ -137,23 +137,23 @@ def test_port_scanner():
     scanner = PortScanner()
     ports = scanner.scan_ports()
 
-    print("发现的串口:")
+    print("Discovered serial ports:")
     for port in ports:
         print(f"  - {port.device}: {port.description}")
 
-    assert len(ports) > 0, "未发现任何串口"
-    # 检查目标串口是否存在
+    assert len(ports) > 0, "No serial ports found"
+    # Check whether the target serial port exists
     devices = [p.device for p in ports]
     assert "/dev/ttyUSB0" in devices or "COM3" in devices
 ```
 
-#### TC-L1-002: 串口打开/关闭
+#### TC-L1-002: Serial Port Open/Close
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证串口能够正常打开和关闭 |
-| **测试步骤** | 1. 打开串口<br>2. 检查状态<br>3. 关闭串口<br>4. 检查状态 |
-| **预期结果** | 串口状态正确切换 |
+| **Test Purpose** | Verify that the serial port can be opened and closed normally |
+| **Test Steps** | 1. Open the serial port<br>2. Check the state<br>3. Close the serial port<br>4. Check the state |
+| **Expected Result** | The serial port state switches correctly |
 
 ```python
 from servo_service.serial_comm import SerialPort
@@ -161,169 +161,169 @@ from servo_service.serial_comm import SerialPort
 def test_serial_open_close():
     port = SerialPort(port="/dev/ttyUSB0", baudrate=115200)
 
-    # 测试打开
+    # Test open
     assert not port.is_open
     port.open()
     assert port.is_open
-    print(f"串口已打开: {port}")
+    print(f"Serial port opened: {port}")
 
-    # 测试关闭
+    # Test close
     port.close()
     assert not port.is_open
-    print("串口已关闭")
+    print("Serial port closed")
 ```
 
-#### TC-L1-003: 基本数据发送
+#### TC-L1-003: Basic Data Transmission
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证数据能够通过串口发送 |
-| **测试步骤** | 1. 打开串口<br>2. 发送测试数据<br>3. 检查返回字节数 |
-| **预期结果** | 返回正确的发送字节数 |
+| **Test Purpose** | Verify that data can be sent over the serial port |
+| **Test Steps** | 1. Open the serial port<br>2. Send test data<br>3. Check the number of bytes returned |
+| **Expected Result** | Returns the correct number of bytes sent |
 
 ```python
 def test_serial_write():
     with SerialPort(port="/dev/ttyUSB0", baudrate=115200) as port:
-        # 发送 Modbus 读取状态字请求
-        # 从站地址=0x03, 功能码=0x03, 地址=0x0381, 数量=0x0001
+        # Send a Modbus request to read the status word
+        # Slave address=0x03, function code=0x03, address=0x0381, quantity=0x0001
         test_data = bytes([0x03, 0x03, 0x03, 0x81, 0x00, 0x01, 0x54, 0x58])
 
         bytes_written = port.write(test_data)
         assert bytes_written == len(test_data)
-        print(f"发送 {bytes_written} 字节: {test_data.hex()}")
+        print(f"Sent {bytes_written} bytes: {test_data.hex()}")
 ```
 
-#### TC-L1-004: 数据接收
+#### TC-L1-004: Data Reception
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证能够接收从站响应数据 |
-| **测试步骤** | 1. 发送读取请求<br>2. 等待响应<br>3. 验证响应数据 |
-| **预期结果** | 收到有效的 Modbus 响应帧 |
+| **Test Purpose** | Verify that slave response data can be received |
+| **Test Steps** | 1. Send a read request<br>2. Wait for the response<br>3. Validate the response data |
+| **Expected Result** | A valid Modbus response frame is received |
 
 ```python
 def test_serial_read():
     with SerialPort(port="/dev/ttyUSB0", baudrate=115200, timeout=0.5) as port:
-        # 发送读取状态字请求 (Z轴, 地址3)
+        # Send a request to read the status word (Z axis, address 3)
         request = bytes([0x03, 0x03, 0x03, 0x81, 0x00, 0x01, 0x54, 0x58])
         port.write(request)
 
-        # 读取响应 (预期: 从站地址 + 功能码 + 字节数 + 数据 + CRC = 7 字节)
+        # Read the response (expected: slave address + function code + byte count + data + CRC = 7 bytes)
         response = port.read_until(expected_length=7, timeout=0.5)
 
-        print(f"收到响应: {response.hex()}")
-        assert len(response) == 7, f"响应长度错误: {len(response)}"
-        assert response[0] == 0x03, "从站地址不匹配"
-        assert response[1] == 0x03, "功能码不匹配"
+        print(f"Response received: {response.hex()}")
+        assert len(response) == 7, f"Incorrect response length: {len(response)}"
+        assert response[0] == 0x03, "Slave address mismatch"
+        assert response[1] == 0x03, "Function code mismatch"
 ```
 
-#### TC-L1-005: 超时处理
+#### TC-L1-005: Timeout Handling
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证读取超时异常处理 |
-| **测试步骤** | 1. 发送请求到不存在的从站<br>2. 等待超时 |
-| **预期结果** | 抛出 ReadTimeoutError |
+| **Test Purpose** | Verify read timeout exception handling |
+| **Test Steps** | 1. Send a request to a nonexistent slave<br>2. Wait for timeout |
+| **Expected Result** | ReadTimeoutError is raised |
 
 ```python
 from servo_service.serial_comm import ReadTimeoutError
 
 def test_serial_timeout():
     with SerialPort(port="/dev/ttyUSB0", baudrate=115200, timeout=0.5) as port:
-        # 发送请求到不存在的从站地址 (0xFF)
+        # Send a request to a nonexistent slave address (0xFF)
         request = bytes([0xFF, 0x03, 0x03, 0x81, 0x00, 0x01, 0x80, 0x14])
         port.write(request)
 
         try:
             response = port.read_until(expected_length=7, timeout=0.5)
-            assert False, "应该抛出超时异常"
+            assert False, "A timeout exception should have been raised"
         except ReadTimeoutError as e:
-            print(f"正确捕获超时异常: {e}")
+            print(f"Timeout exception correctly caught: {e}")
 ```
 
-#### TC-L1-006: 波特率配置
+#### TC-L1-006: Baud Rate Configuration
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证波特率设置功能 |
-| **测试步骤** | 1. 使用不同波特率尝试通信<br>2. 验证只有正确波特率能通信 |
-| **预期结果** | 只有 115200 能正常通信 |
+| **Test Purpose** | Verify the baud rate setting functionality |
+| **Test Steps** | 1. Attempt communication at different baud rates<br>2. Verify that only the correct baud rate can communicate |
+| **Expected Result** | Only 115200 can communicate normally |
 
 ```python
 def test_baudrate_configuration():
-    # 错误波特率 - 应该无法通信
+    # Wrong baud rate - communication should not be possible
     with SerialPort(port="/dev/ttyUSB0", baudrate=9600, timeout=0.3) as port:
         request = bytes([0x03, 0x03, 0x03, 0x81, 0x00, 0x01, 0x54, 0x58])
         port.write(request)
         response = port.read(7)
-        assert len(response) == 0, "错误波特率不应收到响应"
+        assert len(response) == 0, "No response should be received at the wrong baud rate"
 
-    # 正确波特率 - 应该能通信
+    # Correct baud rate - communication should work
     with SerialPort(port="/dev/ttyUSB0", baudrate=115200, timeout=0.3) as port:
         port.write(request)
         response = port.read_until(7, timeout=0.3)
-        assert len(response) == 7, "正确波特率应收到响应"
-        print("波特率配置测试通过")
+        assert len(response) == 7, "A response should be received at the correct baud rate"
+        print("Baud rate configuration test passed")
 ```
 
-### 3.4 测试结果记录表
+### 3.4 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-L1-001 | 串口扫描 | | □ 通过 □ 失败 | |
-| TC-L1-002 | 串口打开/关闭 | | □ 通过 □ 失败 | |
-| TC-L1-003 | 基本数据发送 | | □ 通过 □ 失败 | |
-| TC-L1-004 | 数据接收 | | □ 通过 □ 失败 | |
-| TC-L1-005 | 超时处理 | | □ 通过 □ 失败 | |
-| TC-L1-006 | 波特率配置 | | □ 通过 □ 失败 | |
+| TC-L1-001 | Serial port scan | | □ Pass □ Fail | |
+| TC-L1-002 | Serial port open/close | | □ Pass □ Fail | |
+| TC-L1-003 | Basic data transmission | | □ Pass □ Fail | |
+| TC-L1-004 | Data reception | | □ Pass □ Fail | |
+| TC-L1-005 | Timeout handling | | □ Pass □ Fail | |
+| TC-L1-006 | Baud rate configuration | | □ Pass □ Fail | |
 
 ---
 
-## 4. Layer 2: Modbus RTU 协议测试
+## 4. Layer 2: Modbus RTU Protocol Tests
 
-### 4.1 测试目标
+### 4.1 Test Objectives
 
-验证 Modbus RTU 协议层的帧构建、CRC 校验、请求/响应处理功能。
+Verify the frame building, CRC checking, and request/response handling functionality of the Modbus RTU protocol layer.
 
-### 4.2 前置条件
+### 4.2 Preconditions
 
-- Layer 1 测试全部通过
-- 串口通信正常
+- All Layer 1 tests have passed
+- Serial communication is working normally
 
-### 4.3 测试用例
+### 4.3 Test Cases
 
-#### TC-L2-001: CRC 校验计算
+#### TC-L2-001: CRC Check Calculation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证 CRC-16 计算正确性 |
-| **测试步骤** | 使用已知数据验证 CRC 计算 |
-| **预期结果** | CRC 值与标准值匹配 |
+| **Test Purpose** | Verify the correctness of CRC-16 calculation |
+| **Test Steps** | Verify CRC calculation using known data |
+| **Expected Result** | The CRC value matches the standard value |
 
 ```python
 from servo_service.modbus_rtu import calculate_crc, verify_crc, append_crc
 
 def test_crc_calculation():
-    # 标准测试向量: 从站=0x01, FC=0x03, 地址=0x0000, 数量=0x0001
+    # Standard test vector: slave=0x01, FC=0x03, address=0x0000, quantity=0x0001
     data = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
 
     crc = calculate_crc(data)
-    print(f"CRC 值: 0x{crc:04X}")
-    assert crc == 0x0A84, f"CRC 计算错误: 0x{crc:04X}"
+    print(f"CRC value: 0x{crc:04X}")
+    assert crc == 0x0A84, f"CRC calculation error: 0x{crc:04X}"
 
-    # 验证追加 CRC 后的帧
+    # Verify the frame after appending the CRC
     frame = append_crc(data)
-    assert verify_crc(frame), "CRC 验证失败"
-    print("CRC 校验测试通过")
+    assert verify_crc(frame), "CRC verification failed"
+    print("CRC check test passed")
 ```
 
-#### TC-L2-002: 读取保持寄存器 (FC=0x03)
+#### TC-L2-002: Read Holding Registers (FC=0x03)
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证读取保持寄存器功能 |
-| **测试步骤** | 1. 构建读取请求<br>2. 发送并接收响应<br>3. 解析响应数据 |
-| **预期结果** | 正确读取状态字寄存器值 |
+| **Test Purpose** | Verify the read holding registers functionality |
+| **Test Steps** | 1. Build a read request<br>2. Send it and receive the response<br>3. Parse the response data |
+| **Expected Result** | The status word register value is read correctly |
 
 ```python
 from servo_service.modbus_rtu import ModbusClient
@@ -333,7 +333,7 @@ def test_read_holding_registers():
     client.connect(port="/dev/ttyUSB0", baudrate=115200)
 
     try:
-        # 读取 Z 轴 (从站3) 状态字 (地址 0x0381)
+        # Read the status word (address 0x0381) of the Z axis (slave 3)
         values = client.read_holding_registers(
             slave_id=3,
             start_address=0x0381,
@@ -341,23 +341,23 @@ def test_read_holding_registers():
         )
 
         status_word = values[0]
-        print(f"状态字: 0x{status_word:04X}")
+        print(f"Status word: 0x{status_word:04X}")
 
-        # 状态字应该是有效值
+        # The status word should be a valid value
         assert 0x0000 <= status_word <= 0xFFFF
-        print("读取保持寄存器测试通过")
+        print("Read holding registers test passed")
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L2-003: 读取输入寄存器 (FC=0x04)
+#### TC-L2-003: Read Input Registers (FC=0x04)
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证读取输入寄存器功能 |
-| **测试步骤** | 读取实际位置值 |
-| **预期结果** | 返回有效的位置数据 |
+| **Test Purpose** | Verify the read input registers functionality |
+| **Test Steps** | Read the actual position value |
+| **Expected Result** | Valid position data is returned |
 
 ```python
 def test_read_input_registers():
@@ -365,7 +365,7 @@ def test_read_input_registers():
     client.connect(port="/dev/ttyUSB0", baudrate=115200)
 
     try:
-        # 读取实际位置 (32位, 2个寄存器)
+        # Read the actual position (32-bit, 2 registers)
         values = client.read_input_registers(
             slave_id=3,
             start_address=0x03A7,  # POSITION_ACTUAL_VALUE
@@ -373,19 +373,19 @@ def test_read_input_registers():
         )
 
         position = (values[0] << 16) | values[1]
-        print(f"实际位置: {position} pulses")
+        print(f"Actual position: {position} pulses")
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L2-004: 写入单个寄存器 (FC=0x06)
+#### TC-L2-004: Write Single Register (FC=0x06)
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证写入单个寄存器功能 |
-| **测试步骤** | 1. 写入操作模式寄存器<br>2. 读回验证 |
-| **预期结果** | 写入值与读回值一致 |
+| **Test Purpose** | Verify the write single register functionality |
+| **Test Steps** | 1. Write the operation mode register<br>2. Read back to verify |
+| **Expected Result** | The written value matches the read-back value |
 
 ```python
 def test_write_single_register():
@@ -393,31 +393,31 @@ def test_write_single_register():
     client.connect(port="/dev/ttyUSB0", baudrate=115200)
 
     try:
-        # 写入操作模式 (6060h -> 0x03C3)
-        # 模式 1 = 轮廓位置模式
+        # Write the operation mode (6060h -> 0x03C3)
+        # Mode 1 = Profile Position Mode
         client.write_single_register(
             slave_id=3,
             address=0x03C3,
             value=1
         )
-        print("写入操作模式: 1 (PP)")
+        print("Wrote operation mode: 1 (PP)")
 
-        # 读回验证
-        values = client.read_holding_registers(3, 0x03C4, 1)  # 模式显示
-        print(f"读回操作模式: {values[0]}")
-        # 注意: 模式显示可能需要一点时间更新
+        # Read back to verify
+        values = client.read_holding_registers(3, 0x03C4, 1)  # Mode display
+        print(f"Read-back operation mode: {values[0]}")
+        # Note: The mode display may take a little time to update
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L2-005: 写入多个寄存器 (FC=0x10)
+#### TC-L2-005: Write Multiple Registers (FC=0x10)
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证写入多个寄存器功能 |
-| **测试步骤** | 写入 32 位目标位置 (2个寄存器) |
-| **预期结果** | 写入成功，无异常 |
+| **Test Purpose** | Verify the write multiple registers functionality |
+| **Test Steps** | Write a 32-bit target position (2 registers) |
+| **Expected Result** | Write succeeds with no exceptions |
 
 ```python
 def test_write_multiple_registers():
@@ -425,7 +425,7 @@ def test_write_multiple_registers():
     client.connect(port="/dev/ttyUSB0", baudrate=115200)
 
     try:
-        # 写入目标位置 (32位 = 2个寄存器)
+        # Write the target position (32-bit = 2 registers)
         target_position = 10000  # 10000 pulses
         high_word = (target_position >> 16) & 0xFFFF
         low_word = target_position & 0xFFFF
@@ -435,19 +435,19 @@ def test_write_multiple_registers():
             start_address=0x03BD,  # TARGET_POSITION
             values=[high_word, low_word]
         )
-        print(f"写入目标位置: {target_position} pulses")
+        print(f"Wrote target position: {target_position} pulses")
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L2-006: Modbus 异常响应处理
+#### TC-L2-006: Modbus Exception Response Handling
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证异常响应处理 |
-| **测试步骤** | 读取无效寄存器地址 |
-| **预期结果** | 捕获 ModbusExceptionResponse |
+| **Test Purpose** | Verify exception response handling |
+| **Test Steps** | Read an invalid register address |
+| **Expected Result** | ModbusExceptionResponse is caught |
 
 ```python
 from servo_service.modbus_rtu import ModbusExceptionResponse
@@ -457,81 +457,81 @@ def test_modbus_exception():
     client.connect(port="/dev/ttyUSB0", baudrate=115200)
 
     try:
-        # 读取无效地址
+        # Read an invalid address
         try:
             client.read_holding_registers(
                 slave_id=3,
-                start_address=0xFFFF,  # 无效地址
+                start_address=0xFFFF,  # Invalid address
                 quantity=1
             )
-            assert False, "应该抛出异常"
+            assert False, "An exception should have been raised"
         except ModbusExceptionResponse as e:
-            print(f"正确捕获 Modbus 异常: {e}")
+            print(f"Modbus exception correctly caught: {e}")
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L2-007: 通信重试机制
+#### TC-L2-007: Communication Retry Mechanism
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证通信失败重试机制 |
-| **测试步骤** | 1. 设置较短超时<br>2. 验证重试次数 |
-| **预期结果** | 重试后能恢复通信 |
+| **Test Purpose** | Verify the communication failure retry mechanism |
+| **Test Steps** | 1. Set a short timeout<br>2. Verify the number of retries |
+| **Expected Result** | Communication recovers after retries |
 
 ```python
 def test_retry_mechanism():
     import logging
     logging.basicConfig(level=logging.DEBUG)
 
-    client = ModbusClient(timeout=0.05, retries=3)  # 很短的超时
+    client = ModbusClient(timeout=0.05, retries=3)  # Very short timeout
     client.connect(port="/dev/ttyUSB0", baudrate=115200)
 
     try:
-        # 这可能需要重试
+        # This may require retries
         values = client.read_holding_registers(3, 0x0381, 1)
-        print(f"经过重试后成功读取: 0x{values[0]:04X}")
+        print(f"Read succeeded after retries: 0x{values[0]:04X}")
 
     finally:
         client.disconnect()
 ```
 
-### 4.4 测试结果记录表
+### 4.4 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-L2-001 | CRC 校验计算 | | □ 通过 □ 失败 | |
-| TC-L2-002 | 读取保持寄存器 | | □ 通过 □ 失败 | |
-| TC-L2-003 | 读取输入寄存器 | | □ 通过 □ 失败 | |
-| TC-L2-004 | 写入单个寄存器 | | □ 通过 □ 失败 | |
-| TC-L2-005 | 写入多个寄存器 | | □ 通过 □ 失败 | |
-| TC-L2-006 | 异常响应处理 | | □ 通过 □ 失败 | |
-| TC-L2-007 | 通信重试机制 | | □ 通过 □ 失败 | |
+| TC-L2-001 | CRC check calculation | | □ Pass □ Fail | |
+| TC-L2-002 | Read holding registers | | □ Pass □ Fail | |
+| TC-L2-003 | Read input registers | | □ Pass □ Fail | |
+| TC-L2-004 | Write single register | | □ Pass □ Fail | |
+| TC-L2-005 | Write multiple registers | | □ Pass □ Fail | |
+| TC-L2-006 | Exception response handling | | □ Pass □ Fail | |
+| TC-L2-007 | Communication retry mechanism | | □ Pass □ Fail | |
 
 ---
 
-## 5. Layer 3: 电机控制层测试
+## 5. Layer 3: Motor Control Layer Tests
 
-### 5.1 测试目标
+### 5.1 Test Objectives
 
-验证 CiA402 状态机、电机使能/禁用、运动控制等核心功能。
+Verify core functionality such as the CiA402 state machine, motor enable/disable, and motion control.
 
-### 5.2 前置条件
+### 5.2 Preconditions
 
-- Layer 1, 2 测试全部通过
-- 电机已正确接线
-- 急停按钮就绪
+- All Layer 1 and Layer 2 tests have passed
+- The motor is correctly wired
+- The emergency stop button is ready
 
-### 5.3 测试用例
+### 5.3 Test Cases
 
-#### TC-L3-001: 读取驱动器状态
+#### TC-L3-001: Read Drive State
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证状态字解析功能 |
-| **测试步骤** | 读取并解析状态字 |
-| **预期结果** | 正确识别驱动器状态 |
+| **Test Purpose** | Verify the status word parsing functionality |
+| **Test Steps** | Read and parse the status word |
+| **Expected Result** | The drive state is correctly identified |
 
 ```python
 from servo_service.modbus_rtu import ModbusClient
@@ -545,25 +545,25 @@ def test_read_drive_state():
         motor = Motor(modbus_client=client, slave_id=3)
 
         state = motor.get_state()
-        print(f"驱动器状态: {state.value}")
+        print(f"Drive state: {state.value}")
 
-        # 验证状态有效性
-        assert state in DriveState, f"无效状态: {state}"
+        # Verify state validity
+        assert state in DriveState, f"Invalid state: {state}"
 
-        # 上电后通常是 SWITCH_ON_DISABLED 状态
-        print(f"状态名称: {state.name}")
+        # After power-on, the state is usually SWITCH_ON_DISABLED
+        print(f"State name: {state.name}")
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L3-002: 读取完整电机状态
+#### TC-L3-002: Read Full Motor Status
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证完整状态读取 |
-| **测试步骤** | 获取 MotorStatus 对象 |
-| **预期结果** | 返回有效的状态数据 |
+| **Test Purpose** | Verify full status reading |
+| **Test Steps** | Get the MotorStatus object |
+| **Expected Result** | Valid status data is returned |
 
 ```python
 def test_read_motor_status():
@@ -574,30 +574,30 @@ def test_read_motor_status():
         motor = Motor(modbus_client=client, slave_id=3)
         status = motor.get_status()
 
-        print("=== 电机状态 ===")
-        print(f"  驱动器状态: {status.state.value}")
-        print(f"  状态字: 0x{status.status_word:04X}")
-        print(f"  当前位置: {status.position} pulses")
-        print(f"  当前速度: {status.velocity}")
-        print(f"  当前转矩: {status.torque}")
-        print(f"  操作模式: {status.operation_mode}")
-        print(f"  目标到达: {status.is_target_reached}")
-        print(f"  故障: {status.is_fault}")
-        print(f"  错误码: 0x{status.error_code:04X}")
+        print("=== Motor Status ===")
+        print(f"  Drive state: {status.state.value}")
+        print(f"  Status word: 0x{status.status_word:04X}")
+        print(f"  Current position: {status.position} pulses")
+        print(f"  Current velocity: {status.velocity}")
+        print(f"  Current torque: {status.torque}")
+        print(f"  Operation mode: {status.operation_mode}")
+        print(f"  Target reached: {status.is_target_reached}")
+        print(f"  Fault: {status.is_fault}")
+        print(f"  Error code: 0x{status.error_code:04X}")
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L3-003: 电机使能
+#### TC-L3-003: Motor Enable
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证电机使能流程 |
-| **测试步骤** | 执行使能操作，观察状态转换 |
-| **预期结果** | 成功进入 OPERATION_ENABLED 状态 |
+| **Test Purpose** | Verify the motor enable procedure |
+| **Test Steps** | Perform the enable operation and observe the state transitions |
+| **Expected Result** | Successfully enters the OPERATION_ENABLED state |
 
-> **警告**: 使能后电机可能会抱死，请确保轴可以自由移动或有足够力矩
+> **Warning**: After enabling, the motor may lock. Ensure the axis can move freely or that there is sufficient torque.
 
 ```python
 def test_motor_enable():
@@ -607,30 +607,30 @@ def test_motor_enable():
     try:
         motor = Motor(modbus_client=client, slave_id=3)
 
-        print(f"使能前状态: {motor.get_state().value}")
+        print(f"State before enable: {motor.get_state().value}")
 
-        # 使能电机
+        # Enable the motor
         motor.enable(timeout=5.0)
 
         state = motor.get_state()
-        print(f"使能后状态: {state.value}")
+        print(f"State after enable: {state.value}")
         assert state == DriveState.OPERATION_ENABLED
 
-        print("电机使能测试通过")
+        print("Motor enable test passed")
 
     finally:
-        # 确保禁用电机
+        # Ensure the motor is disabled
         motor.disable()
         client.disconnect()
 ```
 
-#### TC-L3-004: 电机禁用
+#### TC-L3-004: Motor Disable
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证电机禁用功能 |
-| **测试步骤** | 使能后执行禁用 |
-| **预期结果** | 成功进入 SWITCHED_ON 状态 |
+| **Test Purpose** | Verify the motor disable functionality |
+| **Test Steps** | Disable after enabling |
+| **Expected Result** | Successfully enters the SWITCHED_ON state |
 
 ```python
 def test_motor_disable():
@@ -640,27 +640,27 @@ def test_motor_disable():
     try:
         motor = Motor(modbus_client=client, slave_id=3)
 
-        # 先使能
+        # Enable first
         motor.enable()
         assert motor.get_state() == DriveState.OPERATION_ENABLED
 
-        # 禁用
+        # Disable
         motor.disable()
         state = motor.get_state()
-        print(f"禁用后状态: {state.value}")
+        print(f"State after disable: {state.value}")
         assert state == DriveState.SWITCHED_ON
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L3-005: 快速停止
+#### TC-L3-005: Quick Stop
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证快速停止功能 |
-| **测试步骤** | 使能后执行快速停止 |
-| **预期结果** | 进入 QUICK_STOP_ACTIVE 状态 |
+| **Test Purpose** | Verify the quick stop functionality |
+| **Test Steps** | Perform a quick stop after enabling |
+| **Expected Result** | Enters the QUICK_STOP_ACTIVE state |
 
 ```python
 def test_quick_stop():
@@ -671,29 +671,29 @@ def test_quick_stop():
         motor = Motor(modbus_client=client, slave_id=3)
 
         motor.enable()
-        print("电机已使能")
+        print("Motor enabled")
 
-        # 快速停止
+        # Quick stop
         motor.quick_stop()
 
         import time
         time.sleep(0.1)
 
         state = motor.get_state()
-        print(f"快速停止后状态: {state.value}")
-        # 状态可能是 QUICK_STOP_ACTIVE 或 SWITCH_ON_DISABLED
+        print(f"State after quick stop: {state.value}")
+        # The state may be QUICK_STOP_ACTIVE or SWITCH_ON_DISABLED
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L3-006: 故障复位
+#### TC-L3-006: Fault Reset
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证故障复位功能 |
-| **测试步骤** | 模拟故障后执行复位 |
-| **预期结果** | 成功清除故障 |
+| **Test Purpose** | Verify the fault reset functionality |
+| **Test Steps** | Perform a reset after simulating a fault |
+| **Expected Result** | The fault is cleared successfully |
 
 ```python
 def test_fault_reset():
@@ -705,28 +705,28 @@ def test_fault_reset():
 
         state = motor.get_state()
         if state == DriveState.FAULT:
-            print("检测到故障状态，执行复位")
+            print("Fault state detected, performing reset")
             motor.fault_reset()
 
             state = motor.get_state()
-            print(f"复位后状态: {state.value}")
+            print(f"State after reset: {state.value}")
             assert state != DriveState.FAULT
         else:
-            print(f"当前状态: {state.value} (无故障，跳过测试)")
+            print(f"Current state: {state.value} (no fault, skipping test)")
 
     finally:
         client.disconnect()
 ```
 
-#### TC-L3-007: 绝对位置移动
+#### TC-L3-007: Absolute Position Move
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证绝对位置移动功能 |
-| **测试步骤** | 移动到指定位置 |
-| **预期结果** | 电机移动到目标位置 |
+| **Test Purpose** | Verify the absolute position move functionality |
+| **Test Steps** | Move to a specified position |
+| **Expected Result** | The motor moves to the target position |
 
-> **警告**: 确保目标位置在安全范围内
+> **Warning**: Ensure the target position is within the safe range.
 
 ```python
 def test_absolute_move():
@@ -736,39 +736,39 @@ def test_absolute_move():
     try:
         motor = Motor(modbus_client=client, slave_id=3)
 
-        # 使能
+        # Enable
         motor.enable()
 
-        # 设置低速以确保安全
-        motor.set_profile_velocity(10000)  # 较低速度
+        # Set a low speed to ensure safety
+        motor.set_profile_velocity(10000)  # Lower speed
 
-        # 读取当前位置
+        # Read the current position
         start_pos = motor.read_position()
-        print(f"起始位置: {start_pos}")
+        print(f"Start position: {start_pos}")
 
-        # 移动到目标位置 (小距离测试)
+        # Move to the target position (small distance test)
         target_pos = start_pos + 1000
         motor.move_absolute(target_pos, wait=True, timeout=10.0)
 
-        # 验证位置
+        # Verify the position
         end_pos = motor.read_position()
-        print(f"结束位置: {end_pos}")
+        print(f"End position: {end_pos}")
 
         error = abs(end_pos - target_pos)
-        assert error < 10, f"位置误差过大: {error}"
+        assert error < 10, f"Position error too large: {error}"
 
     finally:
         motor.disable()
         client.disconnect()
 ```
 
-#### TC-L3-008: 相对位置移动
+#### TC-L3-008: Relative Position Move
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证相对位置移动功能 |
-| **测试步骤** | 执行相对移动 |
-| **预期结果** | 移动指定距离 |
+| **Test Purpose** | Verify the relative position move functionality |
+| **Test Steps** | Perform a relative move |
+| **Expected Result** | Moves the specified distance |
 
 ```python
 def test_relative_move():
@@ -781,18 +781,18 @@ def test_relative_move():
         motor.set_profile_velocity(10000)
 
         start_pos = motor.read_position()
-        print(f"起始位置: {start_pos}")
+        print(f"Start position: {start_pos}")
 
-        # 相对移动 500 pulses
+        # Relative move of 500 pulses
         distance = 500
         motor.move_relative(distance, wait=True, timeout=10.0)
 
         end_pos = motor.read_position()
-        print(f"结束位置: {end_pos}")
+        print(f"End position: {end_pos}")
 
         actual_distance = end_pos - start_pos
         error = abs(actual_distance - distance)
-        print(f"实际移动: {actual_distance}, 误差: {error}")
+        print(f"Actual movement: {actual_distance}, error: {error}")
         assert error < 10
 
     finally:
@@ -800,13 +800,13 @@ def test_relative_move():
         client.disconnect()
 ```
 
-#### TC-L3-009: 速度模式运行
+#### TC-L3-009: Velocity Mode Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证速度模式 (点动) |
-| **测试步骤** | 以指定速度运行一段时间后停止 |
-| **预期结果** | 电机按指定速度运行 |
+| **Test Purpose** | Verify velocity mode (jogging) |
+| **Test Steps** | Run at a specified speed for a period, then stop |
+| **Expected Result** | The motor runs at the specified speed |
 
 ```python
 import time
@@ -819,37 +819,37 @@ def test_velocity_mode():
         motor = Motor(modbus_client=client, slave_id=3)
         motor.enable()
 
-        # 以较低速度运行
+        # Run at a lower speed
         velocity = 5000  # pulses/s
         motor.run_velocity(velocity)
 
-        print(f"速度模式运行: {velocity} pulses/s")
+        print(f"Velocity mode running: {velocity} pulses/s")
 
-        # 运行 1 秒
+        # Run for 1 second
         time.sleep(1.0)
 
-        # 读取实际速度
+        # Read the actual velocity
         actual_vel = motor.read_velocity()
-        print(f"实际速度: {actual_vel}")
+        print(f"Actual velocity: {actual_vel}")
 
-        # 停止
+        # Stop
         motor.stop()
-        print("已停止")
+        print("Stopped")
 
     finally:
         motor.disable()
         client.disconnect()
 ```
 
-#### TC-L3-010: 回零操作
+#### TC-L3-010: Homing Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证回零功能 |
-| **测试步骤** | 执行回零操作 |
-| **预期结果** | 成功完成回零 |
+| **Test Purpose** | Verify the homing functionality |
+| **Test Steps** | Perform a homing operation |
+| **Expected Result** | Homing completes successfully |
 
-> **警告**: 回零会移动电机到机械原点，确保行程内无障碍
+> **Warning**: Homing moves the motor to the mechanical origin. Ensure there are no obstructions within the stroke.
 
 ```python
 from servo_service.motor_control import HomingMethod
@@ -862,62 +862,62 @@ def test_homing():
         motor = Motor(modbus_client=client, slave_id=3)
         motor.enable()
 
-        # 设置回零速度
+        # Set homing speeds
         motor.set_homing_speeds(
-            high_speed=10000,   # 搜索开关速度
-            low_speed=2000,     # 搜索零点速度
+            high_speed=10000,   # Switch search speed
+            low_speed=2000,     # Zero point search speed
             acceleration=5000
         )
 
-        print("开始回零...")
+        print("Starting homing...")
         motor.home(method=HomingMethod.NEGATIVE_LIMIT_SWITCH, wait=True, timeout=60.0)
 
-        print("回零完成")
+        print("Homing complete")
         position = motor.read_position()
-        print(f"回零后位置: {position}")
+        print(f"Position after homing: {position}")
 
     finally:
         motor.disable()
         client.disconnect()
 ```
 
-### 5.4 测试结果记录表
+### 5.4 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-L3-001 | 读取驱动器状态 | | □ 通过 □ 失败 | |
-| TC-L3-002 | 读取完整状态 | | □ 通过 □ 失败 | |
-| TC-L3-003 | 电机使能 | | □ 通过 □ 失败 | |
-| TC-L3-004 | 电机禁用 | | □ 通过 □ 失败 | |
-| TC-L3-005 | 快速停止 | | □ 通过 □ 失败 | |
-| TC-L3-006 | 故障复位 | | □ 通过 □ 失败 | |
-| TC-L3-007 | 绝对位置移动 | | □ 通过 □ 失败 | |
-| TC-L3-008 | 相对位置移动 | | □ 通过 □ 失败 | |
-| TC-L3-009 | 速度模式运行 | | □ 通过 □ 失败 | |
-| TC-L3-010 | 回零操作 | | □ 通过 □ 失败 | |
+| TC-L3-001 | Read drive state | | □ Pass □ Fail | |
+| TC-L3-002 | Read full status | | □ Pass □ Fail | |
+| TC-L3-003 | Motor enable | | □ Pass □ Fail | |
+| TC-L3-004 | Motor disable | | □ Pass □ Fail | |
+| TC-L3-005 | Quick stop | | □ Pass □ Fail | |
+| TC-L3-006 | Fault reset | | □ Pass □ Fail | |
+| TC-L3-007 | Absolute position move | | □ Pass □ Fail | |
+| TC-L3-008 | Relative position move | | □ Pass □ Fail | |
+| TC-L3-009 | Velocity mode operation | | □ Pass □ Fail | |
+| TC-L3-010 | Homing operation | | □ Pass □ Fail | |
 
 ---
 
-## 6. Layer 4: 高级 API 层测试
+## 6. Layer 4: High-Level API Layer Tests
 
-### 6.1 测试目标
+### 6.1 Test Objectives
 
-验证 ServoService 高级 API，包括单位转换、多轴管理、安全检查等功能。
+Verify the ServoService high-level API, including unit conversion, multi-axis management, and safety checks.
 
-### 6.2 前置条件
+### 6.2 Preconditions
 
-- Layer 1-3 测试全部通过
-- 了解各轴行程范围
+- All Layer 1-3 tests have passed
+- The stroke range of each axis is understood
 
-### 6.3 测试用例
+### 6.3 Test Cases
 
-#### TC-L4-001: 连接管理
+#### TC-L4-001: Connection Management
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证 ServoService 连接功能 |
-| **测试步骤** | 连接、断开伺服系统 |
-| **预期结果** | 正确管理连接状态 |
+| **Test Purpose** | Verify the ServoService connection functionality |
+| **Test Steps** | Connect and disconnect the servo system |
+| **Expected Result** | The connection state is managed correctly |
 
 ```python
 from servo_service import ServoService
@@ -929,86 +929,86 @@ def test_service_connection():
 
     service.connect(port="/dev/ttyUSB0", baudrate=115200)
     assert service.is_connected
-    print("服务已连接")
+    print("Service connected")
 
     service.disconnect()
     assert not service.is_connected
-    print("服务已断开")
+    print("Service disconnected")
 ```
 
-#### TC-L4-002: 上下文管理器
+#### TC-L4-002: Context Manager
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证 with 语句使用 |
-| **预期结果** | 退出时自动断开 |
+| **Test Purpose** | Verify usage of the with statement |
+| **Expected Result** | Automatically disconnects on exit |
 
 ```python
 def test_context_manager():
     with ServoService(port="/dev/ttyUSB0") as service:
         assert service.is_connected
-        print(f"连接状态: {service}")
+        print(f"Connection state: {service}")
 
-    # 退出后应自动断开
-    print("已自动断开")
+    # Should automatically disconnect after exit
+    print("Automatically disconnected")
 ```
 
-#### TC-L4-003: 轴选择
+#### TC-L4-003: Axis Selection
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证多轴选择功能 |
-| **测试步骤** | 切换不同轴并验证 |
-| **预期结果** | 正确切换当前轴 |
+| **Test Purpose** | Verify the multi-axis selection functionality |
+| **Test Steps** | Switch between different axes and verify |
+| **Expected Result** | The current axis switches correctly |
 
 ```python
 from servo_service import AxisName
 
 def test_axis_selection():
     with ServoService(port="/dev/ttyUSB0") as service:
-        # 默认是 Z 轴
+        # Default is the Z axis
         assert service.current_axis == AxisName.Z
 
-        # 切换到 X 轴
+        # Switch to the X axis
         service.current_axis = AxisName.X
         assert service.current_axis == AxisName.X
 
-        # 切换到 Y 轴
+        # Switch to the Y axis
         service.current_axis = AxisName.Y
         assert service.current_axis == AxisName.Y
 
-        print("轴选择测试通过")
+        print("Axis selection test passed")
 ```
 
-#### TC-L4-004: 获取轴状态
+#### TC-L4-004: Get Axis Status
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证轴状态获取 |
-| **预期结果** | 返回正确的状态数据 |
+| **Test Purpose** | Verify axis status retrieval |
+| **Expected Result** | Correct status data is returned |
 
 ```python
 def test_axis_status():
     with ServoService(port="/dev/ttyUSB0") as service:
-        # 获取所有轴状态
+        # Get the status of all axes
         all_status = service.get_all_axis_status()
 
         for axis, status in all_status.items():
-            print(f"=== {axis.value} 轴 ===")
-            print(f"  连接: {status.connected}")
-            print(f"  状态: {status.state.value}")
-            print(f"  位置: {status.position_mm:.3f} mm")
-            print(f"  速度: {status.velocity_mm_s:.3f} mm/s")
-            print(f"  使能: {status.is_enabled}")
-            print(f"  故障: {status.is_fault}")
+            print(f"=== {axis.value} axis ===")
+            print(f"  Connected: {status.connected}")
+            print(f"  State: {status.state.value}")
+            print(f"  Position: {status.position_mm:.3f} mm")
+            print(f"  Velocity: {status.velocity_mm_s:.3f} mm/s")
+            print(f"  Enabled: {status.is_enabled}")
+            print(f"  Fault: {status.is_fault}")
 ```
 
-#### TC-L4-005: 单位转换 - 位置
+#### TC-L4-005: Unit Conversion - Position
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证 mm 到 pulses 转换 |
-| **预期结果** | 转换结果正确 |
+| **Test Purpose** | Verify mm to pulses conversion |
+| **Expected Result** | The conversion result is correct |
 
 ```python
 def test_position_unit_conversion():
@@ -1016,22 +1016,22 @@ def test_position_unit_conversion():
         service.current_axis = AxisName.Z
         config = service.get_axis_config()
 
-        # 测试转换
+        # Test conversion
         test_mm = 10.0
         pulses = config.mm_to_pulses(test_mm)
         back_mm = config.pulses_to_mm(pulses)
 
         print(f"{test_mm} mm -> {pulses} pulses -> {back_mm} mm")
 
-        assert abs(back_mm - test_mm) < 0.001, "转换误差过大"
+        assert abs(back_mm - test_mm) < 0.001, "Conversion error too large"
 ```
 
-#### TC-L4-006: 移动到位置 (mm)
+#### TC-L4-006: Move to Position (mm)
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证以 mm 为单位的移动 |
-| **预期结果** | 移动到正确位置 |
+| **Test Purpose** | Verify movement in units of mm |
+| **Expected Result** | Moves to the correct position |
 
 ```python
 def test_move_to_mm():
@@ -1039,30 +1039,30 @@ def test_move_to_mm():
         service.current_axis = AxisName.Z
         service.enable()
 
-        # 获取当前位置
+        # Get the current position
         start_pos = service.get_position()
-        print(f"起始位置: {start_pos:.3f} mm")
+        print(f"Start position: {start_pos:.3f} mm")
 
-        # 移动 5mm
+        # Move 5mm
         target_pos = start_pos + 5.0
         service.move_to(target_pos, velocity_mm_s=50.0)
 
         end_pos = service.get_position()
-        print(f"结束位置: {end_pos:.3f} mm")
+        print(f"End position: {end_pos:.3f} mm")
 
         error = abs(end_pos - target_pos)
-        print(f"位置误差: {error:.3f} mm")
-        assert error < 0.1, f"位置误差过大: {error}"
+        print(f"Position error: {error:.3f} mm")
+        assert error < 0.1, f"Position error too large: {error}"
 
         service.disable()
 ```
 
-#### TC-L4-007: 相对移动 (mm)
+#### TC-L4-007: Relative Move (mm)
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证以 mm 为单位的相对移动 |
-| **预期结果** | 移动正确距离 |
+| **Test Purpose** | Verify relative movement in units of mm |
+| **Expected Result** | Moves the correct distance |
 
 ```python
 def test_move_by_mm():
@@ -1072,25 +1072,25 @@ def test_move_by_mm():
 
         start_pos = service.get_position()
 
-        # 相对移动 3mm
+        # Relative move of 3mm
         distance = 3.0
         service.move_by(distance, velocity_mm_s=50.0)
 
         end_pos = service.get_position()
         actual_distance = end_pos - start_pos
 
-        print(f"目标距离: {distance} mm, 实际距离: {actual_distance:.3f} mm")
+        print(f"Target distance: {distance} mm, actual distance: {actual_distance:.3f} mm")
         assert abs(actual_distance - distance) < 0.1
 
         service.disable()
 ```
 
-#### TC-L4-008: 点动控制
+#### TC-L4-008: Jog Control
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证点动功能 |
-| **预期结果** | 以指定速度运行 |
+| **Test Purpose** | Verify the jog functionality |
+| **Expected Result** | Runs at the specified speed |
 
 ```python
 import time
@@ -1100,31 +1100,31 @@ def test_jog():
         service.current_axis = AxisName.Z
         service.enable()
 
-        # 正向点动
+        # Forward jog
         service.jog(velocity_mm_s=20.0)
-        print("正向点动 20 mm/s")
+        print("Forward jog 20 mm/s")
         time.sleep(0.5)
 
-        # 停止
+        # Stop
         service.stop()
-        print("停止")
+        print("Stop")
         time.sleep(0.2)
 
-        # 反向点动
+        # Reverse jog
         service.jog(velocity_mm_s=-20.0)
-        print("反向点动 -20 mm/s")
+        print("Reverse jog -20 mm/s")
         time.sleep(0.5)
 
         service.stop()
         service.disable()
 ```
 
-#### TC-L4-009: 行程限制检查
+#### TC-L4-009: Stroke Limit Check
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证软件行程限制 |
-| **预期结果** | 超出行程时报错 |
+| **Test Purpose** | Verify the software stroke limits |
+| **Expected Result** | An error is raised when exceeding the stroke |
 
 ```python
 def test_stroke_limit():
@@ -1132,431 +1132,431 @@ def test_stroke_limit():
         service.current_axis = AxisName.Z
         config = service.get_axis_config()
 
-        print(f"Z轴行程: {config.stroke_min} - {config.stroke_max} mm")
+        print(f"Z-axis stroke: {config.stroke_min} - {config.stroke_max} mm")
 
-        # 尝试移动到超出范围的位置
+        # Try to move to a position outside the range
         try:
             service.enable()
             service.move_to(config.stroke_max + 10.0)
-            assert False, "应该抛出异常"
+            assert False, "An exception should have been raised"
         except ValueError as e:
-            print(f"正确捕获行程限制: {e}")
+            print(f"Stroke limit correctly caught: {e}")
         finally:
             service.disable()
 ```
 
-#### TC-L4-010: 多轴操作
+#### TC-L4-010: Multi-Axis Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证多轴切换操作 |
-| **预期结果** | 各轴独立控制正常 |
+| **Test Purpose** | Verify multi-axis switching operations |
+| **Expected Result** | Each axis is controlled independently and correctly |
 
 ```python
 def test_multi_axis():
     with ServoService(port="/dev/ttyUSB0") as service:
-        # 获取所有轴状态
+        # Get the status of all axes
         for axis in [AxisName.X, AxisName.Y, AxisName.Z]:
             service.current_axis = axis
             status = service.get_axis_status()
-            print(f"{axis.value}轴: 位置={status.position_mm:.2f}mm, 状态={status.state.value}")
+            print(f"{axis.value} axis: position={status.position_mm:.2f}mm, state={status.state.value}")
 
-        # 分别使能各轴
+        # Enable each axis individually
         for axis in [AxisName.X, AxisName.Y, AxisName.Z]:
             service.enable(axis)
-            print(f"{axis.value}轴已使能")
+            print(f"{axis.value} axis enabled")
 
-        # 禁用所有轴
+        # Disable all axes
         service.disable_all()
-        print("所有轴已禁用")
+        print("All axes disabled")
 ```
 
-#### TC-L4-011: 电机参数初始化
+#### TC-L4-011: Motor Parameter Initialization
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证电机参数初始化功能 |
-| **测试步骤** | 1. 连接电机<br>2. 调用 initialize_motor_parameters()<br>3. 验证参数已写入驱动器 |
-| **预期结果** | 回零超时、DI配置、堵转参数正确写入 |
+| **Test Purpose** | Verify the motor parameter initialization functionality |
+| **Test Steps** | 1. Connect the motor<br>2. Call initialize_motor_parameters()<br>3. Verify the parameters have been written to the drive |
+| **Expected Result** | Homing timeout, DI configuration, and blocking parameters are written correctly |
 
-> **重要**: 回零超时参数默认值为 0ms，会导致回零立即超时，必须初始化为合理值 (如 60000ms)
+> **Important**: The homing timeout parameter defaults to 0ms, which causes homing to time out instantly. It must be initialized to a reasonable value (e.g., 60000ms).
 
 ```python
 def test_motor_initialization():
     with ServoService(port="/dev/ttyUSB0") as service:
         service.current_axis = AxisName.Z
 
-        # 执行初始化
+        # Perform initialization
         service.initialize_motor_parameters()
 
-        # 验证参数
+        # Verify parameters
         motor = service.get_motor()
         modbus = service.get_modbus_client()
         slave_id = 3
 
-        # 验证回零超时 (应为 60000ms)
+        # Verify homing timeout (should be 60000ms)
         timeout = modbus.read_register(slave_id, 0x012E)
-        print(f"回零超时: {timeout}ms")
-        assert timeout == 60000, f"回零超时错误: {timeout}"
+        print(f"Homing timeout: {timeout}ms")
+        assert timeout == 60000, f"Homing timeout error: {timeout}"
 
-        # 验证 DI2 (负限位)
+        # Verify DI2 (negative limit)
         di2_func = modbus.read_register(slave_id, 0x00D7)
-        assert di2_func == 15, f"DI2功能错误: {di2_func}"
+        assert di2_func == 15, f"DI2 function error: {di2_func}"
 
-        # 验证 DI3 (正限位)
+        # Verify DI3 (positive limit)
         di3_func = modbus.read_register(slave_id, 0x00D9)
-        assert di3_func == 14, f"DI3功能错误: {di3_func}"
+        assert di3_func == 14, f"DI3 function error: {di3_func}"
 
-        print("电机参数初始化测试通过")
+        print("Motor parameter initialization test passed")
 ```
 
-**测试脚本:**
+**Test script:**
 ```bash
 python3 tests/integration/test_motor_initialization.py --axis Z
 ```
 
-### 6.4 测试结果记录表
+### 6.4 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-L4-001 | 连接管理 | | □ 通过 □ 失败 | |
-| TC-L4-002 | 上下文管理器 | | □ 通过 □ 失败 | |
-| TC-L4-003 | 轴选择 | | □ 通过 □ 失败 | |
-| TC-L4-004 | 获取轴状态 | | □ 通过 □ 失败 | |
-| TC-L4-005 | 单位转换 | | □ 通过 □ 失败 | |
-| TC-L4-006 | 移动到位置 | | □ 通过 □ 失败 | |
-| TC-L4-007 | 相对移动 | | □ 通过 □ 失败 | |
-| TC-L4-008 | 点动控制 | | □ 通过 □ 失败 | |
-| TC-L4-009 | 行程限制检查 | | □ 通过 □ 失败 | |
-| TC-L4-010 | 多轴操作 | | □ 通过 □ 失败 | |
+| TC-L4-001 | Connection management | | □ Pass □ Fail | |
+| TC-L4-002 | Context manager | | □ Pass □ Fail | |
+| TC-L4-003 | Axis selection | | □ Pass □ Fail | |
+| TC-L4-004 | Get axis status | | □ Pass □ Fail | |
+| TC-L4-005 | Unit conversion | | □ Pass □ Fail | |
+| TC-L4-006 | Move to position | | □ Pass □ Fail | |
+| TC-L4-007 | Relative move | | □ Pass □ Fail | |
+| TC-L4-008 | Jog control | | □ Pass □ Fail | |
+| TC-L4-009 | Stroke limit check | | □ Pass □ Fail | |
+| TC-L4-010 | Multi-axis operation | | □ Pass □ Fail | |
 
 ---
 
-## 7. Layer 5: 应用层 (GUI) 测试
+## 7. Layer 5: Application Layer (GUI) Tests
 
-### 7.1 测试目标
+### 7.1 Test Objectives
 
-验证 PyQt5 GUI 应用的功能完整性和用户交互。
+Verify the functional completeness and user interaction of the PyQt5 GUI application.
 
-### 7.2 前置条件
+### 7.2 Preconditions
 
-- Layer 1-4 测试全部通过
-- 显示器正常
-- PyQt5 已安装
+- All Layer 1-4 tests have passed
+- The display is working normally
+- PyQt5 is installed
 
-### 7.3 测试用例
+### 7.3 Test Cases
 
-#### TC-L5-001: 应用启动
+#### TC-L5-001: Application Startup
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证 GUI 应用能正常启动 |
-| **测试步骤** | 运行 `python app/main.py` |
-| **预期结果** | 主窗口正常显示 |
+| **Test Purpose** | Verify that the GUI application can start normally |
+| **Test Steps** | Run `python app/main.py` |
+| **Expected Result** | The main window displays normally |
 
 ```bash
-# 启动命令
+# Startup command
 python app/main.py
 ```
 
-**检查项:**
-- [ ] 主窗口正常显示
-- [ ] 窗口标题正确
-- [ ] 所有面板正常加载
-- [ ] 无错误消息
+**Checklist:**
+- [ ] The main window displays normally
+- [ ] The window title is correct
+- [ ] All panels load normally
+- [ ] No error messages
 
-#### TC-L5-002: 串口连接面板
+#### TC-L5-002: Serial Connection Panel
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 查看串口下拉列表 | 显示可用串口 |
-| 2. 点击"刷新"按钮 | 更新串口列表 |
-| 3. 选择目标串口 | 串口被选中 |
-| 4. 选择波特率 | 默认 115200 |
-| 5. 点击"连接"按钮 | 状态变为已连接 |
-| 6. 点击"断开"按钮 | 状态变为已断开 |
+| 1. View the serial port dropdown list | Displays available serial ports |
+| 2. Click the "Refresh" button | Updates the serial port list |
+| 3. Select the target serial port | The serial port is selected |
+| 4. Select the baud rate | Default 115200 |
+| 5. Click the "Connect" button | The state changes to connected |
+| 6. Click the "Disconnect" button | The state changes to disconnected |
 
-#### TC-L5-003: 轴选择面板
+#### TC-L5-003: Axis Selection Panel
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 查看轴选择区域 | 显示 X/Y/Z 三个选项 |
-| 2. 默认选中 Z 轴 | Z 轴被选中 |
-| 3. 点击 X 轴 | 切换到 X 轴，显示 X 轴信息 |
-| 4. 点击 Y 轴 | 切换到 Y 轴，显示 Y 轴信息 |
-| 5. 检查轴信息显示 | 显示从站地址、型号、行程等 |
+| 1. View the axis selection area | Displays the X/Y/Z options |
+| 2. The Z axis is selected by default | The Z axis is selected |
+| 3. Click the X axis | Switches to the X axis, displays X axis information |
+| 4. Click the Y axis | Switches to the Y axis, displays Y axis information |
+| 5. Check the axis information display | Displays slave address, model, stroke, etc. |
 
-#### TC-L5-004: 状态监控面板
+#### TC-L5-004: Status Monitoring Panel
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 连接后查看状态 | 状态定时刷新 |
-| 2. 检查位置显示 | 显示当前位置 (mm) |
-| 3. 检查速度显示 | 显示当前速度 (mm/s) |
-| 4. 检查状态指示灯 | 正确显示使能/故障/回零/到位状态 |
-| 5. 检查行程进度条 | 正确显示当前位置相对行程 |
+| 1. View the status after connecting | The status refreshes periodically |
+| 2. Check the position display | Displays the current position (mm) |
+| 3. Check the velocity display | Displays the current velocity (mm/s) |
+| 4. Check the status indicators | Correctly displays enable/fault/homing/target-reached status |
+| 5. Check the stroke progress bar | Correctly displays the current position relative to the stroke |
 
-#### TC-L5-005: 运动控制面板 - 使能/禁用
+#### TC-L5-005: Motion Control Panel - Enable/Disable
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 点击"使能"按钮 | 电机使能，指示灯变绿 |
-| 2. 点击"禁用"按钮 | 电机禁用，指示灯变灰 |
-| 3. 点击"急停"按钮 | 电机快速停止 |
-| 4. 如有故障，点击"复位" | 故障清除 |
+| 1. Click the "Enable" button | The motor is enabled, the indicator turns green |
+| 2. Click the "Disable" button | The motor is disabled, the indicator turns gray |
+| 3. Click the "Emergency Stop" button | The motor quickly stops |
+| 4. If there is a fault, click "Reset" | The fault is cleared |
 
-#### TC-L5-006: 运动控制面板 - 点动
+#### TC-L5-006: Motion Control Panel - Jog
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 使能电机 | 电机已使能 |
-| 2. 设置点动速度 | 速度值更新 |
-| 3. 按住"正向"按钮 | 电机正向移动 |
-| 4. 释放按钮 | 电机停止 |
-| 5. 按住"反向"按钮 | 电机反向移动 |
-| 6. 释放按钮 | 电机停止 |
+| 1. Enable the motor | The motor is enabled |
+| 2. Set the jog speed | The speed value is updated |
+| 3. Press and hold the "Forward" button | The motor moves forward |
+| 4. Release the button | The motor stops |
+| 5. Press and hold the "Reverse" button | The motor moves in reverse |
+| 6. Release the button | The motor stops |
 
-#### TC-L5-007: 运动控制面板 - 位置移动
+#### TC-L5-007: Motion Control Panel - Position Move
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 输入目标位置 | 位置值被接受 |
-| 2. 设置移动速度 | 速度值更新 |
-| 3. 点击"移动到"按钮 | 电机移动到目标位置 |
-| 4. 输入相对距离 | 距离值被接受 |
-| 5. 点击"相对移动"按钮 | 电机移动指定距离 |
+| 1. Enter the target position | The position value is accepted |
+| 2. Set the move speed | The speed value is updated |
+| 3. Click the "Move To" button | The motor moves to the target position |
+| 4. Enter the relative distance | The distance value is accepted |
+| 5. Click the "Relative Move" button | The motor moves the specified distance |
 
-#### TC-L5-008: 运动控制面板 - 回零
+#### TC-L5-008: Motion Control Panel - Homing
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 选择回零方式 | 回零方式被选中 |
-| 2. 点击"开始回零"按钮 | 电机开始回零 |
-| 3. 等待回零完成 | 回零指示灯变绿 |
-| 4. 点击"设为原点"按钮 | 当前位置设为 0 |
+| 1. Select the homing method | The homing method is selected |
+| 2. Click the "Start Homing" button | The motor starts homing |
+| 3. Wait for homing to complete | The homing indicator turns green |
+| 4. Click the "Set as Origin" button | The current position is set to 0 |
 
-#### TC-L5-009: 参数设置面板
+#### TC-L5-009: Parameter Settings Panel
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 输入速度参数 | 参数值被接受 |
-| 2. 输入加速度参数 | 参数值被接受 |
-| 3. 输入减速度参数 | 参数值被接受 |
-| 4. 点击"应用"按钮 | 参数写入电机 |
-| 5. 点击"读取"按钮 | 显示当前参数值 |
+| 1. Enter the velocity parameter | The parameter value is accepted |
+| 2. Enter the acceleration parameter | The parameter value is accepted |
+| 3. Enter the deceleration parameter | The parameter value is accepted |
+| 4. Click the "Apply" button | The parameters are written to the motor |
+| 5. Click the "Read" button | Displays the current parameter values |
 
-#### TC-L5-010: 菜单功能
+#### TC-L5-010: Menu Functions
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 文件 → 退出 | 应用正常退出 |
-| 2. 帮助 → 关于 | 显示关于对话框 |
+| 1. File → Exit | The application exits normally |
+| 2. Help → About | Displays the About dialog |
 
-#### TC-L5-011: 视图切换
+#### TC-L5-011: View Switching
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 默认视图 | 显示电机控制视图 |
-| 2. 点击 视图 → Modbus 调试 | 切换到 Modbus 调试视图 |
-| 3. 按 Ctrl+1 | 切换到电机控制视图 |
-| 4. 按 Ctrl+2 | 切换到 Modbus 调试视图 |
-| 5. 左侧面板在两个视图中 | 连接面板、轴选择面板、状态面板保持显示 |
-| 6. 状态栏更新 | 显示当前视图名称 |
+| 1. Default view | Displays the Motor Control view |
+| 2. Click View → Modbus Debug | Switches to the Modbus Debug view |
+| 3. Press Ctrl+1 | Switches to the Motor Control view |
+| 4. Press Ctrl+2 | Switches to the Modbus Debug view |
+| 5. Left panels across both views | The connection panel, axis selection panel, and status panel remain displayed |
+| 6. Status bar update | Displays the current view name |
 
-#### TC-L5-012: Modbus 调试面板 - 快捷操作
+#### TC-L5-012: Modbus Debug Panel - Quick Actions
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 连接电机后切换到 Modbus 调试视图 | 调试面板可用 |
-| 2. 点击"状态字"快捷按钮 | 读取并显示状态字值 |
-| 3. 点击"位置"快捷按钮 | 读取并显示 32 位位置值 |
-| 4. 点击"速度"快捷按钮 | 读取并显示 32 位速度值 |
-| 5. 点击"错误码"快捷按钮 | 读取并显示错误码 |
-| 6. 修改从站地址 | 读取目标从站的寄存器 |
+| 1. Switch to the Modbus Debug view after connecting the motor | The debug panel is available |
+| 2. Click the "Status Word" quick button | Reads and displays the status word value |
+| 3. Click the "Position" quick button | Reads and displays the 32-bit position value |
+| 4. Click the "Velocity" quick button | Reads and displays the 32-bit velocity value |
+| 5. Click the "Error Code" quick button | Reads and displays the error code |
+| 6. Change the slave address | Reads the registers of the target slave |
 
-#### TC-L5-013: Modbus 调试面板 - 手动发送
+#### TC-L5-013: Modbus Debug Panel - Manual Send
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 选择功能码 0x03 (读保持寄存器) | 功能码选中 |
-| 2. 输入起始地址 0x0381 | 地址输入正确 |
-| 3. 输入数量 1 | 数量输入正确 |
-| 4. 查看帧预览 | 显示完整的 Modbus 帧 (含 CRC) |
-| 5. 点击"发送"按钮 | 发送请求并显示响应 |
-| 6. 选择功能码 0x06 (写单寄存器) | 功能码切换 |
-| 7. 输入地址和数据 | 输入正确 |
-| 8. 点击"发送"按钮 | 写入成功并显示响应 |
+| 1. Select function code 0x03 (read holding registers) | The function code is selected |
+| 2. Enter start address 0x0381 | The address is entered correctly |
+| 3. Enter quantity 1 | The quantity is entered correctly |
+| 4. View the frame preview | Displays the complete Modbus frame (including CRC) |
+| 5. Click the "Send" button | Sends the request and displays the response |
+| 6. Select function code 0x06 (write single register) | The function code switches |
+| 7. Enter the address and data | Entered correctly |
+| 8. Click the "Send" button | Write succeeds and the response is displayed |
 
-#### TC-L5-014: Modbus 调试面板 - 通信日志
+#### TC-L5-014: Modbus Debug Panel - Communication Log
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 执行读取操作 | 日志显示 TX 帧 (蓝色) |
-| 2. 收到响应 | 日志显示 RX 帧 (绿色) |
-| 3. 发送到无效地址 | 日志显示错误 (红色) |
-| 4. 点击"清空"按钮 | 日志清空 |
-| 5. 检查时间戳 | 每条日志带时间戳 |
-| 6. 检查帧解析 | 显示寄存器名称和数值 |
+| 1. Perform a read operation | The log displays the TX frame (blue) |
+| 2. Receive the response | The log displays the RX frame (green) |
+| 3. Send to an invalid address | The log displays the error (red) |
+| 4. Click the "Clear" button | The log is cleared |
+| 5. Check the timestamps | Each log entry has a timestamp |
+| 6. Check the frame parsing | Displays the register names and values |
 
-#### TC-L5-015: Modbus 调试面板 - 统计信息
+#### TC-L5-015: Modbus Debug Panel - Statistics
 
-| 测试步骤 | 预期结果 |
+| Test Steps | Expected Result |
 |----------|----------|
-| 1. 执行多次读取操作 | 发送计数增加 |
-| 2. 收到响应 | 接收计数增加 |
-| 3. 模拟通信错误 | 错误计数增加 |
-| 4. 检查成功率 | 显示正确的成功率百分比 |
+| 1. Perform multiple read operations | The send count increases |
+| 2. Receive responses | The receive count increases |
+| 3. Simulate a communication error | The error count increases |
+| 4. Check the success rate | Displays the correct success rate percentage |
 
-### 7.4 测试结果记录表
+### 7.4 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-L5-001 | 应用启动 | | □ 通过 □ 失败 | |
-| TC-L5-002 | 串口连接面板 | | □ 通过 □ 失败 | |
-| TC-L5-003 | 轴选择面板 | | □ 通过 □ 失败 | |
-| TC-L5-004 | 状态监控面板 | | □ 通过 □ 失败 | |
-| TC-L5-005 | 使能/禁用 | | □ 通过 □ 失败 | |
-| TC-L5-006 | 点动控制 | | □ 通过 □ 失败 | |
-| TC-L5-007 | 位置移动 | | □ 通过 □ 失败 | |
-| TC-L5-008 | 回零操作 | | □ 通过 □ 失败 | |
-| TC-L5-009 | 参数设置 | | □ 通过 □ 失败 | |
-| TC-L5-010 | 菜单功能 | | □ 通过 □ 失败 | |
-| TC-L5-011 | 视图切换 | | □ 通过 □ 失败 | |
-| TC-L5-012 | Modbus 快捷操作 | | □ 通过 □ 失败 | |
-| TC-L5-013 | Modbus 手动发送 | | □ 通过 □ 失败 | |
-| TC-L5-014 | Modbus 通信日志 | | □ 通过 □ 失败 | |
-| TC-L5-015 | Modbus 统计信息 | | □ 通过 □ 失败 | |
+| TC-L5-001 | Application startup | | □ Pass □ Fail | |
+| TC-L5-002 | Serial connection panel | | □ Pass □ Fail | |
+| TC-L5-003 | Axis selection panel | | □ Pass □ Fail | |
+| TC-L5-004 | Status monitoring panel | | □ Pass □ Fail | |
+| TC-L5-005 | Enable/disable | | □ Pass □ Fail | |
+| TC-L5-006 | Jog control | | □ Pass □ Fail | |
+| TC-L5-007 | Position move | | □ Pass □ Fail | |
+| TC-L5-008 | Homing operation | | □ Pass □ Fail | |
+| TC-L5-009 | Parameter settings | | □ Pass □ Fail | |
+| TC-L5-010 | Menu functions | | □ Pass □ Fail | |
+| TC-L5-011 | View switching | | □ Pass □ Fail | |
+| TC-L5-012 | Modbus quick actions | | □ Pass □ Fail | |
+| TC-L5-013 | Modbus manual send | | □ Pass □ Fail | |
+| TC-L5-014 | Modbus communication log | | □ Pass □ Fail | |
+| TC-L5-015 | Modbus statistics | | □ Pass □ Fail | |
 
 ---
 
-## 8. 集成测试
+## 8. Integration Tests
 
-### 8.1 测试目标
+### 8.1 Test Objectives
 
-验证各层之间的接口和数据流是否正确。
+Verify that the interfaces and data flows between the layers are correct.
 
-### 8.2 测试用例
+### 8.2 Test Cases
 
-#### TC-INT-001: 完整通信链路
+#### TC-INT-001: Complete Communication Chain
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证 GUI → Service → Motor → Modbus → Serial 完整链路 |
-| **测试步骤** | 通过 GUI 执行操作，验证底层通信 |
-| **预期结果** | 数据正确传递到电机 |
+| **Test Purpose** | Verify the complete GUI → Service → Motor → Modbus → Serial chain |
+| **Test Steps** | Perform operations via the GUI and verify the low-level communication |
+| **Expected Result** | Data is correctly passed to the motor |
 
 ```python
 import logging
 logging.basicConfig(level=logging.DEBUG)
 
-# 通过 DEBUG 日志观察完整通信链路
+# Observe the complete communication chain via DEBUG logging
 ```
 
-#### TC-INT-002: 多轴协同
+#### TC-INT-002: Multi-Axis Coordination
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证多轴依次操作 |
-| **测试步骤** | 依次操作 X/Y/Z 轴 |
-| **预期结果** | 各轴独立正常工作 |
+| **Test Purpose** | Verify sequential multi-axis operations |
+| **Test Steps** | Operate the X/Y/Z axes in sequence |
+| **Expected Result** | Each axis works independently and correctly |
 
 ```python
 def test_multi_axis_coordination():
     with ServoService(port="/dev/ttyUSB0") as service:
-        # 依次使能各轴
+        # Enable each axis in sequence
         for axis in [AxisName.X, AxisName.Y, AxisName.Z]:
             service.enable(axis)
 
-        # 依次移动各轴
+        # Move each axis in sequence
         for axis in [AxisName.X, AxisName.Y, AxisName.Z]:
             service.current_axis = axis
             pos = service.get_position()
             service.move_to(pos + 5.0, velocity_mm_s=50.0)
 
-        # 禁用所有轴
+        # Disable all axes
         service.disable_all()
 ```
 
-#### TC-INT-003: 异常恢复
+#### TC-INT-003: Exception Recovery
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证故障后的恢复流程 |
-| **测试步骤** | 触发故障 → 复位 → 恢复操作 |
-| **预期结果** | 系统正常恢复 |
+| **Test Purpose** | Verify the recovery procedure after a fault |
+| **Test Steps** | Trigger a fault → reset → resume operation |
+| **Expected Result** | The system recovers normally |
 
-#### TC-INT-004: 连接中断恢复
+#### TC-INT-004: Connection Interruption Recovery
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证通信中断后的处理 |
-| **测试步骤** | 拔插 USB 线 → 重新连接 |
-| **预期结果** | 正确处理断开，可重新连接 |
+| **Test Purpose** | Verify handling after a communication interruption |
+| **Test Steps** | Unplug and replug the USB cable → reconnect |
+| **Expected Result** | Disconnection is handled correctly and reconnection is possible |
 
-### 8.3 测试结果记录表
+### 8.3 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-INT-001 | 完整通信链路 | | □ 通过 □ 失败 | |
-| TC-INT-002 | 多轴协同 | | □ 通过 □ 失败 | |
-| TC-INT-003 | 异常恢复 | | □ 通过 □ 失败 | |
-| TC-INT-004 | 连接中断恢复 | | □ 通过 □ 失败 | |
+| TC-INT-001 | Complete communication chain | | □ Pass □ Fail | |
+| TC-INT-002 | Multi-axis coordination | | □ Pass □ Fail | |
+| TC-INT-003 | Exception recovery | | □ Pass □ Fail | |
+| TC-INT-004 | Connection interruption recovery | | □ Pass □ Fail | |
 
 ---
 
-## 9. 系统测试
+## 9. System Tests
 
-### 9.1 测试目标
+### 9.1 Test Objectives
 
-验证系统在实际工作条件下的完整功能。
+Verify the complete functionality of the system under actual working conditions.
 
-### 9.2 测试用例
+### 9.2 Test Cases
 
-#### TC-SYS-001: 完整工作流程
+#### TC-SYS-001: Complete Workflow
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证典型工作流程 |
-| **测试步骤** | 连接 → 使能 → 回零 → 移动 → 禁用 → 断开 |
-| **预期结果** | 完整流程正常执行 |
+| **Test Purpose** | Verify a typical workflow |
+| **Test Steps** | Connect → enable → home → move → disable → disconnect |
+| **Expected Result** | The complete workflow executes normally |
 
 ```python
 def test_complete_workflow():
-    """完整工作流程测试"""
+    """Complete workflow test"""
     with ServoService(port="/dev/ttyUSB0") as service:
-        # 1. 使能 Z 轴
+        # 1. Enable the Z axis
         service.current_axis = AxisName.Z
         service.enable()
-        print("Z轴已使能")
+        print("Z axis enabled")
 
-        # 2. 执行回零
+        # 2. Perform homing
         service.home()
-        print("回零完成")
+        print("Homing complete")
 
-        # 3. 移动到多个位置
+        # 3. Move to multiple positions
         positions = [10.0, 30.0, 20.0, 0.0]
         for pos in positions:
             service.move_to(pos, velocity_mm_s=100.0)
-            print(f"移动到 {pos}mm")
+            print(f"Moved to {pos}mm")
 
-        # 4. 禁用
+        # 4. Disable
         service.disable()
-        print("已禁用")
+        print("Disabled")
 ```
 
-#### TC-SYS-002: 长时间运行
+#### TC-SYS-002: Long-Running Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证系统稳定性 |
-| **测试步骤** | 连续运行 1 小时，重复执行移动 |
-| **预期结果** | 无错误、无内存泄漏 |
+| **Test Purpose** | Verify system stability |
+| **Test Steps** | Run continuously for 1 hour, repeatedly performing moves |
+| **Expected Result** | No errors, no memory leaks |
 
 ```python
 import time
 
 def test_long_running():
-    """长时间运行测试"""
+    """Long-running operation test"""
     with ServoService(port="/dev/ttyUSB0") as service:
         service.enable()
         service.home()
@@ -1564,61 +1564,61 @@ def test_long_running():
         start_time = time.time()
         cycle_count = 0
 
-        while time.time() - start_time < 3600:  # 1 小时
-            # 往返移动
+        while time.time() - start_time < 3600:  # 1 hour
+            # Back-and-forth movement
             service.move_to(10.0, velocity_mm_s=100.0)
             service.move_to(0.0, velocity_mm_s=100.0)
 
             cycle_count += 1
             if cycle_count % 100 == 0:
-                print(f"已完成 {cycle_count} 个循环")
+                print(f"Completed {cycle_count} cycles")
 
-        print(f"测试完成，共 {cycle_count} 个循环")
+        print(f"Test complete, {cycle_count} cycles total")
         service.disable()
 ```
 
-#### TC-SYS-003: 边界条件
+#### TC-SYS-003: Boundary Conditions
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证行程边界行为 |
-| **测试步骤** | 移动到行程边界位置 |
-| **预期结果** | 边界位置可达，限位正常 |
+| **Test Purpose** | Verify stroke boundary behavior |
+| **Test Steps** | Move to the stroke boundary positions |
+| **Expected Result** | The boundary positions are reachable and the limits work normally |
 
-#### TC-SYS-004: 急停功能
+#### TC-SYS-004: Emergency Stop Functionality
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证急停响应 |
-| **测试步骤** | 运动中触发急停 |
-| **预期结果** | 立即停止，可恢复 |
+| **Test Purpose** | Verify the emergency stop response |
+| **Test Steps** | Trigger the emergency stop during motion |
+| **Expected Result** | Stops immediately and can recover |
 
-### 9.3 测试结果记录表
+### 9.3 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-SYS-001 | 完整工作流程 | | □ 通过 □ 失败 | |
-| TC-SYS-002 | 长时间运行 | | □ 通过 □ 失败 | |
-| TC-SYS-003 | 边界条件 | | □ 通过 □ 失败 | |
-| TC-SYS-004 | 急停功能 | | □ 通过 □ 失败 | |
+| TC-SYS-001 | Complete workflow | | □ Pass □ Fail | |
+| TC-SYS-002 | Long-running operation | | □ Pass □ Fail | |
+| TC-SYS-003 | Boundary conditions | | □ Pass □ Fail | |
+| TC-SYS-004 | Emergency stop functionality | | □ Pass □ Fail | |
 
 ---
 
-## 10. 性能测试
+## 10. Performance Tests
 
-### 10.1 测试目标
+### 10.1 Test Objectives
 
-验证系统性能指标是否满足要求。
+Verify that the system performance metrics meet the requirements.
 
-### 10.2 测试用例
+### 10.2 Test Cases
 
-#### TC-PERF-001: 通信响应时间
+#### TC-PERF-001: Communication Response Time
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 测量 Modbus 请求响应时间 |
-| **测试方法** | 发送 1000 次读取请求，统计响应时间 |
-| **合格标准** | 平均响应时间 < 10ms |
+| **Test Purpose** | Measure the Modbus request-response time |
+| **Test Method** | Send 1000 read requests and measure the response times |
+| **Acceptance Criterion** | Average response time < 10ms |
 
 ```python
 import time
@@ -1633,23 +1633,23 @@ def test_response_time():
         start = time.perf_counter()
         client.read_holding_registers(3, 0x0381, 1)
         end = time.perf_counter()
-        times.append((end - start) * 1000)  # 转换为毫秒
+        times.append((end - start) * 1000)  # Convert to milliseconds
 
-    print(f"平均响应时间: {statistics.mean(times):.2f} ms")
-    print(f"最小响应时间: {min(times):.2f} ms")
-    print(f"最大响应时间: {max(times):.2f} ms")
-    print(f"标准差: {statistics.stdev(times):.2f} ms")
+    print(f"Average response time: {statistics.mean(times):.2f} ms")
+    print(f"Minimum response time: {min(times):.2f} ms")
+    print(f"Maximum response time: {max(times):.2f} ms")
+    print(f"Standard deviation: {statistics.stdev(times):.2f} ms")
 
     client.disconnect()
 ```
 
-#### TC-PERF-002: 状态更新频率
+#### TC-PERF-002: Status Update Rate
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 测量状态读取频率 |
-| **测试方法** | 连续读取状态，统计频率 |
-| **合格标准** | 状态更新 > 50Hz |
+| **Test Purpose** | Measure the status read rate |
+| **Test Method** | Continuously read the status and measure the rate |
+| **Acceptance Criterion** | Status update > 50Hz |
 
 ```python
 def test_status_update_rate():
@@ -1657,22 +1657,22 @@ def test_status_update_rate():
         start = time.perf_counter()
         count = 0
 
-        while time.perf_counter() - start < 10:  # 测试 10 秒
+        while time.perf_counter() - start < 10:  # Test for 10 seconds
             service.get_axis_status()
             count += 1
 
         rate = count / 10
-        print(f"状态更新频率: {rate:.1f} Hz")
-        assert rate > 50, f"更新频率过低: {rate}"
+        print(f"Status update rate: {rate:.1f} Hz")
+        assert rate > 50, f"Update rate too low: {rate}"
 ```
 
-#### TC-PERF-003: 定位精度
+#### TC-PERF-003: Positioning Accuracy
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 测量定位精度 |
-| **测试方法** | 移动到多个位置，测量误差 |
-| **合格标准** | 定位精度 < 0.02mm |
+| **Test Purpose** | Measure positioning accuracy |
+| **Test Method** | Move to multiple positions and measure the errors |
+| **Acceptance Criterion** | Positioning accuracy < 0.02mm |
 
 ```python
 def test_positioning_accuracy():
@@ -1685,26 +1685,26 @@ def test_positioning_accuracy():
 
         for target in targets:
             service.move_to(target, velocity_mm_s=50.0)
-            time.sleep(0.5)  # 等待稳定
+            time.sleep(0.5)  # Wait for settling
             actual = service.get_position()
             error = abs(actual - target)
             errors.append(error)
-            print(f"目标: {target}mm, 实际: {actual:.4f}mm, 误差: {error:.4f}mm")
+            print(f"Target: {target}mm, actual: {actual:.4f}mm, error: {error:.4f}mm")
 
         max_error = max(errors)
         avg_error = sum(errors) / len(errors)
-        print(f"最大误差: {max_error:.4f}mm, 平均误差: {avg_error:.4f}mm")
+        print(f"Maximum error: {max_error:.4f}mm, average error: {avg_error:.4f}mm")
 
         service.disable()
 ```
 
-#### TC-PERF-004: 重复定位精度
+#### TC-PERF-004: Repeatability
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 测量重复定位精度 |
-| **测试方法** | 反复移动到同一位置，测量偏差 |
-| **合格标准** | 重复定位精度 < 0.01mm |
+| **Test Purpose** | Measure repeatability |
+| **Test Method** | Repeatedly move to the same position and measure the deviation |
+| **Acceptance Criterion** | Repeatability < 0.01mm |
 
 ```python
 def test_repeat_accuracy():
@@ -1724,170 +1724,170 @@ def test_repeat_accuracy():
         mean_pos = statistics.mean(positions)
         std_dev = statistics.stdev(positions)
 
-        print(f"平均位置: {mean_pos:.4f}mm")
-        print(f"标准差: {std_dev:.4f}mm")
-        print(f"重复精度 (3σ): {3*std_dev:.4f}mm")
+        print(f"Average position: {mean_pos:.4f}mm")
+        print(f"Standard deviation: {std_dev:.4f}mm")
+        print(f"Repeatability (3σ): {3*std_dev:.4f}mm")
 
         service.disable()
 ```
 
-### 10.3 测试结果记录表
+### 10.3 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 测量值 | 合格标准 | 结果 |
+| Case ID | Test Item | Test Date | Measured Value | Acceptance Criterion | Result |
 |----------|----------|----------|--------|----------|------|
-| TC-PERF-001 | 通信响应时间 | | ms | < 10ms | □ 通过 □ 失败 |
-| TC-PERF-002 | 状态更新频率 | | Hz | > 50Hz | □ 通过 □ 失败 |
-| TC-PERF-003 | 定位精度 | | mm | < 0.02mm | □ 通过 □ 失败 |
-| TC-PERF-004 | 重复定位精度 | | mm | < 0.01mm | □ 通过 □ 失败 |
+| TC-PERF-001 | Communication response time | | ms | < 10ms | □ Pass □ Fail |
+| TC-PERF-002 | Status update rate | | Hz | > 50Hz | □ Pass □ Fail |
+| TC-PERF-003 | Positioning accuracy | | mm | < 0.02mm | □ Pass □ Fail |
+| TC-PERF-004 | Repeatability | | mm | < 0.01mm | □ Pass □ Fail |
 
 ---
 
-## 11. 安全测试
+## 11. Safety Tests
 
-### 11.1 测试目标
+### 11.1 Test Objectives
 
-验证系统安全保护机制。
+Verify the system safety protection mechanisms.
 
-### 11.2 测试用例
+### 11.2 Test Cases
 
-#### TC-SAF-001: 软件行程限制
+#### TC-SAF-001: Software Stroke Limits
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证软件限位功能 |
-| **测试步骤** | 尝试移动超出行程 |
-| **预期结果** | 拒绝超限移动命令 |
+| **Test Purpose** | Verify the software limit functionality |
+| **Test Steps** | Attempt to move beyond the stroke |
+| **Expected Result** | Over-limit move commands are rejected |
 
-#### TC-SAF-002: 急停功能
+#### TC-SAF-002: Emergency Stop Functionality
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证急停响应 |
-| **测试步骤** | 高速运动中触发急停 |
-| **预期结果** | 立即停止，最大减速度停止 |
+| **Test Purpose** | Verify the emergency stop response |
+| **Test Steps** | Trigger the emergency stop during high-speed motion |
+| **Expected Result** | Stops immediately, using maximum deceleration |
 
-#### TC-SAF-003: 故障保护
+#### TC-SAF-003: Fault Protection
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证故障检测和保护 |
-| **测试步骤** | 模拟过载、编码器断线等故障 |
-| **预期结果** | 正确检测并进入保护状态 |
+| **Test Purpose** | Verify fault detection and protection |
+| **Test Steps** | Simulate faults such as overload and encoder disconnection |
+| **Expected Result** | Correctly detects and enters the protection state |
 
-#### TC-SAF-004: 断电保护 (Z轴)
+#### TC-SAF-004: Power-Loss Protection (Z axis)
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **测试目的** | 验证 Z 轴抱闸功能 |
-| **测试步骤** | 断电后检查 Z 轴是否下落 |
-| **预期结果** | 抱闸生效，Z 轴保持位置 |
+| **Test Purpose** | Verify the Z-axis brake functionality |
+| **Test Steps** | Check whether the Z axis drops after power-off |
+| **Expected Result** | The brake engages and the Z axis holds its position |
 
-### 11.3 测试结果记录表
+### 11.3 Test Result Record Table
 
-| 用例编号 | 测试项目 | 测试日期 | 结果 | 备注 |
+| Case ID | Test Item | Test Date | Result | Notes |
 |----------|----------|----------|------|------|
-| TC-SAF-001 | 软件行程限制 | | □ 通过 □ 失败 | |
-| TC-SAF-002 | 急停功能 | | □ 通过 □ 失败 | |
-| TC-SAF-003 | 故障保护 | | □ 通过 □ 失败 | |
-| TC-SAF-004 | 断电保护 | | □ 通过 □ 失败 | |
+| TC-SAF-001 | Software stroke limits | | □ Pass □ Fail | |
+| TC-SAF-002 | Emergency stop functionality | | □ Pass □ Fail | |
+| TC-SAF-003 | Fault protection | | □ Pass □ Fail | |
+| TC-SAF-004 | Power-loss protection | | □ Pass □ Fail | |
 
 ---
 
-## 12. 测试检查清单
+## 12. Test Checklist
 
-### 12.1 测试前准备
+### 12.1 Pre-Test Preparation
 
-- [ ] 硬件连接正确
-- [ ] 电源供应正常 (24V DC)
-- [ ] 急停按钮功能正常
-- [ ] USB-RS485 转换器已连接
-- [ ] 运动范围内无障碍物
-- [ ] 已安装所有依赖包
-- [ ] 已配置正确的串口权限
+- [ ] Hardware is connected correctly
+- [ ] Power supply is normal (24V DC)
+- [ ] The emergency stop button is functioning correctly
+- [ ] The USB-RS485 converter is connected
+- [ ] There are no obstructions within the range of motion
+- [ ] All dependency packages are installed
+- [ ] Correct serial port permissions are configured
 
-### 12.2 按层测试进度
+### 12.2 Test Progress by Layer
 
-| 层级 | 测试项目 | 总数 | 通过 | 失败 | 进度 |
+| Layer | Test Item | Total | Pass | Fail | Progress |
 |------|----------|------|------|------|------|
-| Layer 1 | 串口通信 | 6 | | | % |
+| Layer 1 | Serial communication | 6 | | | % |
 | Layer 2 | Modbus RTU | 7 | | | % |
-| Layer 3 | 电机控制 | 10 | | | % |
-| Layer 4 | 高级 API | 10 | | | % |
-| Layer 5 | GUI 应用 | 15 | | | % |
-| 集成测试 | | 4 | | | % |
-| 系统测试 | | 4 | | | % |
-| 性能测试 | | 4 | | | % |
-| 安全测试 | | 4 | | | % |
-| **总计** | | **64** | | | **%** |
+| Layer 3 | Motor control | 10 | | | % |
+| Layer 4 | High-level API | 10 | | | % |
+| Layer 5 | GUI application | 15 | | | % |
+| Integration tests | | 4 | | | % |
+| System tests | | 4 | | | % |
+| Performance tests | | 4 | | | % |
+| Safety tests | | 4 | | | % |
+| **Total** | | **64** | | | **%** |
 
-### 12.3 测试完成标准
+### 12.3 Test Completion Criteria
 
-1. **Layer 1-4**: 所有用例 100% 通过
-2. **Layer 5 (GUI)**: 所有用例 100% 通过
-3. **集成测试**: 所有用例 100% 通过
-4. **系统测试**: 所有用例 100% 通过
-5. **性能测试**: 所有指标满足标准
-6. **安全测试**: 所有保护机制正常
+1. **Layer 1-4**: 100% of all cases pass
+2. **Layer 5 (GUI)**: 100% of all cases pass
+3. **Integration tests**: 100% of all cases pass
+4. **System tests**: 100% of all cases pass
+5. **Performance tests**: All metrics meet the criteria
+6. **Safety tests**: All protection mechanisms work normally
 
-### 12.4 测试报告模板
+### 12.4 Test Report Template
 
 ```markdown
-# 测试报告
+# Test Report
 
-## 概要信息
-- 测试日期:
-- 测试人员:
-- 软件版本:
-- 硬件配置:
+## Summary Information
+- Test date:
+- Tester:
+- Software version:
+- Hardware configuration:
 
-## 测试结果汇总
-- 总测试用例: 59
-- 通过:
-- 失败:
-- 跳过:
+## Test Result Summary
+- Total test cases: 59
+- Passed:
+- Failed:
+- Skipped:
 
-## 问题记录
-| 编号 | 描述 | 严重程度 | 状态 |
+## Issue Log
+| ID | Description | Severity | Status |
 |------|------|----------|------|
 | | | | |
 
-## 结论与建议
+## Conclusions and Recommendations
 
 ```
 
 ---
 
-## 附录
+## Appendix
 
-### A. 测试脚本运行命令
+### A. Test Script Run Commands
 
 ```bash
-# 运行单个测试
+# Run a single test
 python -c "from tests.integration.test_xxx import test_xxx; test_xxx()"
 
-# 运行 pytest 测试
+# Run pytest tests
 pytest tests/ -v
 
-# 运行带日志的测试
+# Run tests with logging
 python -c "import logging; logging.basicConfig(level=logging.DEBUG); from tests.integration.test_xxx import test_xxx; test_xxx()"
 ```
 
-### B. 常见问题排查
+### B. Common Troubleshooting
 
-| 问题 | 可能原因 | 解决方案 |
+| Issue | Possible Cause | Solution |
 |------|----------|----------|
-| 无法打开串口 | 权限不足 | `sudo chmod 666 /dev/ttyUSB0` |
-| 通信超时 | 波特率不匹配 | 确认使用 115200 |
-| 无响应 | 从站地址错误 | 确认 X=1, Y=2, Z=3 |
-| 使能失败 | 电机有故障 | 检查错误码并复位 |
+| Cannot open the serial port | Insufficient permissions | `sudo chmod 666 /dev/ttyUSB0` |
+| Communication timeout | Baud rate mismatch | Confirm that 115200 is used |
+| No response | Wrong slave address | Confirm X=1, Y=2, Z=3 |
+| Enable fails | The motor has a fault | Check the error code and reset |
 
-### C. 参考文档
+### C. Reference Documents
 
-- [NiMotion 伺服电机手册](documents/LMS-C12-24050.md)
-- [XYG321-A 三轴平台规格](documents/XYG321-A.md)
-- [CiA402 标准参考](https://www.can-cia.org/can-knowledge/)
-- [Modbus RTU 协议规范](https://modbus.org/)
+- [NiMotion Servo Motor Manual](documents/LMS-C12-24050.md)
+- [XYG321-A 3-Axis Platform Specifications](documents/XYG321-A.md)
+- [CiA402 Standard Reference](https://www.can-cia.org/can-knowledge/)
+- [Modbus RTU Protocol Specification](https://modbus.org/)
 
 ---
 
-*文档结束*
+*End of Document*

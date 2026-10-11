@@ -1,27 +1,27 @@
-# NiMotion 伺服电机控制系统 - 开发依赖
+# NiMotion Servo Motor Control System - Development dependencies
 
-# 包含运行依赖
+# Includes runtime dependencies
 -r requirements.txt
 
-# 测试框架
+# Testing framework
 pytest>=7.0.0
 pytest-qt>=4.0.0
 pytest-cov>=4.0.0
 
-# 代码格式化
+# Code formatting
 black>=22.0.0
 
-# 导入排序
+# Import sorting
 isort>=5.10.0
 
-# 代码检查
+# Linting
 flake8>=5.0.0
 
-# 类型检查
+# Type checking
 mypy>=0.950
 types-PyYAML
 types-pyserial
 
-# 文档生成 (可选)
+# Documentation generation (optional)
 # sphinx>=5.0.0
 # sphinx-rtd-theme>=1.0.0

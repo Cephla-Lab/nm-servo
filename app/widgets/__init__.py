@@ -1,7 +1,7 @@
 """
-UI 组件模块
+UI Components Module
 
-提供各种控制面板组件。
+Provides various control panel components.
 """
 
 from .axis_panel import AxisPanel

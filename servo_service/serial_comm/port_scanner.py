@@ -1,7 +1,7 @@
 """
-串口扫描模块
+Serial port scanning module
 
-提供串口设备的发现和信息获取功能。
+Provides discovery of serial devices and retrieval of their information.
 """
 
 import sys
@@ -14,25 +14,25 @@ from serial.tools.list_ports_common import ListPortInfo
 
 @dataclass
 class PortInfo:
-    """串口信息数据类"""
+    """Data class for serial port information"""
 
     device: str
-    """设备路径 (如 /dev/ttyUSB0 或 COM1)"""
+    """Device path (e.g. /dev/ttyUSB0 or COM1)"""
 
     description: str
-    """设备描述"""
+    """Device description"""
 
     hwid: str
-    """硬件ID"""
+    """Hardware ID"""
 
     manufacturer: Optional[str] = None
-    """制造商"""
+    """Manufacturer"""
 
     product: Optional[str] = None
-    """产品名称"""
+    """Product name"""
 
     serial_number: Optional[str] = None
-    """序列号"""
+    """Serial number"""
 
     vid: Optional[int] = None
     """USB Vendor ID"""
@@ -43,13 +43,13 @@ class PortInfo:
     @classmethod
     def from_list_port_info(cls, info: ListPortInfo) -> "PortInfo":
         """
-        从 serial.tools.list_ports 的 ListPortInfo 创建 PortInfo
+        Create a PortInfo from a serial.tools.list_ports ListPortInfo
 
         Args:
-            info: ListPortInfo 对象
+            info: ListPortInfo object
 
         Returns:
-            PortInfo 实例
+            PortInfo instance
         """
         return cls(
             device=info.device,
@@ -64,14 +64,14 @@ class PortInfo:
 
     @property
     def display_name(self) -> str:
-        """获取用于显示的名称"""
+        """Get the name used for display"""
         if self.description and self.description != "n/a":
             return f"{self.device} - {self.description}"
         return self.device
 
     @property
     def is_usb(self) -> bool:
-        """是否为 USB 串口设备"""
+        """Whether this is a USB serial device"""
         return self.vid is not None and self.pid is not None
 
     def __str__(self) -> str:
@@ -80,12 +80,12 @@ class PortInfo:
 
 class PortScanner:
     """
-    串口扫描器
+    Serial port scanner
 
-    用于发现系统中可用的串口设备。
+    Used to discover available serial devices on the system.
     """
 
-    # 常见的 USB-RS485 适配器 VID:PID
+    # Common USB-RS485 adapter VID:PID pairs
     KNOWN_RS485_ADAPTERS = [
         (0x0403, 0x6001),  # FTDI FT232
         (0x0403, 0x6015),  # FTDI FT231X
@@ -96,38 +96,38 @@ class PortScanner:
     ]
 
     def __init__(self) -> None:
-        """初始化串口扫描器"""
+        """Initialize the serial port scanner"""
         self._cached_ports: List[PortInfo] = []
 
     def scan_ports(self, include_links: bool = False) -> List[PortInfo]:
         """
-        扫描系统中可用的串口
+        Scan for available serial ports on the system
 
         Args:
-            include_links: 是否包含符号链接 (仅 Linux)
+            include_links: Whether to include symbolic links (Linux only)
 
         Returns:
-            PortInfo 列表
+            List of PortInfo
         """
         ports: List[PortInfo] = []
 
         for port_info in serial.tools.list_ports.comports(include_links=include_links):
             ports.append(PortInfo.from_list_port_info(port_info))
 
-        # 按设备名排序
+        # Sort by device name
         ports.sort(key=lambda p: p.device)
 
-        # 更新缓存
+        # Update cache
         self._cached_ports = ports
 
         return ports
 
     def get_available_ports(self) -> List[PortInfo]:
         """
-        获取可用串口列表 (使用缓存)
+        Get the list of available serial ports (using cache)
 
         Returns:
-            PortInfo 列表
+            List of PortInfo
         """
         if not self._cached_ports:
             return self.scan_ports()
@@ -135,35 +135,35 @@ class PortScanner:
 
     def refresh(self) -> List[PortInfo]:
         """
-        刷新串口列表
+        Refresh the list of serial ports
 
         Returns:
-            更新后的 PortInfo 列表
+            Updated list of PortInfo
         """
         return self.scan_ports()
 
     def is_port_available(self, port_name: str) -> bool:
         """
-        检查指定串口是否可用
+        Check whether the specified serial port is available
 
         Args:
-            port_name: 串口名称
+            port_name: Serial port name
 
         Returns:
-            是否可用
+            Whether it is available
         """
         ports = self.scan_ports()
         return any(p.device == port_name for p in ports)
 
     def find_port(self, port_name: str) -> Optional[PortInfo]:
         """
-        查找指定串口
+        Find the specified serial port
 
         Args:
-            port_name: 串口名称
+            port_name: Serial port name
 
         Returns:
-            PortInfo 或 None
+            PortInfo or None
         """
         ports = self.scan_ports()
         for port in ports:
@@ -173,10 +173,10 @@ class PortScanner:
 
     def find_rs485_adapters(self) -> List[PortInfo]:
         """
-        查找可能的 RS-485 适配器
+        Find possible RS-485 adapters
 
         Returns:
-            可能是 RS-485 适配器的 PortInfo 列表
+            List of PortInfo that may be RS-485 adapters
         """
         ports = self.scan_ports()
         adapters: List[PortInfo] = []
@@ -192,27 +192,27 @@ class PortScanner:
 
     def find_by_vid_pid(self, vid: int, pid: int) -> List[PortInfo]:
         """
-        根据 VID:PID 查找串口
+        Find serial ports by VID:PID
 
         Args:
             vid: Vendor ID
             pid: Product ID
 
         Returns:
-            匹配的 PortInfo 列表
+            List of matching PortInfo
         """
         ports = self.scan_ports()
         return [p for p in ports if p.vid == vid and p.pid == pid]
 
     def find_by_serial_number(self, serial_number: str) -> Optional[PortInfo]:
         """
-        根据序列号查找串口
+        Find a serial port by serial number
 
         Args:
-            serial_number: 设备序列号
+            serial_number: Device serial number
 
         Returns:
-            匹配的 PortInfo 或 None
+            Matching PortInfo or None
         """
         ports = self.scan_ports()
         for port in ports:
@@ -223,10 +223,10 @@ class PortScanner:
     @staticmethod
     def get_platform_port_prefix() -> str:
         """
-        获取当前平台的串口前缀
+        Get the serial port prefix for the current platform
 
         Returns:
-            串口前缀 (如 '/dev/ttyUSB' 或 'COM')
+            Serial port prefix (e.g. '/dev/ttyUSB' or 'COM')
         """
         if sys.platform.startswith("linux"):
             return "/dev/ttyUSB"

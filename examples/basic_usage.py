@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-基础使用示例
+Basic usage example
 
-演示 servo_service 模块的基本用法。
+Demonstrates basic usage of the servo_service module.
 """
 
 import logging
 import sys
 import time
 
-# 添加项目路径
+# Add the project path
 sys.path.insert(0, "..")
 
 from servo_service import (
@@ -20,7 +20,7 @@ from servo_service import (
     get_axis_config,
 )
 
-# 配置日志
+# Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -29,112 +29,112 @@ logger = logging.getLogger(__name__)
 
 
 def example_basic_connection():
-    """基础连接示例"""
-    print("\n=== 基础连接示例 ===\n")
+    """Basic connection example"""
+    print("\n=== Basic connection example ===\n")
 
-    # 创建服务
+    # Create the service
     service = ServoService()
 
-    # 列出可用串口
+    # List available serial ports
     ports = service.get_available_ports()
-    print("可用串口:")
-    for port in ports[:5]:  # 只显示前 5 个
+    print("Available serial ports:")
+    for port in ports[:5]:  # Only show the first 5
         print(f"  - {port.display_name}")
 
     if not ports:
-        print("未找到可用串口")
+        print("No available serial ports found")
         return
 
-    # 使用第一个串口连接 (实际使用时需要选择正确的串口)
+    # Connect using the first serial port (choose the correct port in real use)
     # service.connect(ports[0].device)
     # service.disconnect()
 
-    print("\n连接示例完成")
+    print("\nConnection example complete")
 
 
 def example_axis_config():
-    """轴配置示例"""
-    print("\n=== 轴配置示例 ===\n")
+    """Axis configuration example"""
+    print("\n=== Axis configuration example ===\n")
 
     for axis in AxisName:
         config = get_axis_config(axis)
-        print(f"{axis.value} 轴配置:")
-        print(f"  从站地址: {config.slave_id}")
-        print(f"  电机型号: {config.model}")
-        print(f"  电机功率: {config.motor_power}W")
-        print(f"  丝杠导程: {config.ball_screw_lead}mm")
-        print(f"  最大速度: {config.max_velocity}mm/s")
-        print(f"  有效行程: {config.stroke_min} - {config.stroke_max}mm")
-        print(f"  抱闸: {'有' if config.has_brake else '无'}")
+        print(f"{axis.value} axis config:")
+        print(f"  Slave address: {config.slave_id}")
+        print(f"  Motor model: {config.model}")
+        print(f"  Motor power: {config.motor_power}W")
+        print(f"  Ball screw lead: {config.ball_screw_lead}mm")
+        print(f"  Max speed: {config.max_velocity}mm/s")
+        print(f"  Effective stroke: {config.stroke_min} - {config.stroke_max}mm")
+        print(f"  Brake: {'Yes' if config.has_brake else 'No'}")
         print()
 
 
 def example_unit_conversion():
-    """单位转换示例"""
-    print("\n=== 单位转换示例 ===\n")
+    """Unit conversion example"""
+    print("\n=== Unit conversion example ===\n")
 
     config = get_axis_config(AxisName.Z3)
 
-    # 位置转换
+    # Position conversion
     position_mm = 25.0
     position_pulses = config.mm_to_pulses(position_mm)
     back_to_mm = config.pulses_to_mm(position_pulses)
 
-    print(f"位置转换: {position_mm}mm -> {position_pulses} pulses -> {back_to_mm}mm")
+    print(f"Position conversion: {position_mm}mm -> {position_pulses} pulses -> {back_to_mm}mm")
 
-    # 速度转换
+    # Velocity conversion
     velocity_mm_s = 100.0
     velocity_pulses_s = config.velocity_mm_to_pulses(velocity_mm_s)
     back_to_mm_s = config.velocity_pulses_to_mm(velocity_pulses_s)
 
-    print(f"速度转换: {velocity_mm_s}mm/s -> {velocity_pulses_s} pulses/s -> {back_to_mm_s}mm/s")
+    print(f"Velocity conversion: {velocity_mm_s}mm/s -> {velocity_pulses_s} pulses/s -> {back_to_mm_s}mm/s")
 
-    # 每脉冲位移
-    print(f"每脉冲位移: {config.mm_per_pulse * 1000:.4f}um")
-    print(f"每毫米脉冲: {config.pulses_per_mm:.1f} pulses")
+    # Displacement per pulse
+    print(f"Displacement per pulse: {config.mm_per_pulse * 1000:.4f}um")
+    print(f"Pulses per mm: {config.pulses_per_mm:.1f} pulses")
 
 
 def example_simulated_motion():
-    """模拟运动控制示例 (无需实际硬件)"""
-    print("\n=== 模拟运动控制示例 ===\n")
+    """Simulated motion control example (no hardware required)"""
+    print("\n=== Simulated motion control example ===\n")
 
-    print("注意: 以下代码展示 API 用法，实际运行需要连接硬件")
+    print("Note: the following code shows API usage; running it for real requires connected hardware")
     print()
 
     code_example = '''
-    # 创建服务并连接
+    # Create the service and connect
     service = ServoService(port="/dev/ttyUSB0")
     service.connect()
 
-    # 选择 Z 轴
+    # Select the Z axis
     service.current_axis = AxisName.Z3
 
-    # 使能电机
+    # Enable the motor
     service.enable()
 
-    # 获取状态
+    # Get status
     status = service.get_axis_status()
-    print(f"当前位置: {status.position_mm}mm")
-    print(f"当前状态: {status.state.value}")
+    print(f"Current position: {status.position_mm}mm")
+    print(f"Current state: {status.state.value}")
 
-    # 回零
+    # Home
     service.home()
 
-    # 移动到 50mm 位置
+    # Move to the 50mm position
     service.move_to(50.0, velocity_mm_s=100.0)
 
-    # 相对移动 10mm
+    # Move 10mm relatively
     service.move_by(10.0)
 
-    # 点动 (速度模式)
-    service.jog(50.0)  # 50mm/s 正向
+    # Jog (velocity mode)
+    service.jog(50.0)  # 50mm/s forward
     time.sleep(1)
     service.stop()
 
-    # 禁用电机
+    # Disable the motor
     service.disable()
 
-    # 断开连接
+    # Disconnect
     service.disconnect()
     '''
 
@@ -142,62 +142,62 @@ def example_simulated_motion():
 
 
 def example_context_manager():
-    """上下文管理器示例"""
-    print("\n=== 上下文管理器示例 ===\n")
+    """Context manager example"""
+    print("\n=== Context manager example ===\n")
 
     code_example = '''
-    # 使用 with 语句自动管理连接
+    # Use the with statement to manage the connection automatically
     with ServoService(port="/dev/ttyUSB0") as service:
         service.enable()
         service.move_to(50.0)
-        # 退出时自动断开连接
+        # Disconnects automatically on exit
     '''
 
-    print("使用 with 语句可以自动管理连接:")
+    print("Use the with statement to manage the connection automatically:")
     print(code_example)
 
 
 def example_multi_axis():
-    """多轴控制示例"""
-    print("\n=== 多轴控制示例 ===\n")
+    """Multi-axis control example"""
+    print("\n=== Multi-axis control example ===\n")
 
     code_example = '''
     service = ServoService(port="/dev/ttyUSB0")
     service.connect()
 
-    # 使能所有轴
+    # Enable all axes
     service.enable_all()
 
-    # 所有轴回零
+    # Home all axes
     service.home_all()
 
-    # 分别控制各轴
+    # Control each axis individually
     service.move_to(100.0, axis=AxisName.X)
     service.move_to(50.0, axis=AxisName.Y2)
     service.move_to(25.0, axis=AxisName.Z3)
 
-    # 获取所有轴状态
+    # Get status of all axes
     all_status = service.get_all_axis_status()
     for axis, status in all_status.items():
         print(f"{axis.value}: {status.position_mm}mm")
 
-    # 快速停止所有轴
+    # Quick stop all axes
     service.quick_stop_all()
 
-    # 禁用所有轴
+    # Disable all axes
     service.disable_all()
 
     service.disconnect()
     '''
 
-    print("多轴控制示例:")
+    print("Multi-axis control example:")
     print(code_example)
 
 
 def main():
-    """主函数"""
+    """Main function"""
     print("=" * 60)
-    print("NiMotion 伺服电机控制系统 - 基础使用示例")
+    print("NiMotion servo motor control system - basic usage example")
     print("=" * 60)
 
     example_basic_connection()
@@ -208,7 +208,7 @@ def main():
     example_multi_axis()
 
     print("\n" + "=" * 60)
-    print("示例完成")
+    print("Examples complete")
     print("=" * 60)
 
 

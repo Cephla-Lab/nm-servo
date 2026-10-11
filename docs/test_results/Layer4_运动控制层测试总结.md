@@ -1,222 +1,222 @@
-# TC-L4 层集成测试报告
+# TC-L4 Layer Integration Test Report
 
-**测试日期**: 2026-01-12
-**测试设备**: NiMotion LMS-C12-24050 伺服电机 (Z轴)
-**从站地址**: 0x03
-**通信协议**: Modbus RTU @ 115200bps
+**Test Date**: 2026-01-12
+**Test Device**: NiMotion LMS-C12-24050 servo motor (Z axis)
+**Slave Address**: 0x03
+**Communication Protocol**: Modbus RTU @ 115200bps
 
 ---
 
-## 1. 测试概述
+## 1. Test Overview
 
-本报告记录 TC-L4 层（运动控制层）的集成测试结果，验证伺服电机的运动控制功能是否符合设计要求。
+This report records the integration test results for the TC-L4 layer (motion control layer), verifying whether the servo motor's motion control functions meet the design requirements.
 
-### 1.1 测试范围
+### 1.1 Test Scope
 
-| 测试编号 | 测试名称 | 测试目标 |
+| Test ID | Test Name | Test Objective |
 |----------|----------|----------|
-| TC-L4-001 | PP模式位置运动 | 验证 Profile Position 模式的定位功能 |
-| TC-L4-002 | PV模式速度运动 | 验证 Profile Velocity 模式的速度控制 |
-| TC-L4-003 | 回零操作 | 验证 Homing 功能和限位检测 |
-| TC-L4-004 | 运动参数设置 | 验证运动参数的读写和生效 |
-| TC-L4-005 | 急停与安全功能 | 验证紧急停止和安全保护机制 |
+| TC-L4-001 | PP Mode Position Motion | Verify positioning function of Profile Position mode |
+| TC-L4-002 | PV Mode Velocity Motion | Verify velocity control of Profile Velocity mode |
+| TC-L4-003 | Homing Operation | Verify homing function and limit switch detection |
+| TC-L4-004 | Motion Parameter Setting | Verify read/write and effectiveness of motion parameters |
+| TC-L4-005 | Emergency Stop and Safety Functions | Verify emergency stop and safety protection mechanisms |
 
 ---
 
-## 2. 测试结果汇总
+## 2. Test Results Summary
 
-| 测试编号 | 测试项数 | 通过数 | 结果 |
+| Test ID | Test Items | Passed | Result |
 |----------|----------|--------|------|
 | TC-L4-001 | 7 | 7 | **PASS** |
 | TC-L4-002 | 8 | 8 | **PASS** |
 | TC-L4-003 | 1 | 1 | **PASS** |
 | TC-L4-004 | 7 | 7 | **PASS** |
 | TC-L4-005 | 7 | 7 | **PASS** |
-| **总计** | **30** | **30** | **100%** |
+| **Total** | **30** | **30** | **100%** |
 
 ---
 
-## 3. 详细测试结果
+## 3. Detailed Test Results
 
-### 3.1 TC-L4-001: PP模式位置运动测试
+### 3.1 TC-L4-001: PP Mode Position Motion Test
 
-**测试时间**: 2026-01-10
-**测试结果**: PASS (7/7)
+**Test Time**: 2026-01-10
+**Test Result**: PASS (7/7)
 
-| 子测试 | 结果 | 说明 |
+| Sub-test | Result | Description |
 |--------|------|------|
-| 状态机转换 | PASS | Shutdown→Switch on→Operation enabled |
-| 绝对位置运动 | PASS | 目标10000, 实际10001, 误差1 |
-| 相对位置运动 | PASS | 目标+5000, 误差<5 |
-| 多次定位 | PASS | 5次定位全部成功 |
-| 速度参数生效 | PASS | 不同速度下运动时间符合预期 |
-| 加速度参数生效 | PASS | 加减速曲线正常 |
-| 目标到达检测 | PASS | StatusWord bit10 正确指示 |
+| State machine transitions | PASS | Shutdown→Switch on→Operation enabled |
+| Absolute position motion | PASS | Target 10000, actual 10001, error 1 |
+| Relative position motion | PASS | Target +5000, error <5 |
+| Multiple positioning | PASS | All 5 positionings successful |
+| Velocity parameter effectiveness | PASS | Motion time at different velocities meets expectations |
+| Acceleration parameter effectiveness | PASS | Acceleration/deceleration curve normal |
+| Target reached detection | PASS | StatusWord bit10 indicates correctly |
 
-**位置精度**: ±4 脉冲 (0.004mm)
+**Position Accuracy**: ±4 pulses (0.004mm)
 
-### 3.2 TC-L4-002: PV模式速度运动测试
+### 3.2 TC-L4-002: PV Mode Velocity Motion Test
 
-**测试时间**: 2026-01-10
-**测试结果**: PASS (8/8)
+**Test Time**: 2026-01-10
+**Test Result**: PASS (8/8)
 
-| 子测试 | 结果 | 说明 |
+| Sub-test | Result | Description |
 |--------|------|------|
-| PV模式切换 | PASS | 操作模式=3 |
-| 正向速度运动 | PASS | 目标50000, 实际299rpm, 误差<1% |
-| 反向速度运动 | PASS | 目标-50000, 实际-299rpm |
-| 速度变化 | PASS | 动态改变速度正常响应 |
-| Halt停止 | PASS | 0.69秒内停止 |
-| 加速度设置 | PASS | 不同加速度设置生效 |
-| 减速度设置 | PASS | 不同减速度设置生效 |
-| 零速度 | PASS | 设置0速度后电机停止 |
+| PV mode switching | PASS | Operation mode=3 |
+| Forward velocity motion | PASS | Target 50000, actual 299rpm, error <1% |
+| Reverse velocity motion | PASS | Target -50000, actual -299rpm |
+| Velocity change | PASS | Dynamic velocity change responds normally |
+| Halt stop | PASS | Stopped within 0.69 seconds |
+| Acceleration setting | PASS | Different acceleration settings take effect |
+| Deceleration setting | PASS | Different deceleration settings take effect |
+| Zero velocity | PASS | Motor stops after setting 0 velocity |
 
-**速度精度**: < 1% (299rpm vs 300rpm 目标)
+**Velocity Accuracy**: < 1% (299rpm vs 300rpm target)
 
-### 3.3 TC-L4-003: 回零操作测试
+### 3.3 TC-L4-003: Homing Operation Test
 
-**测试时间**: 2026-01-12
-**测试结果**: PASS (手动方式)
+**Test Time**: 2026-01-12
+**Test Result**: PASS (manual method)
 
-| 项目 | 结果 | 说明 |
+| Item | Result | Description |
 |------|------|------|
-| 限位开关配置 | PASS | DI2=负限位, DI3=正限位, Active Low |
-| 限位检测 | PASS | 60FDh 正确反映限位状态 |
-| 手动回零 | PASS | 使用PV模式+限位检测实现 |
+| Limit switch configuration | PASS | DI2=negative limit, DI3=positive limit, Active Low |
+| Limit switch detection | PASS | 60FDh correctly reflects limit status |
+| Manual homing | PASS | Implemented using PV mode + limit switch detection |
 
-**注意**: CiA402 内置 HM 模式存在超时问题 (0x8610)，已通过手动方式替代。
+**Note**: The CiA402 built-in HM mode has a timeout issue (0x8610), which has been replaced with a manual method.
 
-**DI配置 (已验证)**:
-- DI2: 功能=15 (负限位), 逻辑=0 (Active Low)
-- DI3: 功能=14 (正限位), 逻辑=0 (Active Low)
+**DI Configuration (verified)**:
+- DI2: Function=15 (negative limit), Logic=0 (Active Low)
+- DI3: Function=14 (positive limit), Logic=0 (Active Low)
 
-### 3.4 TC-L4-004: 运动参数设置测试
+### 3.4 TC-L4-004: Motion Parameter Setting Test
 
-**测试时间**: 2026-01-12
-**测试结果**: PASS (7/7)
+**Test Time**: 2026-01-12
+**Test Result**: PASS (7/7)
 
-| 子测试 | 结果 | 说明 |
+| Sub-test | Result | Description |
 |--------|------|------|
-| 读取运动参数 | PASS | 所有参数可读 |
-| 轮廓速度设置 | PASS | 5000/10000/20000 user units/s |
-| 加减速设置 | PASS | 10000/50000/100000 user units/s² |
-| 快速停止减速度 | PASS | 50000/100000/200000 读写正常 |
-| 运动轮廓类型 | PASS | 梯形=2.14s, S曲线=2.25s |
-| 软件位置限制 | PASS | Min/Max 读写正常 |
-| 位置窗口设置 | PASS | 窗口和时间参数读写正常 |
+| Read motion parameters | PASS | All parameters readable |
+| Profile velocity setting | PASS | 5000/10000/20000 user units/s |
+| Acceleration/deceleration setting | PASS | 10000/50000/100000 user units/s² |
+| Quick stop deceleration | PASS | 50000/100000/200000 read/write normal |
+| Motion profile type | PASS | Trapezoidal=2.14s, S-curve=2.25s |
+| Software position limit | PASS | Min/Max read/write normal |
+| Position window setting | PASS | Window and time parameters read/write normal |
 
-**当前参数配置**:
+**Current Parameter Configuration**:
 ```
-轮廓速度:     5000 user units/s (5mm/s)
-轮廓加速度:   50000 user units/s²
-轮廓减速度:   50000 user units/s²
-快速停止减速度: 500000 user units/s²
-运动轮廓类型: 0 (梯形)
+Profile velocity:        5000 user units/s (5mm/s)
+Profile acceleration:    50000 user units/s²
+Profile deceleration:    50000 user units/s²
+Quick stop deceleration: 500000 user units/s²
+Motion profile type:     0 (trapezoidal)
 ```
 
-### 3.5 TC-L4-005: 急停与安全功能测试
+### 3.5 TC-L4-005: Emergency Stop and Safety Function Test
 
-**测试时间**: 2026-01-12
-**测试结果**: PASS (7/7)
+**Test Time**: 2026-01-12
+**Test Result**: PASS (7/7)
 
-| 子测试 | 结果 | 说明 |
+| Sub-test | Result | Description |
 |--------|------|------|
-| 读取停止模式选项 | PASS | 605Ah=2, 605Dh=1 |
-| 限位开关状态 | PASS | 负限位=未触发, 正限位=未触发 |
-| 暂停功能 (Halt) | PASS | 耗时0.48s, 最终速度2rpm |
-| 快速停止 | PASS | 耗时0.43s, 状态→Switch on disabled |
-| 禁用操作 | PASS | 耗时0.43s, 状态→Switched on |
-| 故障复位 | PASS | 复位后可正常使能 |
-| 停止模式选项配置 | PASS | 所有选项读写验证通过 |
+| Read stop mode options | PASS | 605Ah=2, 605Dh=1 |
+| Limit switch status | PASS | Negative limit=not triggered, positive limit=not triggered |
+| Pause function (Halt) | PASS | Took 0.48s, final velocity 2rpm |
+| Quick stop | PASS | Took 0.43s, state→Switch on disabled |
+| Disable operation | PASS | Took 0.43s, state→Switched on |
+| Fault reset | PASS | Can enable normally after reset |
+| Stop mode option configuration | PASS | All options read/write verified |
 
-**停止响应时间**:
-| 停止方式 | 响应时间 | 使用减速度 |
+**Stop Response Time**:
+| Stop Method | Response Time | Deceleration Used |
 |----------|----------|------------|
-| Halt | 0.48s | 6084h (轮廓减速度) |
-| Quick Stop | 0.43s | 6085h (快速停止减速度) |
+| Halt | 0.48s | 6084h (profile deceleration) |
+| Quick Stop | 0.43s | 6085h (quick stop deceleration) |
 | Disable Operation | 0.43s | 6084h |
 
 ---
 
-## 4. 关键技术发现
+## 4. Key Technical Findings
 
-### 4.1 32位寄存器字节序
+### 4.1 32-bit Register Byte Order
 
-NiMotion 驱动器使用 **大端序 (Big Endian)**:
-- 基础地址: 高字 (High Word)
-- 基础地址+1: 低字 (Low Word)
+The NiMotion drive uses **Big Endian**:
+- Base address: High Word
+- Base address + 1: Low Word
 
 ```python
-# 正确读取方式
+# Correct read method
 high = read_register(addr)
 low = read_register(addr + 1)
 value = (high << 16) | low
 ```
 
-### 4.2 单位换算
+### 4.2 Unit Conversion
 
-| 参数 | 值 | 说明 |
+| Parameter | Value | Description |
 |------|-----|------|
-| 编码器分辨率 | 10000 pulses/rev | 608Fh |
-| 齿轮比 | 1:1 | 6091h |
-| 丝杆导程 | 10mm | 1圈=10mm |
-| **换算系数** | **1000 units = 1mm** | 已验证 |
+| Encoder resolution | 10000 pulses/rev | 608Fh |
+| Gear ratio | 1:1 | 6091h |
+| Ball screw lead | 10mm | 1 rev = 10mm |
+| **Conversion factor** | **1000 units = 1mm** | Verified |
 
-### 4.3 限位开关配置
+### 4.3 Limit Switch Configuration
 
-| DI | 功能 | 逻辑 | 说明 |
+| DI | Function | Logic | Description |
 |----|------|------|------|
-| DI2 | 15 (负限位) | 0 (Active Low) | LED亮=未触发 |
-| DI3 | 14 (正限位) | 0 (Active Low) | LED亮=未触发 |
+| DI2 | 15 (negative limit) | 0 (Active Low) | LED on = not triggered |
+| DI3 | 14 (positive limit) | 0 (Active Low) | LED on = not triggered |
 
-**60FDh 状态位**:
-- Bit0: 负限位触发
-- Bit1: 正限位触发
-- Bit2: 原点开关触发
-
----
-
-## 5. 已知问题
-
-### 5.1 CiA402 HM模式超时
-
-**问题**: 内置回零模式 (6098h) 总是返回超时错误 0x8610
-
-**原因分析**:
-- 默认回零超时参数 (2005h:1Ch) 可能为0
-- 即使设置超时值，仍然立即失败
-
-**解决方案**: 使用手动回零方式 (PV模式 + 限位检测)
+**60FDh Status Bits**:
+- Bit0: Negative limit triggered
+- Bit1: Positive limit triggered
+- Bit2: Home switch triggered
 
 ---
 
-## 6. 测试脚本清单
+## 5. Known Issues
 
-| 脚本 | 用途 |
+### 5.1 CiA402 HM Mode Timeout
+
+**Issue**: The built-in homing mode (6098h) always returns timeout error 0x8610
+
+**Cause Analysis**:
+- The default homing timeout parameter (2005h:1Ch) may be 0
+- Even when a timeout value is set, it still fails immediately
+
+**Solution**: Use manual homing method (PV mode + limit switch detection)
+
+---
+
+## 6. Test Script List
+
+| Script | Purpose |
 |------|------|
-| `test_l4_001_pp_mode.py` | PP模式位置运动测试 |
-| `test_l4_002_pv_mode.py` | PV模式速度运动测试 |
-| `test_l4_003_homing.py` | 回零操作测试 |
-| `test_l4_004_motion_params.py` | 运动参数设置测试 |
-| `test_l4_005_safety.py` | 急停与安全功能测试 |
-| `fix_limit_polarity.py` | 限位开关极性修复工具 |
-| `verify_encoder_resolution.py` | 编码器分辨率校验工具 |
+| `test_l4_001_pp_mode.py` | PP mode position motion test |
+| `test_l4_002_pv_mode.py` | PV mode velocity motion test |
+| `test_l4_003_homing.py` | Homing operation test |
+| `test_l4_004_motion_params.py` | Motion parameter setting test |
+| `test_l4_005_safety.py` | Emergency stop and safety function test |
+| `fix_limit_polarity.py` | Limit switch polarity fix tool |
+| `verify_encoder_resolution.py` | Encoder resolution verification tool |
 
 ---
 
-## 7. 结论
+## 7. Conclusion
 
-TC-L4 层集成测试 **全部通过**，伺服电机运动控制功能符合设计要求:
+The TC-L4 layer integration test **all passed**; the servo motor motion control functions meet the design requirements:
 
-1. **位置控制**: PP模式定位精度达到 ±4 脉冲 (0.004mm)
-2. **速度控制**: PV模式速度精度 < 1%
-3. **回零功能**: 手动方式可靠工作
-4. **参数配置**: 所有运动参数可正常读写和生效
-5. **安全功能**: Halt/Quick Stop/故障复位均正常工作
+1. **Position Control**: PP mode positioning accuracy reaches ±4 pulses (0.004mm)
+2. **Velocity Control**: PV mode velocity accuracy < 1%
+3. **Homing Function**: Manual method works reliably
+4. **Parameter Configuration**: All motion parameters can be read/written and take effect normally
+5. **Safety Functions**: Halt/Quick Stop/fault reset all work normally
 
-**测试通过率**: 30/30 = **100%**
+**Test Pass Rate**: 30/30 = **100%**
 
 ---
 
-**报告生成时间**: 2026-01-12 11:15
-**测试执行人**: Claude Code
+**Report Generated**: 2026-01-12 11:15
+**Test Executor**: Claude Code

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-GUI 界面综合性自动化测试
+Comprehensive automated test of the GUI
 
-测试 UI 界面上所有按键功能和参数是否符合预期。
+Tests that all button functions and parameters on the UI behave as expected.
 """
 
 import sys
@@ -18,34 +18,34 @@ from PyQt5.QtTest import QTest
 from servo_service import ServoService, AxisName
 from app.main_window import MainWindow
 
-# 测试结果
+# Test results
 test_results = []
 
 def auto_close_message_boxes():
-    """自动关闭所有弹出的消息框"""
+    """Automatically close all pop-up message boxes"""
     for widget in QApplication.topLevelWidgets():
         if isinstance(widget, QMessageBox):
-            widget.accept()  # 点击确定/关闭
+            widget.accept()  # Click OK/Close
 
-# 全局定时器，每 200ms 检查并关闭弹窗
+# Global timer, checks and closes pop-ups every 200ms
 _auto_close_timer = None
 
 def start_auto_close_timer():
-    """启动自动关闭弹窗的定时器"""
+    """Start the timer that automatically closes pop-ups"""
     global _auto_close_timer
     _auto_close_timer = QTimer()
     _auto_close_timer.timeout.connect(auto_close_message_boxes)
-    _auto_close_timer.start(2000)  # 每 2000ms 检查一次 (让弹窗显示 2 秒)
+    _auto_close_timer.start(2000)  # Check every 2000ms (let pop-up show for 2 seconds)
 
 def stop_auto_close_timer():
-    """停止自动关闭弹窗的定时器"""
+    """Stop the timer that automatically closes pop-ups"""
     global _auto_close_timer
     if _auto_close_timer:
         _auto_close_timer.stop()
         _auto_close_timer = None
 
 def log_test(name, passed, details=""):
-    """记录测试结果"""
+    """Record a test result"""
     status = "✓ PASS" if passed else "✗ FAIL"
     test_results.append({"name": name, "passed": passed, "details": details})
     print(f"  {status}: {name}")
@@ -53,21 +53,21 @@ def log_test(name, passed, details=""):
         print(f"         {details}")
 
 def log_section(title):
-    """打印测试章节"""
+    """Print a test section header"""
     print(f"\n{'='*70}")
     print(f" {title}")
     print(f"{'='*70}")
 
 class GUITester:
-    """GUI 测试器"""
+    """GUI tester"""
 
     def __init__(self, window: MainWindow):
         self.window = window
         self.service = window._service
 
     def wait_ms(self, ms):
-        """等待指定毫秒，并自动关闭弹窗"""
-        # 分段等待，每 100ms 检查一次弹窗
+        """Wait the specified number of milliseconds while automatically closing pop-ups"""
+        # Wait in segments, checking for pop-ups every 100ms
         elapsed = 0
         while elapsed < ms:
             QTest.qWait(100)
@@ -75,15 +75,15 @@ class GUITester:
             elapsed += 100
 
     def get_position(self):
-        """获取当前位置"""
+        """Get the current position"""
         return self.service.get_position()
 
     def get_velocity(self):
-        """获取当前速度"""
+        """Get the current velocity"""
         return self.service.get_velocity()
 
     def clear_serial_buffer(self):
-        """清空串口缓冲区"""
+        """Clear the serial port buffer"""
         try:
             serial = self.service._modbus_client._serial
             if hasattr(serial, '_serial') and serial._serial:
@@ -93,195 +93,195 @@ class GUITester:
             pass
         self.wait_ms(100)
 
-    # ==================== 连接面板测试 ====================
+    # ==================== Connection panel test ====================
 
     def test_connection_panel(self):
-        """测试连接面板"""
-        log_section("1. 连接面板测试")
+        """Test the connection panel"""
+        log_section("1. Connection panel test")
 
         panel = self.window._connection_panel
 
-        # 测试连接按钮
+        # Test the connect button
         try:
             panel._connect_btn.click()
             self.wait_ms(1000)
             connected = self.service.is_connected
-            log_test("点击连接按钮", connected,
-                    f"连接状态: {'已连接' if connected else '未连接'}")
+            log_test("Click connect button", connected,
+                    f"Connection state: {'Connected' if connected else 'Not connected'}")
         except Exception as e:
-            log_test("点击连接按钮", False, str(e))
+            log_test("Click connect button", False, str(e))
 
-        # 验证连接后状态
+        # Verify state after connecting
         if self.service.is_connected:
             try:
                 status_text = self.window._status_panel._state_label.text()
                 has_status = len(status_text) > 0
-                log_test("状态面板更新", has_status, f"状态: {status_text}")
+                log_test("Status panel update", has_status, f"State: {status_text}")
             except Exception as e:
-                log_test("状态面板更新", False, str(e))
+                log_test("Status panel update", False, str(e))
 
-    # ==================== 轴选择面板测试 ====================
+    # ==================== Axis selection panel test ====================
 
     def test_axis_panel(self):
-        """测试轴选择面板"""
-        log_section("2. 轴选择面板测试")
+        """Test the axis selection panel"""
+        log_section("2. Axis selection panel test")
 
         panel = self.window._axis_panel
 
-        # 测试 Z 轴选择 (通过 set_current_axis 方法)
+        # Test Z axis selection (via the set_current_axis method)
         try:
             panel.set_current_axis(AxisName.Z3)
             self.wait_ms(200)
             current_axis = self.service.current_axis
             passed = current_axis == AxisName.Z3
-            log_test("选择 Z 轴", passed, f"当前轴: {current_axis.value}")
+            log_test("Select Z axis", passed, f"Current axis: {current_axis.value}")
         except Exception as e:
-            log_test("选择 Z 轴", False, str(e))
+            log_test("Select Z axis", False, str(e))
 
-    # ==================== 运动参数面板测试 ====================
+    # ==================== Motion parameter panel test ====================
 
     def test_parameter_panel(self):
-        """测试运动参数面板"""
-        log_section("3. 运动参数面板测试")
+        """Test the motion parameter panel"""
+        log_section("3. Motion parameter panel test")
 
         panel = self.window._parameter_panel
         motion_panel = self.window._motion_panel
 
-        # 测试设置速度
+        # Test setting the velocity
         try:
             test_velocity = 80.0
             panel._velocity_spin.setValue(test_velocity)
             self.wait_ms(100)
             ui_value = panel._velocity_spin.value()
-            log_test("设置速度控件值", abs(ui_value - test_velocity) < 0.1,
-                    f"设置: {test_velocity}, UI显示: {ui_value}")
+            log_test("Set velocity widget value", abs(ui_value - test_velocity) < 0.1,
+                    f"Set: {test_velocity}, UI shows: {ui_value}")
         except Exception as e:
-            log_test("设置速度控件值", False, str(e))
+            log_test("Set velocity widget value", False, str(e))
 
-        # 测试设置加速度
+        # Test setting the acceleration
         try:
             test_accel = 300.0
             panel._accel_spin.setValue(test_accel)
             self.wait_ms(100)
             ui_value = panel._accel_spin.value()
-            log_test("设置加速度控件值", abs(ui_value - test_accel) < 0.1,
-                    f"设置: {test_accel}, UI显示: {ui_value}")
+            log_test("Set acceleration widget value", abs(ui_value - test_accel) < 0.1,
+                    f"Set: {test_accel}, UI shows: {ui_value}")
         except Exception as e:
-            log_test("设置加速度控件值", False, str(e))
+            log_test("Set acceleration widget value", False, str(e))
 
-        # 测试设置减速度
+        # Test setting the deceleration
         try:
             test_decel = 300.0
             panel._decel_spin.setValue(test_decel)
             self.wait_ms(100)
             ui_value = panel._decel_spin.value()
-            log_test("设置减速度控件值", abs(ui_value - test_decel) < 0.1,
-                    f"设置: {test_decel}, UI显示: {ui_value}")
+            log_test("Set deceleration widget value", abs(ui_value - test_decel) < 0.1,
+                    f"Set: {test_decel}, UI shows: {ui_value}")
         except Exception as e:
-            log_test("设置减速度控件值", False, str(e))
+            log_test("Set deceleration widget value", False, str(e))
 
-        # 测试应用参数按钮
+        # Test the apply parameters button
         try:
             panel._apply_btn.click()
             self.wait_ms(500)
 
-            # 验证参数是否写入驱动器
+            # Verify the parameters were written to the driver
             read_velocity = self.service.get_profile_velocity()
             passed = abs(read_velocity - test_velocity) < 5.0
-            log_test("应用参数按钮", passed,
-                    f"设置速度: {test_velocity}, 驱动器读取: {read_velocity:.1f}")
+            log_test("Apply parameters button", passed,
+                    f"Set velocity: {test_velocity}, driver read: {read_velocity:.1f}")
         except Exception as e:
-            log_test("应用参数按钮", False, str(e))
+            log_test("Apply parameters button", False, str(e))
 
-        # 测试参数同步到运动面板
+        # Test parameter sync to the motion panel
         try:
             jog_speed = motion_panel._jog_speed_spin.value()
             pos_speed = motion_panel._pos_speed_spin.value()
             synced = abs(jog_speed - test_velocity) < 0.1 and abs(pos_speed - test_velocity) < 0.1
-            log_test("参数同步到运动面板", synced,
-                    f"点动速度: {jog_speed}, 位置速度: {pos_speed}")
+            log_test("Parameter sync to motion panel", synced,
+                    f"Jog speed: {jog_speed}, position speed: {pos_speed}")
         except Exception as e:
-            log_test("参数同步到运动面板", False, str(e))
+            log_test("Parameter sync to motion panel", False, str(e))
 
-        # 测试读取当前参数按钮
+        # Test the read current parameters button
         try:
             panel._read_btn.click()
             self.wait_ms(500)
-            # 验证 UI 显示的值是从驱动器读取的
+            # Verify the value shown in the UI was read from the driver
             ui_velocity = panel._velocity_spin.value()
             driver_velocity = self.service.get_profile_velocity()
             passed = abs(ui_velocity - driver_velocity) < 5.0
-            log_test("读取当前参数按钮", passed,
-                    f"UI显示: {ui_velocity:.1f}, 驱动器: {driver_velocity:.1f}")
+            log_test("Read current parameters button", passed,
+                    f"UI shows: {ui_velocity:.1f}, driver: {driver_velocity:.1f}")
         except Exception as e:
-            log_test("读取当前参数按钮", False, str(e))
+            log_test("Read current parameters button", False, str(e))
 
-        # 测试加载默认值按钮
+        # Test the load defaults button
         try:
             panel._load_default_btn.click()
             self.wait_ms(200)
             config = self.service.get_axis_config()
             ui_velocity = panel._velocity_spin.value()
             passed = abs(ui_velocity - config.default_velocity) < 0.1
-            log_test("加载默认值按钮", passed,
-                    f"UI速度: {ui_velocity}, 默认速度: {config.default_velocity}")
+            log_test("Load defaults button", passed,
+                    f"UI velocity: {ui_velocity}, default velocity: {config.default_velocity}")
         except Exception as e:
-            log_test("加载默认值按钮", False, str(e))
+            log_test("Load defaults button", False, str(e))
 
-    # ==================== 运动控制面板测试 ====================
+    # ==================== Motion control panel test ====================
 
     def test_motion_panel_enable(self):
-        """测试使能/禁用按钮"""
-        log_section("4. 使能/禁用按钮测试")
+        """Test the enable/disable buttons"""
+        log_section("4. Enable/disable button test")
 
         panel = self.window._motion_panel
 
-        # 测试使能按钮
+        # Test the enable button
         try:
             panel._enable_btn.click()
             self.wait_ms(500)
             status = self.service.get_axis_status()
             state_str = str(status.state).lower()
             enabled = "enabled" in state_str or "operation" in state_str
-            log_test("使能按钮", enabled, f"状态: {status.state}")
+            log_test("Enable button", enabled, f"State: {status.state}")
         except Exception as e:
-            log_test("使能按钮", False, str(e))
+            log_test("Enable button", False, str(e))
 
-        # 测试禁用按钮
+        # Test the disable button
         try:
             panel._disable_btn.click()
             self.wait_ms(500)
             status = self.service.get_axis_status()
             state_str = str(status.state).lower()
             disabled = "disabled" in state_str or "switched" in state_str or "ready" in state_str
-            log_test("禁用按钮", disabled, f"状态: {status.state}")
+            log_test("Disable button", disabled, f"State: {status.state}")
         except Exception as e:
-            log_test("禁用按钮", False, str(e))
+            log_test("Disable button", False, str(e))
 
-        # 重新使能
+        # Re-enable
         panel._enable_btn.click()
         self.wait_ms(800)
 
     def test_motion_panel_jog(self):
-        """测试点动功能"""
-        log_section("5. 点动功能测试")
+        """Test the jog function"""
+        log_section("5. Jog function test")
 
         panel = self.window._motion_panel
 
-        # 清空缓冲区并确保使能
+        # Clear the buffer and make sure the axis is enabled
         self.clear_serial_buffer()
         panel._enable_btn.click()
         self.wait_ms(500)
 
-        # 设置点动速度
+        # Set the jog speed
         panel._jog_speed_spin.setValue(30.0)
         self.wait_ms(200)
 
-        # 测试正向点动按钮
+        # Test the forward jog button
         try:
             start_pos = self.get_position()
 
-            # 模拟按下正向按钮
+            # Simulate pressing the forward button
             QTest.mousePress(panel._jog_pos_btn, Qt.LeftButton)
             self.wait_ms(500)
             QTest.mouseRelease(panel._jog_pos_btn, Qt.LeftButton)
@@ -289,12 +289,12 @@ class GUITester:
 
             end_pos = self.get_position()
             moved = abs(end_pos - start_pos) > 1.0
-            log_test("正向点动按钮 (按下/松开)", moved,
-                    f"起始: {start_pos:.2f}mm, 结束: {end_pos:.2f}mm, 移动: {end_pos-start_pos:.2f}mm")
+            log_test("Forward jog button (press/release)", moved,
+                    f"Start: {start_pos:.2f}mm, end: {end_pos:.2f}mm, moved: {end_pos-start_pos:.2f}mm")
         except Exception as e:
-            log_test("正向点动按钮", False, str(e))
+            log_test("Forward jog button", False, str(e))
 
-        # 测试负向点动按钮
+        # Test the reverse jog button
         try:
             start_pos = self.get_position()
 
@@ -305,12 +305,12 @@ class GUITester:
 
             end_pos = self.get_position()
             moved = abs(end_pos - start_pos) > 1.0
-            log_test("负向点动按钮 (按下/松开)", moved,
-                    f"起始: {start_pos:.2f}mm, 结束: {end_pos:.2f}mm, 移动: {end_pos-start_pos:.2f}mm")
+            log_test("Reverse jog button (press/release)", moved,
+                    f"Start: {start_pos:.2f}mm, end: {end_pos:.2f}mm, moved: {end_pos-start_pos:.2f}mm")
         except Exception as e:
-            log_test("负向点动按钮", False, str(e))
+            log_test("Reverse jog button", False, str(e))
 
-        # 测试点动停止 - 松开后电机应停止
+        # Test jog stop - motor should stop after release
         try:
             QTest.mousePress(panel._jog_pos_btn, Qt.LeftButton)
             self.wait_ms(300)
@@ -320,43 +320,43 @@ class GUITester:
             self.wait_ms(500)
             pos_after_wait = self.get_position()
 
-            stopped = abs(pos_after_wait - pos_at_release) < 2.0  # 考虑减速惯性
-            log_test("点动松开后停止", stopped,
-                    f"松开时: {pos_at_release:.2f}mm, 0.5秒后: {pos_after_wait:.2f}mm")
+            stopped = abs(pos_after_wait - pos_at_release) < 2.0  # Allow for deceleration inertia
+            log_test("Stop after jog release", stopped,
+                    f"At release: {pos_at_release:.2f}mm, after 0.5s: {pos_after_wait:.2f}mm")
         except Exception as e:
-            log_test("点动松开后停止", False, str(e))
+            log_test("Stop after jog release", False, str(e))
 
     def test_motion_panel_step(self):
-        """测试步进移动功能"""
-        log_section("6. 步进移动功能测试")
+        """Test the step move function"""
+        log_section("6. Step move function test")
 
         panel = self.window._motion_panel
 
-        # 清空缓冲区确保通信稳定
+        # Clear the buffer to ensure stable communication
         self.clear_serial_buffer()
 
-        # 设置步进距离
+        # Set the step distance
         step_distance = 2.0
         panel._step_spin.setValue(step_distance)
         self.wait_ms(200)
 
-        # 测试 + 步进按钮
+        # Test the + step button
         try:
             start_pos = self.get_position()
 
             panel._step_pos_btn.click()
-            self.wait_ms(3000)  # 等待运动完成
+            self.wait_ms(3000)  # Wait for the motion to complete
 
             end_pos = self.get_position()
             actual_move = end_pos - start_pos
             error = abs(actual_move - step_distance)
             passed = error < 0.2
-            log_test("+ 步进按钮", passed,
-                    f"目标: +{step_distance}mm, 实际: {actual_move:.3f}mm, 误差: {error:.3f}mm")
+            log_test("+ step button", passed,
+                    f"Target: +{step_distance}mm, actual: {actual_move:.3f}mm, error: {error:.3f}mm")
         except Exception as e:
-            log_test("+ 步进按钮", False, str(e))
+            log_test("+ step button", False, str(e))
 
-        # 测试 - 步进按钮
+        # Test the - step button
         try:
             start_pos = self.get_position()
 
@@ -367,42 +367,42 @@ class GUITester:
             actual_move = end_pos - start_pos
             error = abs(actual_move - (-step_distance))
             passed = error < 0.2
-            log_test("- 步进按钮", passed,
-                    f"目标: -{step_distance}mm, 实际: {actual_move:.3f}mm, 误差: {error:.3f}mm")
+            log_test("- step button", passed,
+                    f"Target: -{step_distance}mm, actual: {actual_move:.3f}mm, error: {error:.3f}mm")
         except Exception as e:
-            log_test("- 步进按钮", False, str(e))
+            log_test("- step button", False, str(e))
 
     def test_motion_panel_position(self):
-        """测试位置移动功能"""
-        log_section("7. 位置移动功能测试")
+        """Test the position move function"""
+        log_section("7. Position move function test")
 
         panel = self.window._motion_panel
 
-        # 清空缓冲区确保通信稳定
+        # Clear the buffer to ensure stable communication
         self.clear_serial_buffer()
 
-        # 设置目标位置和速度
+        # Set the target position and velocity
         panel._target_pos_spin.setValue(15.0)
         panel._pos_speed_spin.setValue(50.0)
         self.wait_ms(200)
 
-        # 测试绝对移动按钮
+        # Test the absolute move button
         try:
             target_pos = 15.0
             panel._target_pos_spin.setValue(target_pos)
 
             panel._move_abs_btn.click()
-            self.wait_ms(5000)  # 等待运动完成
+            self.wait_ms(5000)  # Wait for the motion to complete
 
             actual_pos = self.get_position()
             error = abs(actual_pos - target_pos)
             passed = error < 0.2
-            log_test("绝对移动按钮", passed,
-                    f"目标: {target_pos}mm, 实际: {actual_pos:.3f}mm, 误差: {error:.3f}mm")
+            log_test("Absolute move button", passed,
+                    f"Target: {target_pos}mm, actual: {actual_pos:.3f}mm, error: {error:.3f}mm")
         except Exception as e:
-            log_test("绝对移动按钮", False, str(e))
+            log_test("Absolute move button", False, str(e))
 
-        # 测试相对移动按钮
+        # Test the relative move button
         try:
             start_pos = self.get_position()
             rel_distance = 5.0
@@ -415,52 +415,52 @@ class GUITester:
             actual_move = end_pos - start_pos
             error = abs(actual_move - rel_distance)
             passed = error < 0.2
-            log_test("相对移动按钮", passed,
-                    f"目标: +{rel_distance}mm, 实际移动: {actual_move:.3f}mm, 误差: {error:.3f}mm")
+            log_test("Relative move button", passed,
+                    f"Target: +{rel_distance}mm, actual move: {actual_move:.3f}mm, error: {error:.3f}mm")
         except Exception as e:
-            log_test("相对移动按钮", False, str(e))
+            log_test("Relative move button", False, str(e))
 
     def test_motion_panel_stop(self):
-        """测试停止按钮"""
-        log_section("8. 停止按钮测试")
+        """Test the stop button"""
+        log_section("8. Stop button test")
 
         panel = self.window._motion_panel
 
-        # 清空缓冲区确保通信稳定
+        # Clear the buffer to ensure stable communication
         self.clear_serial_buffer()
 
-        # 设置较慢的速度以便测试停止
-        panel._pos_speed_spin.setValue(10.0)  # 10 mm/s (更慢)
+        # Set a slower speed to make the stop easier to test
+        panel._pos_speed_spin.setValue(10.0)  # 10 mm/s (slower)
         self.wait_ms(200)
 
-        # 测试停止按钮 (向负方向移动，避免超出行程)
+        # Test the stop button (move in the negative direction to avoid exceeding travel)
         try:
-            # 先移动到 55mm 位置
+            # First move to the 55mm position
             self.service.move_to(55.0, velocity_mm_s=80.0)
             self.wait_ms(500)
 
             start_pos = self.get_position()
-            target_pos = 5.0  # 目标位置 5mm，向负方向移动约 50mm
+            target_pos = 5.0  # Target position 5mm, moving about 50mm in the negative direction
 
-            # 开始长距离移动
+            # Start a long-distance move
             panel._target_pos_spin.setValue(target_pos)
             panel._move_abs_btn.click()
-            self.wait_ms(1500)  # 以 10mm/s 计，1500ms 移动约 15mm
+            self.wait_ms(1500)  # At 10mm/s, 1500ms moves about 15mm
 
-            # 点击停止
+            # Click stop
             panel._stop_btn.click()
             self.wait_ms(500)
 
             final_pos = self.get_position()
-            moved = abs(final_pos - start_pos) > 5.0  # 移动了超过 5mm
-            not_reached = abs(final_pos - target_pos) > 5.0  # 离目标还有超过 5mm
+            moved = abs(final_pos - start_pos) > 5.0  # Moved more than 5mm
+            not_reached = abs(final_pos - target_pos) > 5.0  # Still more than 5mm from the target
             passed = moved and not_reached
-            log_test("停止按钮", passed,
-                    f"起始: {start_pos:.2f}mm, 停止: {final_pos:.2f}mm, 目标: {target_pos:.2f}mm")
+            log_test("Stop button", passed,
+                    f"Start: {start_pos:.2f}mm, stopped: {final_pos:.2f}mm, target: {target_pos:.2f}mm")
         except Exception as e:
-            log_test("停止按钮", False, str(e))
+            log_test("Stop button", False, str(e))
 
-        # 测试急停按钮
+        # Test the quick stop button
         try:
             start_pos = self.get_position()
 
@@ -472,17 +472,17 @@ class GUITester:
             self.wait_ms(500)
 
             final_pos = self.get_position()
-            log_test("急停按钮", True, f"停止位置: {final_pos:.2f}mm")
+            log_test("Quick stop button", True, f"Stop position: {final_pos:.2f}mm")
         except Exception as e:
-            log_test("急停按钮", False, str(e))
+            log_test("Quick stop button", False, str(e))
 
     def test_sequence_operations(self):
-        """测试操作序列"""
-        log_section("9. 操作序列测试 (点动后其他操作)")
+        """Test operation sequences"""
+        log_section("9. Operation sequence test (other operations after jogging)")
 
         panel = self.window._motion_panel
 
-        # 清空串口缓冲区，确保干净的通信环境
+        # Clear the serial buffer to ensure a clean communication environment
         try:
             serial = self.service._modbus_client._serial
             if hasattr(serial, '_serial') and serial._serial:
@@ -492,84 +492,84 @@ class GUITester:
             pass
         self.wait_ms(300)
 
-        # 重新使能
+        # Re-enable
         panel._enable_btn.click()
         self.wait_ms(800)
 
-        # 点动后步进
+        # Step move after jog
         try:
-            # 先移动到安全位置 (30mm)
+            # First move to a safe position (30mm)
             self.service.move_to(30.0, velocity_mm_s=80.0)
             self.wait_ms(500)
 
-            # 使用 stop(wait=True) 确保电机稳定
+            # Use stop(wait=True) to ensure the motor is stable
             try:
                 self.service.stop(wait=True)
             except:
                 pass
             self.wait_ms(300)
 
-            # 记录点动前位置
+            # Record the position before jogging
             pos_before_jog = self.get_position()
 
-            # 负向点动 (短时间)
+            # Reverse jog (brief)
             QTest.mousePress(panel._jog_neg_btn, Qt.LeftButton)
             self.wait_ms(200)
             QTest.mouseRelease(panel._jog_neg_btn, Qt.LeftButton)
             self.wait_ms(1000)
 
-            # 使用 stop(wait=True) 确保完全停止并清除 Halt
+            # Use stop(wait=True) to ensure a full stop and clear Halt
             try:
                 self.service.stop(wait=True)
             except:
                 pass
             self.wait_ms(300)
 
-            # 重新使能，确保可以执行下一个运动
+            # Re-enable to ensure the next motion can run
             try:
                 self.service.enable()
             except:
                 pass
             self.wait_ms(300)
 
-            # 清理通信缓冲区
+            # Clean up the communication buffer
             self.clear_serial_buffer()
             self.wait_ms(100)
 
-            # 读取起始位置
+            # Read the start position
             start_pos = self.get_position()
-            print(f"    [调试] 起始位置: {start_pos:.3f}mm")
+            print(f"    [debug] Start position: {start_pos:.3f}mm")
 
-            # 执行步进移动 (正向 2mm)
+            # Perform a step move (forward 2mm)
             step_distance = 2.0
             move_success = False
             try:
                 self.service.move_by(step_distance, velocity_mm_s=50.0)
                 move_success = True
-                print(f"    [调试] move_by 执行成功")
+                print(f"    [debug] move_by executed successfully")
             except Exception as e:
-                print(f"    [调试] move_by 异常: {e}")
+                print(f"    [debug] move_by exception: {e}")
 
-            # 读取结束位置
+            # Read the end position
             end_pos = self.get_position()
-            print(f"    [调试] 结束位置: {end_pos:.3f}mm")
+            print(f"    [debug] End position: {end_pos:.3f}mm")
 
             actual_move = end_pos - start_pos
             passed = abs(actual_move - step_distance) < 0.3 and move_success
-            log_test("点动后步进移动", passed,
-                    f"目标: {step_distance}mm, 实际: {actual_move:.3f}mm")
+            log_test("Step move after jog", passed,
+                    f"Target: {step_distance}mm, actual: {actual_move:.3f}mm")
         except Exception as e:
-            log_test("点动后步进移动", False, str(e))
+            log_test("Step move after jog", False, str(e))
 
-        # 点动后绝对移动
+        # Absolute move after jog
         try:
-            # 先点动
+            # First jog
             QTest.mousePress(panel._jog_neg_btn, Qt.LeftButton)
             self.wait_ms(400)
             QTest.mouseRelease(panel._jog_neg_btn, Qt.LeftButton)
-            self.wait_ms(1000)  # 等待电机完全停止
+            self.wait_ms(1000)  # Wait for the motor to fully stop
 
-            # 然后绝对移动
+            # Then absolute move
             target = 10.0
             panel._target_pos_spin.setValue(target)
             panel._move_abs_btn.click()
@@ -577,38 +577,38 @@ class GUITester:
 
             actual_pos = self.get_position()
             passed = abs(actual_pos - target) < 0.2
-            log_test("点动后绝对移动", passed,
-                    f"目标: {target}mm, 实际: {actual_pos:.3f}mm")
+            log_test("Absolute move after jog", passed,
+                    f"Target: {target}mm, actual: {actual_pos:.3f}mm")
         except Exception as e:
-            log_test("点动后绝对移动", False, str(e))
+            log_test("Absolute move after jog", False, str(e))
 
     def test_view_switching(self):
-        """测试视图切换"""
-        log_section("10. 视图切换测试")
+        """Test view switching"""
+        log_section("10. View switching test")
 
         try:
-            # 切换到 Modbus 调试视图 (索引 1)
+            # Switch to the Modbus debug view (index 1)
             self.window._view_stack.setCurrentIndex(1)
             self.wait_ms(300)
             current_index = self.window._view_stack.currentIndex()
-            log_test("切换到 Modbus 调试视图", current_index == 1,
-                    f"当前视图索引: {current_index}")
+            log_test("Switch to Modbus debug view", current_index == 1,
+                    f"Current view index: {current_index}")
         except Exception as e:
-            log_test("切换到 Modbus 调试视图", False, str(e))
+            log_test("Switch to Modbus debug view", False, str(e))
 
         try:
-            # 切换回电机控制视图 (索引 0)
+            # Switch back to the motor control view (index 0)
             self.window._view_stack.setCurrentIndex(0)
             self.wait_ms(300)
             current_index = self.window._view_stack.currentIndex()
-            log_test("切换到电机控制视图", current_index == 0,
-                    f"当前视图索引: {current_index}")
+            log_test("Switch to motor control view", current_index == 0,
+                    f"Current view index: {current_index}")
         except Exception as e:
-            log_test("切换到电机控制视图", False, str(e))
+            log_test("Switch to motor control view", False, str(e))
 
     def test_fault_reset(self):
-        """测试故障复位按钮"""
-        log_section("11. 故障复位按钮测试")
+        """Test the fault reset button"""
+        log_section("11. Fault reset button test")
 
         panel = self.window._motion_panel
 
@@ -618,32 +618,32 @@ class GUITester:
             status = self.service.get_axis_status()
             state_str = str(status.state).lower()
             no_fault = "fault" not in state_str
-            log_test("故障复位按钮", no_fault, f"状态: {status.state}")
+            log_test("Fault reset button", no_fault, f"State: {status.state}")
         except Exception as e:
-            log_test("故障复位按钮", False, str(e))
+            log_test("Fault reset button", False, str(e))
 
     def run_all_tests(self):
-        """运行所有测试"""
+        """Run all tests"""
         self.test_connection_panel()
 
         if not self.service.is_connected:
-            print("\n无法连接，测试终止")
+            print("\nUnable to connect, aborting tests")
             return False
 
-        # 暂停状态定时器，避免通信冲突
-        print("\n[暂停状态定时器以避免通信冲突]")
+        # Pause the status timer to avoid communication conflicts
+        print("\n[Pausing status timer to avoid communication conflicts]")
         self.window.pause_status_timer()
-        self.wait_ms(500)  # 等待定时器完全停止
+        self.wait_ms(500)  # Wait for the timer to fully stop
 
-        # 清空串口缓冲区
+        # Clear the serial port buffer
         try:
             serial = self.service._modbus_client._serial
             if hasattr(serial, '_serial') and serial._serial:
                 serial._serial.reset_input_buffer()
                 serial._serial.reset_output_buffer()
-                print("[串口缓冲区已清空]")
+                print("[Serial buffer cleared]")
         except Exception as e:
-            print(f"[清空缓冲区失败: {e}]")
+            print(f"[Failed to clear buffer: {e}]")
         self.wait_ms(200)
 
         try:
@@ -658,30 +658,30 @@ class GUITester:
             self.test_view_switching()
             self.test_fault_reset()
         finally:
-            # 恢复状态定时器
-            print("\n[恢复状态定时器]")
+            # Resume the status timer
+            print("\n[Resuming status timer]")
             self.window.resume_status_timer()
 
         return True
 
 
 def print_summary():
-    """打印测试总结"""
+    """Print the test summary"""
     print(f"\n{'='*70}")
-    print(" 测试总结")
+    print(" Test summary")
     print(f"{'='*70}")
 
     passed = sum(1 for t in test_results if t["passed"])
     failed = sum(1 for t in test_results if not t["passed"])
     total = len(test_results)
 
-    print(f"\n总计: {total} 项测试")
-    print(f"通过: {passed} 项")
-    print(f"失败: {failed} 项")
-    print(f"通过率: {passed/total*100:.1f}%" if total > 0 else "N/A")
+    print(f"\nTotal: {total} tests")
+    print(f"Passed: {passed}")
+    print(f"Failed: {failed}")
+    print(f"Pass rate: {passed/total*100:.1f}%" if total > 0 else "N/A")
 
     if failed > 0:
-        print(f"\n失败的测试:")
+        print(f"\nFailed tests:")
         for t in test_results:
             if not t["passed"]:
                 print(f"  - {t['name']}")
@@ -694,36 +694,36 @@ def print_summary():
 
 def main():
     print("=" * 70)
-    print(" GUI 界面综合性自动化测试")
+    print(" Comprehensive automated test of the GUI")
     print("=" * 70)
-    print(f"时间: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
-    # 创建 Qt 应用
+    # Create the Qt application
     app = QApplication(sys.argv)
 
-    # 创建主窗口
+    # Create the main window
     window = MainWindow()
     window.show()
 
-    # 创建测试器
+    # Create the tester
     tester = GUITester(window)
 
-    # 启动自动关闭弹窗的定时器
+    # Start the timer that automatically closes pop-ups
     start_auto_close_timer()
 
-    # 延迟运行测试
+    # Run the tests with a delay
     def run_tests():
         try:
             tester.run_all_tests()
         except Exception as e:
-            print(f"\n测试过程中发生异常: {e}")
+            print(f"\nException occurred during testing: {e}")
         finally:
             print_summary()
 
-            # 停止自动关闭定时器
+            # Stop the auto-close timer
             stop_auto_close_timer()
 
-            # 清理
+            # Clean up
             try:
                 tester.service.disable()
             except:
@@ -733,13 +733,13 @@ def main():
             except:
                 pass
 
-            print("\n测试完成，3秒后关闭窗口...")
+            print("\nTesting complete, closing window in 3 seconds...")
             QTimer.singleShot(3000, app.quit)
 
-    # 1秒后开始测试
+    # Start the tests after 1 second
     QTimer.singleShot(1000, run_tests)
 
-    # 运行应用
+    # Run the application
     sys.exit(app.exec_())
 
 

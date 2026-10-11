@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-专门测试回零方式 35 (当前位置设为原点)
+Dedicated test for homing method 35 (set current position as origin)
 
-方式 35 不需要任何运动，应该立即完成
+Method 35 requires no motion and should complete immediately
 """
 
 import argparse
@@ -16,14 +16,14 @@ from servo_service.serial_comm import SerialPort
 
 
 class Reg:
-    """寄存器地址"""
+    """Register addresses"""
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
     OP_MODE = 0x03C2
     OP_MODE_DISPLAY = 0x03C3
     ACTUAL_POSITION = 0x03C8
 
-    # 回零参数
+    # Homing parameters
     HOMING_METHOD = 0x0416
     HOMING_SPEED_HIGH = 0x0417
     HOMING_SPEED_LOW = 0x0419
@@ -31,27 +31,27 @@ class Reg:
     HOME_OFFSET = 0x03ED
     HOMING_TIMEOUT = 0x012E  # 2005h:1Ch
 
-    # 告警
+    # Alarm
     ERROR_CODE = 0x037F
 
 
 def main():
-    parser = argparse.ArgumentParser(description="测试回零方式 35")
-    parser.add_argument("--port", default="/dev/ttyUSB0", help="串口设备")
-    parser.add_argument("--slave-id", type=int, default=3, help="从站地址")
+    parser = argparse.ArgumentParser(description="Test homing method 35")
+    parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port device")
+    parser.add_argument("--slave-id", type=int, default=3, help="Slave address")
     args = parser.parse_args()
 
     print("=" * 60)
-    print("测试回零方式 35 (当前位置设为原点)")
+    print("Test homing method 35 (set current position as origin)")
     print("=" * 60)
 
     try:
         serial = SerialPort(port=args.port, baudrate=115200, timeout=0.5)
         serial.open()
         client = ModbusClient(serial_port=serial)
-        print("连接成功")
+        print("Connection successful")
     except Exception as e:
-        print(f"连接失败: {e}")
+        print(f"Connection failed: {e}")
         return
 
     slave = args.slave_id
@@ -80,110 +80,110 @@ def main():
         client.write_multiple_registers(slave, addr, [high, low])
 
     try:
-        # 0. 清除故障
+        # 0. Clear fault
         print("\n" + "-" * 50)
-        print("0. 清除故障")
+        print("0. Clear fault")
         print("-" * 50)
 
         status = read_reg(Reg.STATUS_WORD)
         if status & 0x08:
-            print("  清除故障...")
+            print("  Clearing fault...")
             write_reg(Reg.CONTROL_WORD, 0x80)
             time.sleep(0.1)
             write_reg(Reg.CONTROL_WORD, 0x00)
             time.sleep(0.1)
             status = read_reg(Reg.STATUS_WORD)
-            print(f"  状态: 0x{status:04X}")
+            print(f"  Status: 0x{status:04X}")
 
-        # 1. 检查回零超时参数
+        # 1. Check homing timeout parameter
         print("\n" + "-" * 50)
-        print("1. 检查回零参数")
+        print("1. Check homing parameters")
         print("-" * 50)
 
         timeout = read_reg(Reg.HOMING_TIMEOUT)
-        print(f"  回零超时 (2005h:1Ch): {timeout}ms")
+        print(f"  Homing timeout (2005h:1Ch): {timeout}ms")
 
-        # 设置较长的超时
-        write_reg(Reg.HOMING_TIMEOUT, 30000)  # 30秒
+        # Set a longer timeout
+        write_reg(Reg.HOMING_TIMEOUT, 30000)  # 30 seconds
         timeout = read_reg(Reg.HOMING_TIMEOUT)
-        print(f"  设置超时为: {timeout}ms")
+        print(f"  Timeout set to: {timeout}ms")
 
-        # 2. 设置回零方式 35
+        # 2. Set homing method 35
         print("\n" + "-" * 50)
-        print("2. 设置回零方式 35")
+        print("2. Set homing method 35")
         print("-" * 50)
 
         write_reg(Reg.HOMING_METHOD, 35)
         method = read_reg(Reg.HOMING_METHOD)
-        print(f"  回零方式: {method}")
+        print(f"  Homing method: {method}")
 
-        # 也设置其他参数 (虽然方式35不需要)
+        # Also set other parameters (although method 35 does not need them)
         write_reg32(Reg.HOMING_SPEED_HIGH, 10000)
         write_reg32(Reg.HOMING_SPEED_LOW, 2000)
         write_reg32(Reg.HOMING_ACCEL, 50000)
         write_reg32(Reg.HOME_OFFSET, 0)
 
-        # 3. 切换到 HM 模式
+        # 3. Switch to HM mode
         print("\n" + "-" * 50)
-        print("3. 切换到 HM 模式")
+        print("3. Switch to HM mode")
         print("-" * 50)
 
-        # 先禁用
+        # Disable first
         write_reg(Reg.CONTROL_WORD, 0x00)
         time.sleep(0.1)
 
-        # 设置 HM 模式
+        # Set HM mode
         write_reg(Reg.OP_MODE, 6)
         time.sleep(0.1)
 
         mode = read_reg(Reg.OP_MODE_DISPLAY)
-        print(f"  操作模式: {mode} (应为 6)")
+        print(f"  Operation mode: {mode} (should be 6)")
 
-        # 4. CiA402 状态机: 逐步使能
+        # 4. CiA402 state machine: enable step by step
         print("\n" + "-" * 50)
-        print("4. 状态机转换")
+        print("4. State machine transitions")
         print("-" * 50)
 
         pos_before = read_reg32_signed(Reg.ACTUAL_POSITION)
-        print(f"  起始位置: {pos_before} ({pos_before/1000:.2f}mm)")
+        print(f"  Start position: {pos_before} ({pos_before/1000:.2f}mm)")
 
         # Step 1: Shutdown
         print("  Step 1: Shutdown (0x06)")
         write_reg(Reg.CONTROL_WORD, 0x06)
         time.sleep(0.05)
         status = read_reg(Reg.STATUS_WORD)
-        print(f"    状态: 0x{status:04X}")
+        print(f"    Status: 0x{status:04X}")
 
         # Step 2: Switch on
         print("  Step 2: Switch on (0x07)")
         write_reg(Reg.CONTROL_WORD, 0x07)
         time.sleep(0.05)
         status = read_reg(Reg.STATUS_WORD)
-        print(f"    状态: 0x{status:04X}")
+        print(f"    Status: 0x{status:04X}")
 
         # Step 3: Enable operation
         print("  Step 3: Enable operation (0x0F)")
         write_reg(Reg.CONTROL_WORD, 0x0F)
         time.sleep(0.1)
         status = read_reg(Reg.STATUS_WORD)
-        print(f"    状态: 0x{status:04X}")
+        print(f"    Status: 0x{status:04X}")
 
         if not (status & 0x04):
-            print("  >>> 使能失败!")
+            print("  >>> Enable failed!")
             error = read_reg32(Reg.ERROR_CODE)
-            print(f"  错误码: 0x{error:08X}")
+            print(f"  Error code: 0x{error:08X}")
             return
 
-        # 5. 启动回零 (bit4 从 0 变为 1)
+        # 5. Start homing (bit4 changes from 0 to 1)
         print("\n" + "-" * 50)
-        print("5. 启动回零")
+        print("5. Start homing")
         print("-" * 50)
 
-        print("  发送 0x1F (bit4=1, 启动回零)")
+        print("  Sending 0x1F (bit4=1, start homing)")
         write_reg(Reg.CONTROL_WORD, 0x1F)
         time.sleep(0.1)
 
-        # 监控状态
+        # Monitor status
         for i in range(20):
             status = read_reg(Reg.STATUS_WORD)
             pos = read_reg32_signed(Reg.ACTUAL_POSITION)
@@ -194,38 +194,38 @@ def main():
             target_reached = bool(status & 0x400)
             fault = bool(status & 0x08)
 
-            print(f"  t={i*0.1:.1f}s | 状态:0x{status:04X} | 位置:{pos} | "
-                  f"完成:{homing_attained} 错误:{homing_error} 故障:{fault}")
+            print(f"  t={i*0.1:.1f}s | Status:0x{status:04X} | Position:{pos} | "
+                  f"Attained:{homing_attained} Error:{homing_error} Fault:{fault}")
 
             if homing_attained:
-                print("\n  >>> 回零成功!")
+                print("\n  >>> Homing successful!")
                 break
 
             if homing_error or fault:
-                print(f"\n  >>> 回零失败! 错误码: 0x{error:08X}")
+                print(f"\n  >>> Homing failed! Error code: 0x{error:08X}")
                 break
 
             time.sleep(0.1)
 
-        # 6. 结果
+        # 6. Result
         print("\n" + "-" * 50)
-        print("6. 结果")
+        print("6. Result")
         print("-" * 50)
 
         pos_after = read_reg32_signed(Reg.ACTUAL_POSITION)
         status = read_reg(Reg.STATUS_WORD)
 
-        print(f"  最终位置: {pos_after} ({pos_after/1000:.2f}mm)")
-        print(f"  最终状态: 0x{status:04X}")
+        print(f"  Final position: {pos_after} ({pos_after/1000:.2f}mm)")
+        print(f"  Final status: 0x{status:04X}")
 
         if status & 0x1000:
-            print("\n>>> 回零方式 35 成功!")
-            print(f"    原点已设置在位置 {pos_after}")
+            print("\n>>> Homing method 35 successful!")
+            print(f"    Origin has been set at position {pos_after}")
         else:
-            print("\n>>> 回零方式 35 失败")
+            print("\n>>> Homing method 35 failed")
 
     except Exception as e:
-        print(f"错误: {e}")
+        print(f"Error: {e}")
         import traceback
         traceback.print_exc()
     finally:

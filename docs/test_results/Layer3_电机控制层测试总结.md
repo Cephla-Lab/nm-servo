@@ -1,86 +1,86 @@
-# Layer 3 电机控制层测试总结报告
+# Layer 3 Motor Control Layer Test Summary Report
 
-## 测试概述
+## Test Overview
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试层级 | Layer 3 - 电机控制层 |
-| 测试日期 | 2026-01-09 |
-| 测试设备 | /dev/ttyUSB0 (FT232R USB UART) |
-| 波特率 | 115200 |
-| 目标从站 | Z 轴 (地址 0x03) |
-| 测试框架 | Python + servo_service 库 |
+| Test Layer | Layer 3 - Motor Control Layer |
+| Test Date | 2026-01-09 |
+| Test Device | /dev/ttyUSB0 (FT232R USB UART) |
+| Baud Rate | 115200 |
+| Target Slave | Z axis (address 0x03) |
+| Test Framework | Python + servo_service library |
 
 ---
 
-## 测试范围
+## Test Scope
 
-Layer 3 电机控制层测试覆盖以下功能：
+The Layer 3 motor control layer test covers the following functions:
 
-1. **驱动器状态管理** - 状态字读取与解析
-2. **控制字操作** - 控制字读写与命令发送
-3. **CiA402 状态机** - 状态转换验证
-4. **操作模式设置** - 运行模式切换
-5. **位置参数** - 位置相关寄存器读取
-6. **速度/转矩参数** - 速度和转矩寄存器读取
-7. **错误码处理** - 故障检测与诊断
+1. **Drive Status Management** - Status word reading and parsing
+2. **Control Word Operations** - Control word read/write and command sending
+3. **CiA402 State Machine** - State transition verification
+4. **Operation Mode Setting** - Operating mode switching
+5. **Position Parameters** - Position-related register reading
+6. **Velocity/Torque Parameters** - Velocity and torque register reading
+7. **Error Code Handling** - Fault detection and diagnosis
 
 ---
 
-## 测试结果总览
+## Test Results Overview
 
-| 测试用例 | 名称 | 测试项数 | 通过 | 失败 | 通过率 |
+| Test Case | Name | Test Items | Pass | Fail | Pass Rate |
 |----------|------|----------|------|------|--------|
-| TC-L3-001 | 驱动器状态读取 | 4 | 4 | 0 | 100% |
-| TC-L3-002 | 控制字读写 | 4 | 4 | 0 | 100% |
-| TC-L3-003 | 状态机转换 | 5 | 5 | 0 | 100% |
-| TC-L3-004 | 操作模式设置 | 5 | 5 | 0 | 100% |
-| TC-L3-005 | 位置参数读取 | 5 | 5 | 0 | 100% |
-| TC-L3-006 | 速度/转矩参数读取 | 7 | 7 | 0 | 100% |
-| TC-L3-007 | 错误码读取 | 5 | 5 | 0 | 100% |
-| **总计** | | **35** | **35** | **0** | **100%** |
+| TC-L3-001 | Drive Status Reading | 4 | 4 | 0 | 100% |
+| TC-L3-002 | Control Word Read/Write | 4 | 4 | 0 | 100% |
+| TC-L3-003 | State Machine Transitions | 5 | 5 | 0 | 100% |
+| TC-L3-004 | Operation Mode Setting | 5 | 5 | 0 | 100% |
+| TC-L3-005 | Position Parameter Reading | 5 | 5 | 0 | 100% |
+| TC-L3-006 | Velocity/Torque Parameter Reading | 7 | 7 | 0 | 100% |
+| TC-L3-007 | Error Code Reading | 5 | 5 | 0 | 100% |
+| **Total** | | **35** | **35** | **0** | **100%** |
 
 ---
 
-## 各测试用例详情
+## Detailed Test Case Results
 
-### TC-L3-001: 驱动器状态读取
+### TC-L3-001: Drive Status Reading
 
-| 测试项 | 结果 | 详情 |
+| Test Item | Result | Details |
 |--------|------|------|
-| 读取状态字 | 通过 | 0x0231 |
-| 解析状态字位 | 通过 | 位定义正确 |
-| 状态机状态识别 | 通过 | Ready to switch on |
-| 连续读取稳定性 | 通过 | 100 次无异常 |
+| Read status word | Pass | 0x0231 |
+| Parse status word bits | Pass | Bit definitions correct |
+| State machine state identification | Pass | Ready to switch on |
+| Continuous read stability | Pass | 100 reads without exception |
 
-**关键寄存器**: 状态字 6041h → Modbus 0x0381
+**Key Register**: Status word 6041h → Modbus 0x0381
 
 ---
 
-### TC-L3-002: 控制字读写
+### TC-L3-002: Control Word Read/Write
 
-| 测试项 | 结果 | 详情 |
+| Test Item | Result | Details |
 |--------|------|------|
-| 读取控制字 | 通过 | 0x0006 |
-| 写入 Shutdown 命令 | 通过 | 写入/读回匹配 |
-| 写入 Switch On 命令 | 通过 | 写入/读回匹配 |
-| 控制字位定义验证 | 通过 | 符合 CiA402 标准 |
+| Read control word | Pass | 0x0006 |
+| Write Shutdown command | Pass | Write/readback match |
+| Write Switch On command | Pass | Write/readback match |
+| Control word bit definition verification | Pass | Conforms to CiA402 standard |
 
-**关键寄存器**: 控制字 6040h → Modbus 0x0380
+**Key Register**: Control word 6040h → Modbus 0x0380
 
 ---
 
-### TC-L3-003: 状态机转换
+### TC-L3-003: State Machine Transitions
 
-| 测试项 | 结果 | 状态变化 |
+| Test Item | Result | State Change |
 |--------|------|----------|
-| Shutdown 命令 | 通过 | → Ready to switch on |
-| Switch On 命令 | 通过 | → Switched on |
-| Enable Operation 命令 | 通过 | → Operation enabled |
-| Disable Operation 命令 | 通过 | → Switched on |
-| Shutdown 回退 | 通过 | → Ready to switch on |
+| Shutdown command | Pass | → Ready to switch on |
+| Switch On command | Pass | → Switched on |
+| Enable Operation command | Pass | → Operation enabled |
+| Disable Operation command | Pass | → Switched on |
+| Shutdown rollback | Pass | → Ready to switch on |
 
-**状态转换图**:
+**State Transition Diagram**:
 ```
 Ready to switch on (0x0231)
         ↓ Switch On (0x0007)
@@ -95,181 +95,181 @@ Ready to switch on (0x0231)
 
 ---
 
-### TC-L3-004: 操作模式设置
+### TC-L3-004: Operation Mode Setting
 
-| 测试项 | 结果 | 详情 |
+| Test Item | Result | Details |
 |--------|------|------|
-| 读取当前操作模式 | 通过 | PP 模式 (1) |
-| 设置 PP 模式 | 通过 | 写入成功 |
-| 设置 PV 模式 | 通过 | 写入成功 |
-| 在 Switch On Disabled 设置 HM | 通过 | 写入成功 |
-| 在 Ready to Switch On 设置 PP | 通过 | 写入成功 |
+| Read current operation mode | Pass | PP mode (1) |
+| Set PP mode | Pass | Write successful |
+| Set PV mode | Pass | Write successful |
+| Set HM in Switch On Disabled | Pass | Write successful |
+| Set PP in Ready to Switch On | Pass | Write successful |
 
-**重要修正**: 发现并修复了 `registers.py` 中的地址错误：
-- 6060h: 0x03C3 → **0x03C2** (已修正)
-- 6061h: 0x03C4 → **0x03C3** (已修正)
+**Important Correction**: An address error was found and fixed in `registers.py`:
+- 6060h: 0x03C3 → **0x03C2** (corrected)
+- 6061h: 0x03C4 → **0x03C3** (corrected)
 
 ---
 
-### TC-L3-005: 位置参数读取
+### TC-L3-005: Position Parameter Reading
 
-| 测试项 | 结果 | 读取值 |
+| Test Item | Result | Value Read |
 |--------|------|--------|
-| 读取实际位置 (6064h) | 通过 | 0 脉冲 |
-| 读取目标位置 (607Ah) | 通过 | 20000 脉冲 |
-| 读取位置跟随误差 (60F4h) | 通过 | 0 脉冲 |
-| 读取编码器分辨率 (608Fh) | 通过 | 0/0 |
-| 位置读取一致性 | 通过 | 3 次一致 |
+| Read actual position (6064h) | Pass | 0 pulses |
+| Read target position (607Ah) | Pass | 20000 pulses |
+| Read position following error (60F4h) | Pass | 0 pulses |
+| Read encoder resolution (608Fh) | Pass | 0/0 |
+| Position read consistency | Pass | Consistent across 3 reads |
 
-**位置寄存器映射**:
-| 寄存器 | CiA402 | Modbus | 类型 |
+**Position Register Mapping**:
+| Register | CiA402 | Modbus | Type |
 |--------|--------|--------|------|
-| 实际位置 | 6064h | 0x03A7 | INT32 |
-| 目标位置 | 607Ah | 0x03BD | INT32 |
-| 跟随误差 | 60F4h | 0x0437 | INT32 |
+| Actual position | 6064h | 0x03A7 | INT32 |
+| Target position | 607Ah | 0x03BD | INT32 |
+| Following error | 60F4h | 0x0437 | INT32 |
 
 ---
 
-### TC-L3-006: 速度/转矩参数读取
+### TC-L3-006: Velocity/Torque Parameter Reading
 
-| 测试项 | 结果 | 读取值 |
+| Test Item | Result | Value Read |
 |--------|------|--------|
-| 读取实际速度 (606Ch) | 通过 | 0 |
-| 读取目标速度 (60FFh) | 通过 | 0 |
-| 读取轮廓速度 (6081h) | 通过 | 1000 |
-| 读取实际转矩 (6077h) | 通过 | 0 |
-| 读取目标转矩 (6071h) | 通过 | 0 |
-| 读取轮廓加速度 (6083h) | 通过 | 4135453200 |
-| 读取轮廓减速度 (6084h) | 通过 | 34666110 |
+| Read actual velocity (606Ch) | Pass | 0 |
+| Read target velocity (60FFh) | Pass | 0 |
+| Read profile velocity (6081h) | Pass | 1000 |
+| Read actual torque (6077h) | Pass | 0 |
+| Read target torque (6071h) | Pass | 0 |
+| Read profile acceleration (6083h) | Pass | 4135453200 |
+| Read profile deceleration (6084h) | Pass | 34666110 |
 
-**速度/转矩寄存器映射**:
-| 寄存器 | CiA402 | Modbus | 类型 |
+**Velocity/Torque Register Mapping**:
+| Register | CiA402 | Modbus | Type |
 |--------|--------|--------|------|
-| 实际速度 | 606Ch | 0x03AF | INT32 |
-| 目标速度 | 60FFh | 0x0442 | INT32 |
-| 轮廓速度 | 6081h | 0x03C4 | UINT32 |
-| 目标转矩 | 6071h | 0x03B4 | INT16 |
-| 实际转矩 | 6077h | 0x03BA | INT16 |
+| Actual velocity | 606Ch | 0x03AF | INT32 |
+| Target velocity | 60FFh | 0x0442 | INT32 |
+| Profile velocity | 6081h | 0x03C4 | UINT32 |
+| Target torque | 6071h | 0x03B4 | INT16 |
+| Actual torque | 6077h | 0x03BA | INT16 |
 
 ---
 
-### TC-L3-007: 错误码读取
+### TC-L3-007: Error Code Reading
 
-| 测试项 | 结果 | 详情 |
+| Test Item | Result | Details |
 |--------|------|------|
-| 读取错误码寄存器 | 通过 | 0x0000 (无错误) |
-| 读取状态字故障位 | 通过 | 无故障/警告 |
-| 故障复位功能 | 通过 | 无故障，跳过 |
-| 错误码读取一致性 | 通过 | 3 次一致 |
-| 恢复正常状态 | 通过 | Ready to switch on |
+| Read error code register | Pass | 0x0000 (no error) |
+| Read status word fault bit | Pass | No fault/warning |
+| Fault reset function | Pass | No fault, skipped |
+| Error code read consistency | Pass | Consistent across 3 reads |
+| Recover to normal state | Pass | Ready to switch on |
 
-**错误码寄存器**: 603Fh → Modbus 0x0382
+**Error Code Register**: 603Fh → Modbus 0x0382
 
 ---
 
-## 关键寄存器地址映射表
+## Key Register Address Mapping Table
 
-| 功能 | CiA402 索引 | Modbus 地址 | 数据类型 | 访问 |
+| Function | CiA402 Index | Modbus Address | Data Type | Access |
 |------|------------|-------------|----------|------|
-| 控制字 | 6040h | 0x0380 | UINT16 | RW |
-| 状态字 | 6041h | 0x0381 | UINT16 | RO |
-| 错误码 | 603Fh | 0x0382 | UINT16 | RO |
-| 操作模式设置 | 6060h | 0x03C2 | INT8 | RW |
-| 操作模式显示 | 6061h | 0x03C3 | INT8 | RO |
-| 实际位置 | 6064h | 0x03A7 | INT32 | RO |
-| 实际速度 | 606Ch | 0x03AF | INT32 | RO |
-| 目标转矩 | 6071h | 0x03B4 | INT16 | RW |
-| 实际转矩 | 6077h | 0x03BA | INT16 | RO |
-| 目标位置 | 607Ah | 0x03BD | INT32 | RW |
-| 轮廓速度 | 6081h | 0x03C4 | UINT32 | RW |
-| 轮廓加速度 | 6083h | 0x03C6 | UINT32 | RW |
-| 目标速度 | 60FFh | 0x0442 | INT32 | RW |
+| Control word | 6040h | 0x0380 | UINT16 | RW |
+| Status word | 6041h | 0x0381 | UINT16 | RO |
+| Error code | 603Fh | 0x0382 | UINT16 | RO |
+| Operation mode setting | 6060h | 0x03C2 | INT8 | RW |
+| Operation mode display | 6061h | 0x03C3 | INT8 | RO |
+| Actual position | 6064h | 0x03A7 | INT32 | RO |
+| Actual velocity | 606Ch | 0x03AF | INT32 | RO |
+| Target torque | 6071h | 0x03B4 | INT16 | RW |
+| Actual torque | 6077h | 0x03BA | INT16 | RO |
+| Target position | 607Ah | 0x03BD | INT32 | RW |
+| Profile velocity | 6081h | 0x03C4 | UINT32 | RW |
+| Profile acceleration | 6083h | 0x03C6 | UINT32 | RW |
+| Target velocity | 60FFh | 0x0442 | INT32 | RW |
 
 ---
 
-## 发现的问题与修复
+## Issues Found and Fixed
 
-### 问题 1: 操作模式寄存器地址错误
+### Issue 1: Operation Mode Register Address Error
 
-**症状**: TC-L3-004 测试中，写入操作模式返回异常码 0x06 (从站设备忙)
+**Symptom**: In the TC-L3-004 test, writing the operation mode returned exception code 0x06 (slave device busy)
 
-**根本原因**: `registers.py` 中地址定义错误
+**Root Cause**: Incorrect address definition in `registers.py`
 
-**修复**:
+**Fix**:
 ```python
-# 修复前
-MODES_OF_OPERATION = RegisterDef(address=0x03C3, ...)  # 错误
-MODES_OF_OPERATION_DISPLAY = RegisterDef(address=0x03C4, ...)  # 错误
+# Before fix
+MODES_OF_OPERATION = RegisterDef(address=0x03C3, ...)  # incorrect
+MODES_OF_OPERATION_DISPLAY = RegisterDef(address=0x03C4, ...)  # incorrect
 
-# 修复后
-MODES_OF_OPERATION = RegisterDef(address=0x03C2, ...)  # 正确
-MODES_OF_OPERATION_DISPLAY = RegisterDef(address=0x03C3, ...)  # 正确
+# After fix
+MODES_OF_OPERATION = RegisterDef(address=0x03C2, ...)  # correct
+MODES_OF_OPERATION_DISPLAY = RegisterDef(address=0x03C3, ...)  # correct
 ```
 
-**验证**: 修复后所有操作模式设置测试通过
+**Verification**: After the fix, all operation mode setting tests passed
 
 ---
 
-## 测试脚本清单
+## Test Script List
 
-| 文件 | 说明 |
+| File | Description |
 |------|------|
-| `tests/integration/test_l3_004_operation_mode.py` | 操作模式设置测试 |
-| `tests/integration/test_l3_006_velocity_torque.py` | 速度/转矩参数读取测试 |
-| `tests/integration/test_l3_007_error_code.py` | 错误码读取测试 |
+| `tests/integration/test_l3_004_operation_mode.py` | Operation mode setting test |
+| `tests/integration/test_l3_006_velocity_torque.py` | Velocity/torque parameter reading test |
+| `tests/integration/test_l3_007_error_code.py` | Error code reading test |
 
 ---
 
-## 测试报告清单
+## Test Report List
 
-| 文件 | 说明 |
+| File | Description |
 |------|------|
-| `TC-L3-001_驱动器状态读取测试.md` | 驱动器状态读取测试报告 |
-| `TC-L3-002_控制字读写测试.md` | 控制字读写测试报告 |
-| `TC-L3-003_状态机转换测试.md` | 状态机转换测试报告 |
-| `TC-L3-004_操作模式设置测试.md` | 操作模式设置测试报告 |
-| `TC-L3-005_位置参数读取测试.md` | 位置参数读取测试报告 |
-| `TC-L3-006_速度转矩参数读取测试.md` | 速度/转矩参数读取测试报告 |
-| `TC-L3-007_错误码读取测试.md` | 错误码读取测试报告 |
+| `TC-L3-001_Drive_Status_Reading_Test.md` | Drive status reading test report |
+| `TC-L3-002_Control_Word_Read_Write_Test.md` | Control word read/write test report |
+| `TC-L3-003_State_Machine_Transition_Test.md` | State machine transition test report |
+| `TC-L3-004_Operation_Mode_Setting_Test.md` | Operation mode setting test report |
+| `TC-L3-005_Position_Parameter_Reading_Test.md` | Position parameter reading test report |
+| `TC-L3-006_Velocity_Torque_Parameter_Reading_Test.md` | Velocity/torque parameter reading test report |
+| `TC-L3-007_Error_Code_Reading_Test.md` | Error code reading test report |
 
 ---
 
-## 结论
+## Conclusion
 
-### 测试结果
+### Test Result
 
-**Layer 3 电机控制层测试: 全部通过 (35/35, 100%)**
+**Layer 3 Motor Control Layer Test: All Passed (35/35, 100%)**
 
-### 功能验证结果
+### Function Verification Results
 
-| 功能模块 | 状态 | 说明 |
+| Function Module | Status | Description |
 |----------|------|------|
-| 状态字读取与解析 | ✅ 正常 | CiA402 状态机正确实现 |
-| 控制字读写 | ✅ 正常 | 命令发送和执行正常 |
-| 状态机转换 | ✅ 正常 | 所有状态转换路径验证通过 |
-| 操作模式设置 | ✅ 正常 | PP/PV/HM 模式切换正常 |
-| 位置参数读取 | ✅ 正常 | 32 位位置值读取正确 |
-| 速度/转矩参数读取 | ✅ 正常 | 速度和转矩寄存器访问正常 |
-| 错误码读取 | ✅ 正常 | 故障诊断功能正常 |
+| Status word reading and parsing | ✅ Normal | CiA402 state machine correctly implemented |
+| Control word read/write | ✅ Normal | Command sending and execution normal |
+| State machine transitions | ✅ Normal | All state transition paths verified |
+| Operation mode setting | ✅ Normal | PP/PV/HM mode switching normal |
+| Position parameter reading | ✅ Normal | 32-bit position values read correctly |
+| Velocity/torque parameter reading | ✅ Normal | Velocity and torque register access normal |
+| Error code reading | ✅ Normal | Fault diagnosis function normal |
 
-### 代码修复
+### Code Fixes
 
-- 已修复 `registers.py` 中 6060h 和 6061h 的地址映射错误
+- Fixed the address mapping error for 6060h and 6061h in `registers.py`
 
-### 建议
+### Recommendations
 
-1. **地址验证**: 建议对照 NiMotion 手册验证其他 32 位寄存器地址
-2. **加减速参数**: 轮廓加速度/减速度值异常大，建议进一步验证
-3. **编码器分辨率**: 返回值为 0/0，需确认驱动器配置
-
----
-
-## 下一步
-
-Layer 3 电机控制层测试完成，可以进入下一阶段：
-- Layer 4: 运动控制层测试 (位置运动、速度运动、回零等)
-- 或进行实际电机运动测试
+1. **Address Verification**: Recommend verifying other 32-bit register addresses against the NiMotion manual
+2. **Acceleration/Deceleration Parameters**: The profile acceleration/deceleration values are abnormally large; further verification is recommended
+3. **Encoder Resolution**: The returned value is 0/0; drive configuration needs to be confirmed
 
 ---
 
-*测试总结报告生成于 2026-01-09 16:45*
+## Next Steps
+
+Layer 3 motor control layer testing is complete; the next stage can begin:
+- Layer 4: Motion control layer test (position motion, velocity motion, homing, etc.)
+- Or perform actual motor motion testing
+
+---
+
+*Test summary report generated on 2026-01-09 16:45*

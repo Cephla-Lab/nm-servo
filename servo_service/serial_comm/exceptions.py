@@ -1,22 +1,22 @@
 """
-串口通信异常定义模块
+Serial communication exception definitions module
 
-定义串口通信过程中可能发生的各种异常。
+Defines the various exceptions that can occur during serial communication.
 """
 
 from typing import Optional
 
 
 class SerialCommError(Exception):
-    """串口通信基础异常类"""
+    """Base exception class for serial communication"""
 
     def __init__(self, message: str, details: Optional[dict] = None):
         """
-        初始化异常
+        Initialize exception
 
         Args:
-            message: 异常消息
-            details: 详细信息字典
+            message: Exception message
+            details: Dictionary of detailed information
         """
         super().__init__(message)
         self.message = message
@@ -27,45 +27,45 @@ class SerialCommError(Exception):
 
 
 class SerialPortError(SerialCommError):
-    """串口错误基类"""
+    """Base class for serial port errors"""
 
     def __init__(self, message: str, port_name: Optional[str] = None):
         """
-        初始化串口错误
+        Initialize serial port error
 
         Args:
-            message: 错误消息
-            port_name: 串口名称
+            message: Error message
+            port_name: Serial port name
         """
         super().__init__(message, details={"port_name": port_name})
         self.port_name = port_name
 
 
 class PortNotFoundError(SerialPortError):
-    """串口未找到错误"""
+    """Serial port not found error"""
 
     def __init__(self, port_name: str):
         """
-        初始化
+        Initialize
 
         Args:
-            port_name: 串口名称
+            port_name: Serial port name
         """
-        super().__init__(f"串口 '{port_name}' 未找到", port_name)
+        super().__init__(f"Serial port '{port_name}' not found", port_name)
 
 
 class PortOpenError(SerialPortError):
-    """串口打开错误"""
+    """Serial port open error"""
 
     def __init__(self, port_name: str, reason: str = ""):
         """
-        初始化
+        Initialize
 
         Args:
-            port_name: 串口名称
-            reason: 错误原因
+            port_name: Serial port name
+            reason: Error reason
         """
-        msg = f"无法打开串口 '{port_name}'"
+        msg = f"Cannot open serial port '{port_name}'"
         if reason:
             msg += f": {reason}"
         super().__init__(msg, port_name)
@@ -73,49 +73,49 @@ class PortOpenError(SerialPortError):
 
 
 class PortAccessError(SerialPortError):
-    """串口访问权限错误"""
+    """Serial port access permission error"""
 
     def __init__(self, port_name: str):
         """
-        初始化
+        Initialize
 
         Args:
-            port_name: 串口名称
+            port_name: Serial port name
         """
-        super().__init__(f"无权限访问串口 '{port_name}'", port_name)
+        super().__init__(f"No permission to access serial port '{port_name}'", port_name)
 
 
 class PortNotOpenError(SerialPortError):
-    """串口未打开错误"""
+    """Serial port not open error"""
 
     def __init__(self, port_name: Optional[str] = None):
         """
-        初始化
+        Initialize
 
         Args:
-            port_name: 串口名称
+            port_name: Serial port name
         """
-        msg = "串口未打开"
+        msg = "Serial port not open"
         if port_name:
-            msg = f"串口 '{port_name}' 未打开"
+            msg = f"Serial port '{port_name}' not open"
         super().__init__(msg, port_name)
 
 
 class ReadTimeoutError(SerialCommError):
-    """读取超时错误"""
+    """Read timeout error"""
 
     def __init__(self, timeout: float, expected_bytes: int = 0, received_bytes: int = 0):
         """
-        初始化
+        Initialize
 
         Args:
-            timeout: 超时时间（秒）
-            expected_bytes: 期望读取的字节数
-            received_bytes: 实际读取的字节数
+            timeout: Timeout duration (seconds)
+            expected_bytes: Number of bytes expected to read
+            received_bytes: Number of bytes actually read
         """
-        msg = f"读取超时 ({timeout}s)"
+        msg = f"Read timeout ({timeout}s)"
         if expected_bytes > 0:
-            msg += f", 期望 {expected_bytes} 字节, 收到 {received_bytes} 字节"
+            msg += f", expected {expected_bytes} bytes, received {received_bytes} bytes"
         super().__init__(msg, details={
             "timeout": timeout,
             "expected_bytes": expected_bytes,
@@ -127,31 +127,31 @@ class ReadTimeoutError(SerialCommError):
 
 
 class WriteError(SerialCommError):
-    """写入错误"""
+    """Write error"""
 
-    def __init__(self, message: str = "写入失败", bytes_to_write: int = 0):
+    def __init__(self, message: str = "Write failed", bytes_to_write: int = 0):
         """
-        初始化
+        Initialize
 
         Args:
-            message: 错误消息
-            bytes_to_write: 尝试写入的字节数
+            message: Error message
+            bytes_to_write: Number of bytes attempted to write
         """
         super().__init__(message, details={"bytes_to_write": bytes_to_write})
         self.bytes_to_write = bytes_to_write
 
 
 class PortConfigError(SerialCommError):
-    """串口配置错误"""
+    """Serial port configuration error"""
 
     def __init__(self, message: str, parameter: Optional[str] = None, value: Optional[str] = None):
         """
-        初始化
+        Initialize
 
         Args:
-            message: 错误消息
-            parameter: 参数名称
-            value: 参数值
+            message: Error message
+            parameter: Parameter name
+            value: Parameter value
         """
         super().__init__(message, details={"parameter": parameter, "value": value})
         self.parameter = parameter

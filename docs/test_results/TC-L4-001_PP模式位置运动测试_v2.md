@@ -1,183 +1,183 @@
-# 测试报告: TC-L4-001 PP模式位置运动 (v2)
+# Test Report: TC-L4-001 PP Mode Position Motion (v2)
 
-## 测试信息
+## Test Information
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| 测试用例编号 | TC-L4-001 |
-| 测试名称 | PP模式位置运动 |
-| 测试层级 | Layer 4 - 运动控制层 |
-| 测试日期 | 2026-01-10 |
-| 测试设备 | /dev/ttyUSB0 (FT232R USB UART) |
-| 波特率 | 115200 |
-| 目标从站 | Z 轴 (地址 0x03) |
-| 版本 | v2 (修复字节序后) |
+| Test Case ID | TC-L4-001 |
+| Test Name | PP Mode Position Motion |
+| Test Layer | Layer 4 - Motion Control Layer |
+| Test Date | 2026-01-10 |
+| Test Device | /dev/ttyUSB0 (FT232R USB UART) |
+| Baud Rate | 115200 |
+| Target Slave | Z axis (address 0x03) |
+| Version | v2 (after byte order fix) |
 
 ---
 
-## 与 v1 版本的差异
+## Differences from v1
 
-### 修复的问题
+### Fixed Issues
 
-1. **32位寄存器字节序错误**
-   - v1: 使用小端序 (低字在低地址)
-   - v2: 修正为大端序 (高字在低地址)
-   - 影响: 速度/位置读取值异常
+1. **32-bit register byte order error**
+   - v1: Used little endian (low word at low address)
+   - v2: Corrected to big endian (high word at low address)
+   - Impact: Velocity/position read values abnormal
 
-2. **寄存器地址错误** (v1 已修复)
-   - 实际位置: 0x03A7 → 0x03C8
-   - 目标位置: 0x03BD → 0x03E7
-   - 轮廓速度: 0x03C4 → 0x03F8
-
----
-
-## 测试目的
-
-验证 Profile Position (PP) 模式下的位置运动功能：
-- PP 模式设置
-- 运动参数配置
-- 位置运动执行
-- 目标到达检测
+2. **Register address error** (fixed in v1)
+   - Actual position: 0x03A7 → 0x03C8
+   - Target position: 0x03BD → 0x03E7
+   - Profile velocity: 0x03C4 → 0x03F8
 
 ---
 
-## 测试执行结果
+## Test Objective
 
-### 测试 1: 检查初始状态
+Verify the position motion function in Profile Position (PP) mode:
+- PP mode setting
+- Motion parameter configuration
+- Position motion execution
+- Target reached detection
 
-| 项目 | 内容 |
+---
+
+## Test Execution Results
+
+### Test 1: Check Initial State
+
+| Item | Content |
 |------|------|
-| **状态字** | 0x0231 |
-| **驱动器状态** | Ready to switch on |
-| **当前位置** | 61146540 脉冲 |
-| **当前模式** | 1 (PP) |
-| **测试状态** | **通过** |
+| **Status word** | 0x0231 |
+| **Drive status** | Ready to switch on |
+| **Current position** | 61146540 pulses |
+| **Current mode** | 1 (PP) |
+| **Test status** | **Pass** |
 
 ---
 
-### 测试 2: 设置 PP 模式
+### Test 2: Set PP Mode
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **写入值** | 1 (PP 模式) |
-| **读回值** | 1 (PP 模式) |
-| **测试状态** | **通过** |
+| **Value written** | 1 (PP mode) |
+| **Readback value** | 1 (PP mode) |
+| **Test status** | **Pass** |
 
 ---
 
-### 测试 3: 设置运动参数
+### Test 3: Set Motion Parameters
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **轮廓速度** | 写入 50000, 读回 50000 user units/s |
-| **轮廓加速度** | 写入 100000, 读回 100000 user units/s² |
-| **轮廓减速度** | 写入 100000, 读回 100000 user units/s² |
-| **测试状态** | **通过** |
+| **Profile velocity** | Wrote 50000, read back 50000 user units/s |
+| **Profile acceleration** | Wrote 100000, read back 100000 user units/s² |
+| **Profile deceleration** | Wrote 100000, read back 100000 user units/s² |
+| **Test status** | **Pass** |
 
-**注**: PP 模式使用 user units (编码器脉冲)，不是 RPM。
+**Note**: PP mode uses user units (encoder pulses), not RPM.
 
 ---
 
-### 测试 4: 使能操作
+### Test 4: Enable Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **Shutdown 后** | Ready to switch on (0x0231) |
-| **Switch On 后** | Switched on (0x0233) |
-| **Enable 后** | Operation enabled (0x0637) |
-| **测试状态** | **通过** |
+| **After Shutdown** | Ready to switch on (0x0231) |
+| **After Switch On** | Switched on (0x0233) |
+| **After Enable** | Operation enabled (0x0637) |
+| **Test status** | **Pass** |
 
 ---
 
-### 测试 5: 执行位置运动
+### Test 5: Execute Position Motion
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **起始位置** | 61146540 脉冲 |
-| **目标位置** | 61156540 脉冲 (+10000) |
-| **触发控制字** | 0x001F |
-| **SET_POINT_ACK** | True (驱动器确认) |
+| **Start position** | 61146540 pulses |
+| **Target position** | 61156540 pulses (+10000) |
+| **Trigger control word** | 0x001F |
+| **SET_POINT_ACK** | True (drive acknowledged) |
 | **TARGET_REACHED** | True |
-| **最终位置** | 61156544 脉冲 |
-| **位置误差** | 4 脉冲 |
-| **运动检测** | True |
-| **测试状态** | **通过** |
+| **Final position** | 61156544 pulses |
+| **Position error** | 4 pulses |
+| **Motion detected** | True |
+| **Test status** | **Pass** |
 
 ---
 
-### 测试 6: 返回原位
+### Test 6: Return to Origin
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **初始位置** | 61146540 脉冲 |
-| **最终位置** | 61146536 脉冲 |
-| **位置误差** | -4 脉冲 |
-| **测试状态** | **通过** |
+| **Initial position** | 61146540 pulses |
+| **Final position** | 61146536 pulses |
+| **Position error** | -4 pulses |
+| **Test status** | **Pass** |
 
 ---
 
-### 测试 7: 禁用操作
+### Test 7: Disable Operation
 
-| 项目 | 内容 |
+| Item | Content |
 |------|------|
-| **最终状态** | 0x0260 |
-| **测试状态** | **通过** |
+| **Final state** | 0x0260 |
+| **Test status** | **Pass** |
 
 ---
 
-## 测试结果汇总
+## Test Results Summary
 
-| 序号 | 测试项 | 结果 | 备注 |
+| No. | Test Item | Result | Notes |
 |------|--------|------|------|
-| 1 | 检查初始状态 | **通过** | 状态正常 |
-| 2 | 设置 PP 模式 | **通过** | 模式切换成功 |
-| 3 | 设置运动参数 | **通过** | 参数读写正确 |
-| 4 | 使能操作 | **通过** | 状态转换正确 |
-| 5 | 执行位置运动 | **通过** | 电机正常运动 |
-| 6 | 返回原位 | **通过** | 成功返回 |
-| 7 | 禁用操作 | **通过** | 正确禁用 |
+| 1 | Check initial state | **Pass** | State normal |
+| 2 | Set PP mode | **Pass** | Mode switch successful |
+| 3 | Set motion parameters | **Pass** | Parameter read/write correct |
+| 4 | Enable operation | **Pass** | State transitions correct |
+| 5 | Execute position motion | **Pass** | Motor moved normally |
+| 6 | Return to origin | **Pass** | Returned successfully |
+| 7 | Disable operation | **Pass** | Disabled correctly |
 
-**总计: 7/7 通过，0/7 失败**
+**Total: 7/7 passed, 0/7 failed**
 
 ---
 
-## 关键发现
+## Key Findings
 
-### 32位寄存器字节序
+### 32-bit Register Byte Order
 
-NiMotion 驱动器使用**大端序** (Big Endian):
-- 高字 (High Word): 基础地址 (低地址)
-- 低字 (Low Word): 基础地址 + 1 (高地址)
+The NiMotion drive uses **Big Endian**:
+- High Word: base address (low address)
+- Low Word: base address + 1 (high address)
 
 ```python
-# 正确的读取方式
+# Correct read method
 values = read_holding_registers(slave, address, 2)
-value = (values[0] << 16) | values[1]  # 大端序
+value = (values[0] << 16) | values[1]  # big endian
 
-# 正确的写入方式
+# Correct write method
 high = (value >> 16) & 0xFFFF
 low = value & 0xFFFF
-write_multiple_registers(slave, address, [high, low])  # 大端序
+write_multiple_registers(slave, address, [high, low])  # big endian
 ```
 
-### PP 模式单位
+### PP Mode Units
 
-- 位置: user units (编码器脉冲)
-- 速度: user units/s (不是 RPM)
-- 加速度: user units/s²
-
----
-
-## 结论
-
-**测试结果: 全部通过 (7/7)**
-
-修复字节序问题后，PP 模式位置运动功能完全正常：
-- CiA402 状态机转换正确
-- 运动参数设置正确
-- 位置运动精确执行
-- 位置误差在可接受范围内 (±4 脉冲)
+- Position: user units (encoder pulses)
+- Velocity: user units/s (not RPM)
+- Acceleration: user units/s²
 
 ---
 
-*测试报告生成于 2026-01-10 16:59*
+## Conclusion
+
+**Test Result: All Passed (7/7)**
+
+After fixing the byte order issue, the PP mode position motion function works completely normally:
+- CiA402 state machine transitions correct
+- Motion parameter setting correct
+- Position motion executed precisely
+- Position error within acceptable range (±4 pulses)
+
+---
+
+*Test report generated on 2026-01-10 16:59*
