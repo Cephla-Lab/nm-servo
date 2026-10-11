@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 
 ## Project
 
-Python library (`servo_service/`) and PyQt5 GUI (`app/`) for NiMotion integrated
+Python library (`servo_service/`) and PyQt5 GUI (`servo_gui/`) for NiMotion integrated
 low-voltage servo motors (motor + drive in one unit) over Modbus RTU / RS-485,
 using the CiA402 state machine. It drives the Z4 axis of the ISS OPS
 liquid-handling instrument and the XYG321-A 3-axis stage. It continues
@@ -18,11 +18,11 @@ comments.
 
 ```bash
 pip install -e ".[dev]"
-python app/main.py                     # GUI
+python -m servo_gui                    # GUI
 pytest                                 # unit tests; never touches hardware
 black . && isort .                     # format
-flake8 servo_service app               # lint
-mypy servo_service                     # type check
+flake8 servo_service servo_gui tests  # lint
+mypy servo_service servo_gui           # type check
 ```
 
 `tests/integration/` contains **hardware scripts** that open a serial port and
@@ -34,7 +34,7 @@ user asks for it and has confirmed the stage is clear.
 Five layers; each depends only on the ones below it:
 
 ```
-app/                            PyQt5 GUI: Motor Control, Modbus Debug, Register Config views
+servo_gui/                      PyQt5 GUI: DriveController + views (motion, registers, console)
 servo_service/high_level_api/   ServoService: multi-axis, mm <-> pulse conversion, AxisConfig
 servo_service/motor_control/    Motor (CiA402 commands, PP moves, homing), StateMachine, registers
 servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; one lock per request
@@ -49,7 +49,12 @@ servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
   and `servo_service.high_level_api.axis_config.AxisName`, and calls
   `connect`, `enable`, `home`, `move_to(position_mm, velocity_mm_s=..., axis=...)`
   and `disconnect` on Z4. Keep that API stable.
-- GUI strings go through `app/i18n.py` (`tr(key)`); add both English and Chinese.
+- GUI: `DriveController` (`servo_gui/controller.py`) is the only code that talks to the
+  drive. It runs every call on a `DriveRunner` lane (command / urgent / poll / debug
+  threads); views call its non-blocking methods and react to its signals. Never call
+  ServoService from a view or on the GUI thread.
+- GUI strings go through `servo_gui/i18n.py` (`tr(key)`); add English and Chinese.
+  tests/gui checks that no key is missing.
 
 ## Reference material
 

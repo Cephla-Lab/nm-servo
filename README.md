@@ -7,8 +7,9 @@ and for the XYG321-A 3-axis ball-screw stage.
 
 - `servo_service/` — the library: serial port → Modbus RTU → CiA402 motor
   control → `ServoService` (multi-axis, mm-based API).
-- `app/` — a desktop GUI for jogging, homing, moving, a Modbus debug console
-  and a register editor.
+- `servo_gui/` — a desktop GUI: motion (jog, moves, homing, profile), a
+  register editor that verifies the drive against the axis configuration, and a
+  raw Modbus console.
 
 ## Origin
 
@@ -69,10 +70,13 @@ homing) are not atomic, so command a given axis from one thread only.
 GUI:
 
 ```bash
-python app/main.py           # or `servo-motor-control` after pip install
+python -m servo_gui         # or `servo-motor-control` after pip install ".[gui]"
 ```
 
-Views: Motor Control (Ctrl+1), Modbus Debug (Ctrl+2), Register Config (Ctrl+3).
+Tabs: Motion (Ctrl+1), Registers (Ctrl+2), Modbus Console (Ctrl+3). Space stops the
+moving axis (except while typing in a field), Esc is E-stop. All drive I/O runs
+in background threads, so the window stays responsive during moves and when a
+drive stops answering.
 English by default; Chinese is available from the Language menu.
 
 ## Tests
@@ -90,7 +94,8 @@ Lint and format:
 
 ```bash
 black . && isort .
-flake8 servo_service app
+flake8 servo_service servo_gui tests
+mypy servo_service servo_gui
 ```
 
 ## Documentation
