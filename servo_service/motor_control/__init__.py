@@ -8,7 +8,6 @@ register definitions, motion control, and more.
 from .motor import Motor, MotorError, MotorStateError, MotorStatus, MotorTimeoutError
 from .registers import (
     ControlWordBits,
-    ErrorCode,
     HomingMethod,
     OperationMode,
     RegisterAccess,
@@ -45,7 +44,6 @@ __all__ = [
     "StatusWordBits",
     "OperationMode",
     "HomingMethod",
-    "ErrorCode",
     # State Machine
     "DriveState",
     "DriveCommand",

@@ -63,7 +63,7 @@ class Reg:
     FAULT_OPTION = 0x03C1  # 605Eh
 
     # Limit switch status
-    DIGITAL_INPUTS = 0x0447  # 60FDh (32-bit)
+    DIGITAL_INPUTS = 0x044C  # 60FDh (32-bit)
     DI_MONITOR = 0x01E2  # Physical DI status
 
     # Alarm history

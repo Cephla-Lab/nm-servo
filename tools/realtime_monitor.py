@@ -19,7 +19,7 @@ from servo_service.serial_comm.serial_port import SerialPort
 # Register addresses
 REG_CONTROL_WORD = 0x0380
 REG_STATUS_WORD = 0x0381
-REG_ERROR_CODE = 0x0382
+REG_ERROR_CODE = 0x037F
 REG_OPERATION_MODE = 0x03C3
 REG_POSITION = 0x03C8
 REG_VELOCITY = 0x03D5

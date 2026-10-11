@@ -35,7 +35,7 @@ class Reg:
 
     # Status registers
     STATUS_WORD = 0x0381
-    ERROR_CODE = 0x0382
+    ERROR_CODE = 0x037F
 
     # DI configuration (2003h group)
     DI1_FUNCTION = 0x00D5
@@ -46,7 +46,7 @@ class Reg:
     DI3_LOGIC = 0x00DA
 
     # Digital input state
-    DIGITAL_INPUTS = 0x0447  # 60FDh
+    DIGITAL_INPUTS = 0x044C  # 60FDh
 
     # Homing parameters
     HOMING_METHOD = 0x0416  # 6098h

@@ -30,7 +30,7 @@ class Reg:
 
     # DI
     DI_MONITOR = 0x01E2
-    DIGITAL_INPUTS = 0x0447
+    DIGITAL_INPUTS = 0x044C
 
     # Homing
     HOMING_METHOD = 0x0416

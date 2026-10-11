@@ -41,7 +41,7 @@ class Reg:
 
     # Monitoring
     DI_MONITOR = 0x01E2  # Physical DI state
-    DIGITAL_INPUTS = 0x0447  # 60FDh CiA402 logical state
+    DIGITAL_INPUTS = 0x044C  # 60FDh CiA402 logical state
 
     # Software limit switches
     SW_LIMIT_MIN = 0x03EF
@@ -53,7 +53,7 @@ class Reg:
     PROFILE_DECEL = 0x03FE
 
     # Alarm
-    ERROR_CODE = 0x0382
+    ERROR_CODE = 0x037F
 
 
 def main():

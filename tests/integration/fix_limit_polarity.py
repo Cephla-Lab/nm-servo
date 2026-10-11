@@ -41,7 +41,7 @@ class Reg:
 
     # Monitoring
     DI_MONITOR = 0x01E2  # Physical DI state
-    DIGITAL_INPUTS = 0x0447  # 60FDh CiA402 logical state
+    DIGITAL_INPUTS = 0x044C  # 60FDh CiA402 logical state
 
     # Control
     CONTROL_WORD = 0x0380

@@ -51,9 +51,9 @@ class Registers:
     """
     NiMotion servo motor register address definitions
 
-    Address mapping rules:
-    - Object index xxxx:yy maps to a Modbus address
-    - Typically: Modbus address = (object index - 0x6000) * 0x10 + sub-index
+    There is no formula from object index to Modbus address; every address
+    here must match the object dictionary in the NiMotion Modbus manual
+    (documents/, revision B06, chapter 10).
     """
 
     # ==================== CiA402 control registers ====================
@@ -267,6 +267,7 @@ class Registers:
         name="HomingSpeedLow",
         description="Homing low speed (search for home)",
         size=2,
+        signed=True,
         object_index=0x6099,
         object_subindex=0x02,
     )
@@ -423,7 +424,7 @@ class Registers:
     # Digital inputs (60FDh)
     # Per the NiMotion manual: 60FDh → Modbus 0x0447
     DIGITAL_INPUTS = RegisterDef(
-        address=0x0447,
+        address=0x044C,
         name="DigitalInputs",
         description="Digital input state",
         size=2,
@@ -435,19 +436,20 @@ class Registers:
     # Digital outputs (60FEh)
     # Per the NiMotion manual: 60FEh → Modbus 0x0449
     DIGITAL_OUTPUTS = RegisterDef(
-        address=0x0449,
+        address=0x044E,
         name="DigitalOutputs",
-        description="Digital output state",
+        description="Physical output state",
         size=2,
+        access=RegisterAccess.READ_ONLY,
         object_index=0x60FE,
-        object_subindex=0x00,
+        object_subindex=0x01,
     )
 
     # ==================== Error code ====================
 
     # Error code (603Fh)
     ERROR_CODE = RegisterDef(
-        address=0x0382,
+        address=0x037F,
         name="ErrorCode",
         description="Error code",
         access=RegisterAccess.READ_ONLY,
@@ -502,7 +504,7 @@ class Registers:
     # Gear ratio - motor turns (6091h:01) - 32-bit
     # Per the NiMotion manual: 6091h:01 → Modbus 0x040C
     GEAR_RATIO_NUM = RegisterDef(
-        address=0x040C,
+        address=0x040E,
         name="GearRatioNum",
         description="Gear ratio numerator (motor_revolutions)",
         size=2,
@@ -513,7 +515,7 @@ class Registers:
     # Gear ratio - shaft turns (6091h:02) - 32-bit
     # Per the NiMotion manual: 6091h:02 → Modbus 0x040E
     GEAR_RATIO_DEN = RegisterDef(
-        address=0x040E,
+        address=0x0410,
         name="GearRatioDen",
         description="Gear ratio denominator (shaft_revolutions)",
         size=2,
@@ -609,45 +611,40 @@ class OperationMode(IntEnum):
 
 
 class HomingMethod(IntEnum):
-    """Homing method definitions (6098h)"""
+    """
+    Homing methods supported by the drive (6098h)
 
-    # Positive-direction methods
-    POSITIVE_LIMIT_SWITCH = 1  # Use positive limit switch
-    POSITIVE_LIMIT_SWITCH_AND_INDEX = 2  # Use positive limit switch and encoder index
-    HOME_SWITCH_POSITIVE = 7  # Use home switch (positive approach)
-    HOME_SWITCH_POSITIVE_AND_INDEX = 11  # Use home switch and encoder index (positive)
+    NiMotion Modbus manual B06, section 5.7.4, tables 5-24 and 5-25. Methods
+    19-30 follow CiA402; after homing the drive moves to the zero position.
+    """
 
-    # Negative-direction methods
-    NEGATIVE_LIMIT_SWITCH = 17  # Use negative limit switch
-    NEGATIVE_LIMIT_SWITCH_AND_INDEX = 18  # Use negative limit switch and encoder index
-    HOME_SWITCH_NEGATIVE = 23  # Use home switch (negative approach)
-    HOME_SWITCH_NEGATIVE_AND_INDEX = 27  # Use home switch and encoder index (negative)
+    NEGATIVE_LIMIT_SWITCH = 17
+    POSITIVE_LIMIT_SWITCH = 18
 
-    # Current (blocking) methods
-    CURRENT_POSITIVE = 33  # Positive-direction blocking homing
-    CURRENT_NEGATIVE = 34  # Negative-direction blocking homing
+    # Home switch only (19, 20 start in the positive direction; 21, 22 negative)
+    HOME_SWITCH_19 = 19
+    HOME_SWITCH_20 = 20
+    HOME_SWITCH_21 = 21
+    HOME_SWITCH_22 = 22
 
-    # Immediate set
-    CURRENT_POSITION_AS_HOME = 35  # Set the current position as home
+    # Home switch + positive limit switch
+    HOME_SWITCH_POSITIVE_LIMIT_23 = 23
+    HOME_SWITCH_POSITIVE_LIMIT_24 = 24
+    HOME_SWITCH_POSITIVE_LIMIT_25 = 25
+    HOME_SWITCH_POSITIVE_LIMIT_26 = 26
 
-    # No homing
-    NO_HOMING = 0
+    # Home switch + negative limit switch
+    HOME_SWITCH_NEGATIVE_LIMIT_27 = 27
+    HOME_SWITCH_NEGATIVE_LIMIT_28 = 28
+    HOME_SWITCH_NEGATIVE_LIMIT_29 = 29
+    HOME_SWITCH_NEGATIVE_LIMIT_30 = 30
 
+    CURRENT_POSITION_AS_HOME = 35
 
-class ErrorCode(IntEnum):
-    """Error code definitions"""
-
-    NO_ERROR = 0x0000
-    OVER_CURRENT = 0x2310  # Overcurrent
-    OVER_VOLTAGE = 0x3210  # Overvoltage
-    UNDER_VOLTAGE = 0x3220  # Undervoltage
-    OVER_TEMPERATURE = 0x4310  # Overtemperature
-    ENCODER_ERROR = 0x7300  # Encoder error
-    COMMUNICATION_ERROR = 0x8100  # Communication error
-    POSITION_LIMIT = 0x8611  # Position limit exceeded
-    FOLLOWING_ERROR = 0x8611  # Following error too large
-    MOTOR_BLOCKED = 0xFF01  # Motor stalled
-    HALL_ERROR = 0xFF02  # Hall sensor error
+    # Blocking (stall) detection at the 6099h:02 speed; threshold 2007h:13h,
+    # detection time 2007h:15h
+    BLOCKING_POSITIVE = 37
+    BLOCKING_NEGATIVE = 38
 
 
 # Register address index

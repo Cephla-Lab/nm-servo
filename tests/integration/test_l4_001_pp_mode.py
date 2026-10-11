@@ -110,7 +110,7 @@ class Reg:
     # Control registers
     CONTROL_WORD = 0x0380  # Control word
     STATUS_WORD = 0x0381  # Status word
-    ERROR_CODE = 0x0382  # Error code
+    ERROR_CODE = 0x037F  # Error code
     MODES_OF_OPERATION = 0x03C2  # Operation mode setting
     MODES_OF_OPERATION_DISPLAY = 0x03C3  # Operation mode display
 
@@ -132,8 +132,8 @@ class Reg:
     TORQUE_ACTUAL = 0x03E3  # Actual torque - old: 0x03BA
 
     # Encoder parameters
-    ENCODER_INCREMENT = 0x0408  # Encoder increment (608Fh:01)
-    MOTOR_REVOLUTIONS = 0x040A  # Motor revolutions (608Fh:02)
+    ENCODER_INCREMENT = 0x0406  # Encoder increment (608Fh:01)
+    MOTOR_REVOLUTIONS = 0x0408  # Motor revolutions (608Fh:02)
 
 
 class ControlWord:

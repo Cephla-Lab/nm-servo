@@ -38,7 +38,7 @@ class Reg:
     BLOCKING_TIME = 0x0172  # 2007h:15h
 
     # DI
-    DIGITAL_INPUTS = 0x0447
+    DIGITAL_INPUTS = 0x044C
 
     # Alarm
     ERROR_CODE = 0x037F

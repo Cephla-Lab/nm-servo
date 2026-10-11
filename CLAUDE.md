@@ -68,7 +68,7 @@ servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
 
 **Note:** Address 1 is reserved for future X axis.
 
-**Polarity (607Eh):** The Y2 axis needs polarity 0xC0 (both position and velocity inverted) to correct the homing direction. Z4 uses 0x80 (position inverted, velocity normal) so that the top is 0 and position increases downward.
+**Polarity (607Eh):** The Y2 axis was given polarity 0xC0 (both position and velocity inverted) to correct the homing direction. Note that B06 §4.3 says position polarity only applies in PP/CSP and has no effect on homing, and velocity polarity only applies in PV/CSV; the homing-direction effect observed on Y2 is unexplained. Z4 uses 0x80 (position inverted, velocity normal) so that the top is 0 and position increases downward.
 
 **Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch.
 
@@ -148,7 +148,7 @@ The mapping from CiA402 object indexes to Modbus addresses in the NiMotion drive
 
 ### Verified Register Address Mapping Table
 
-The following addresses have been verified through actual hardware testing:
+The following addresses were verified on hardware and/or against the B06 object dictionary. Rows for 603Fh, 60FDh, 60FEh, 6091h and the 6099h:02 type were wrong in the original table and were corrected to match B06 on 2026-10-11.
 
 #### Control and Status Registers
 
@@ -156,7 +156,7 @@ The following addresses have been verified through actual hardware testing:
 |--------|-------------|-------------|------|------|
 | Control Word | 6040h | 0380h | UINT16 | RW |
 | Status Word | 6041h | 0381h | UINT16 | RO |
-| Error Code | 603Fh | 0382h | UINT16 | RO |
+| Error Code | 603Fh | **037Fh** | UINT16 | RO |
 | Operation Mode Set | 6060h | **03C2h** | INT8 | RW |
 | Operation Mode Display | 6061h | **03C3h** | INT8 | RO |
 
@@ -197,15 +197,16 @@ The following addresses have been verified through actual hardware testing:
 |--------|-------------|-------------|------|------|
 | Homing Method | 6098h | **0416h** | INT8 | RW |
 | Homing High Speed | 6099h:01 | **0417h** | UINT32 | RW |
-| Homing Low Speed | 6099h:02 | **0419h** | UINT32 | RW |
+| Homing Low Speed | 6099h:02 | **0419h** | INT32 | RW |
 | Homing Acceleration | 609Ah | **041Bh** | UINT32 | RW |
 
 #### Digital IO Registers
 
 | Register | CiA402 Index | Modbus Address | Type | Access |
 |--------|-------------|-------------|------|------|
-| Digital Inputs | 60FDh | **0447h** | UINT32 | RO |
-| Digital Outputs | 60FEh | **0449h** | UINT32 | RW |
+| Digital Inputs | 60FDh | **044Ch** | UINT32 | RO |
+| Physical Outputs | 60FEh:01 | **044Eh** | UINT32 | RO |
+| Physical Output Enable | 60FEh:02 | **0450h** | UINT32 | RO |
 
 #### Encoder / Gear Ratio Registers
 
@@ -213,8 +214,8 @@ The following addresses have been verified through actual hardware testing:
 |--------|-------------|-------------|------|------|
 | Encoder Resolution - Numerator | 608Fh:01 | **0406h** | UINT32 | RW |
 | Encoder Resolution - Denominator | 608Fh:02 | **0408h** | UINT32 | RW |
-| Gear Ratio - Numerator | 6091h:01 | **040Ch** | UINT32 | RW |
-| Gear Ratio - Denominator | 6091h:02 | **040Eh** | UINT32 | RW |
+| Gear Ratio - Numerator | 6091h:01 | **040Eh** | UINT32 | RW |
+| Gear Ratio - Denominator | 6091h:02 | **0410h** | UINT32 | RW |
 
 ### Notes on Reading/Writing 32-bit Registers
 
@@ -462,6 +463,8 @@ python3 tests/integration/test_motor_initialization.py --axis Z --verify-only
 | Bit 2 | Home switch (1=triggered) |
 
 **Important**: 60FDh shows the logical state recognized by the drive and must be cross-checked against the physical DI state (0x01E2).
+
+**Caution:** B06 does not document this bit layout, and the observations above were made reading 0x0447, which is not 60FDh (60FDh is at 0x044C). Re-check on hardware before relying on it.
 
 #### Homing Methods
 

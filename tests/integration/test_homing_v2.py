@@ -33,7 +33,7 @@ class Reg:
 
     # DI monitoring
     DI_MONITOR = 0x01E2
-    DIGITAL_INPUTS = 0x0447
+    DIGITAL_INPUTS = 0x044C
 
     # Homing parameters
     HOMING_METHOD = 0x0416
@@ -52,7 +52,7 @@ class Reg:
     PROFILE_DECEL = 0x03FE
 
     # Alarm
-    ERROR_CODE = 0x0382
+    ERROR_CODE = 0x037F
     ERROR_REGISTER = 0x0000
 
 

@@ -81,7 +81,7 @@ class Reg:
     # Control registers
     CONTROL_WORD = 0x0380
     STATUS_WORD = 0x0381
-    ERROR_CODE = 0x0382
+    ERROR_CODE = 0x037F
 
     # Mode settings
     MODES_OF_OPERATION = 0x03C2

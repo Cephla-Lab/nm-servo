@@ -46,14 +46,14 @@ class Reg:
     PROFILE_DECEL = 0x03FE
 
     # Encoder / gear ratio
-    ENCODER_INCREMENT = 0x0408  # 608Fh:01h
-    MOTOR_REVOLUTIONS = 0x040A  # 608Fh:02h
-    GEAR_RATIO_NUM = 0x040C  # 6091h:01h (should be 040Eh)
-    GEAR_RATIO_DEN = 0x040E  # 6091h:02h (should be 0410h)
+    ENCODER_INCREMENT = 0x0406  # 608Fh:01h
+    MOTOR_REVOLUTIONS = 0x0408  # 608Fh:02h
+    GEAR_RATIO_NUM = 0x040E  # 6091h:01h
+    GEAR_RATIO_DEN = 0x0410  # 6091h:02h
 
     # DI / limit switch status
     DI_MONITOR = 0x01E2
-    DIGITAL_INPUTS = 0x0447  # 60FDh
+    DIGITAL_INPUTS = 0x044C  # 60FDh
 
     # DI configuration
     DI1_FUNCTION = 0x00D5
