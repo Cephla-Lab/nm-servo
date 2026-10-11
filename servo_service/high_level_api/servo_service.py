@@ -571,7 +571,7 @@ class ServoService:
             connected=True,
             state=status.state,
             position_mm=config.pulses_to_mm(status.position),
-            velocity_mm_s=config.velocity_pulses_to_mm(status.velocity),
+            velocity_mm_s=config.rpm_to_mm_s(status.velocity),
             is_enabled=status.state == DriveState.OPERATION_ENABLED,
             is_fault=status.is_fault,
             is_homed=self._homed_axes.get(axis, False),
@@ -623,9 +623,7 @@ class ServoService:
 
         config = self.get_axis_config(axis)
         motor = self.get_motor(axis)
-        velocity_pulses = motor.read_velocity()
-
-        return config.velocity_pulses_to_mm(velocity_pulses)
+        return config.rpm_to_mm_s(motor.read_velocity())
 
     # ==================== Enable Control ====================
 

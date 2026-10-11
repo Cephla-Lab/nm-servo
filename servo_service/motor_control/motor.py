@@ -155,10 +155,10 @@ class Motor:
 
     def read_velocity(self) -> int:
         """
-        Read the current velocity
+        Read the actual velocity (606Ch)
 
         Returns:
-            Velocity value
+            Motor speed in rpm (not user units/s)
         """
         return self._client.read_register_32bit(
             self._slave_id, Registers.VELOCITY_ACTUAL_VALUE.address, signed=True
@@ -182,7 +182,7 @@ class Motor:
         Returns:
             Operation mode value
         """
-        # INT8 register: NiMotion's own modes are negative (-1 .. -5)
+        # 6061h is an INT8 register
         return _to_signed16(
             self._client.read_register(self._slave_id, Registers.MODES_OF_OPERATION_DISPLAY.address)
         )
@@ -228,7 +228,8 @@ class Motor:
             torque=self.read_torque(),
             operation_mode=self.read_operation_mode(),
             is_target_reached=bool(status_word & StatusWordBits.TARGET_REACHED),
-            is_fault=bool(status_word & StatusWordBits.FAULT) or error_code != 0,
+            # A non-zero error code alone may be a warning; the fault bit decides
+            is_fault=bool(status_word & StatusWordBits.FAULT),
             is_warning=bool(status_word & StatusWordBits.WARNING),
             error_code=error_code,
         )
@@ -612,6 +613,12 @@ class Motor:
         """
         logger.info(f"Velocity mode run: velocity={velocity}")
 
+        # The control words below include "enable operation"; never let a jog
+        # power up a drive that was deliberately disabled.
+        state = self.get_state()
+        if state != DriveState.OPERATION_ENABLED:
+            raise MotorStateError(f"Motor is not enabled (state: {state.value})")
+
         # Emulate velocity run using position mode
         self.set_operation_mode(OperationMode.PROFILE_POSITION)
 
@@ -638,6 +645,13 @@ class Motor:
         """
         logger.info("Stopping motion")
 
+        # Halt only means something while operation is enabled. Writing the
+        # control word below in any other state would enable the drive.
+        state = self.get_state()
+        if state != DriveState.OPERATION_ENABLED:
+            logger.info(f"Stop ignored: motor not enabled (state: {state.value})")
+            return
+
         # Read the current position
         current_pos = self.read_position()
 
@@ -653,7 +667,7 @@ class Motor:
             start_time = time.time()
             while time.time() - start_time < timeout:
                 velocity = self.read_velocity()
-                if abs(velocity) < 10:  # Velocity near 0
+                if abs(velocity) < 10:  # below 10 rpm
                     break
                 time.sleep(self.DEFAULT_POLL_INTERVAL)
 
@@ -825,15 +839,6 @@ class Motor:
             Digital output state (32-bit)
         """
         return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address)
-
-    def write_digital_outputs(self, value: int) -> None:
-        """
-        Write the digital outputs
-
-        Args:
-            value: Output value (32-bit)
-        """
-        self._client.write_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address, value)
 
     # ==================== Parameter initialization ====================
 

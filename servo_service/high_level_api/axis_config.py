@@ -216,6 +216,21 @@ class AxisConfig:
         """
         return velocity_pulses_s * self.mm_per_pulse
 
+    def rpm_to_mm_s(self, rpm: float) -> float:
+        """
+        Convert motor speed to linear speed
+
+        The actual-velocity register 606Ch reports motor rpm (unless 2006h:12h
+        is changed), not user units/s.
+
+        Args:
+            rpm: motor speed (rpm)
+
+        Returns:
+            linear speed (mm/s)
+        """
+        return rpm * self.ball_screw_lead / 60.0
+
     def is_position_valid(self, position_mm: float) -> bool:
         """
         Check whether the position is within the valid stroke

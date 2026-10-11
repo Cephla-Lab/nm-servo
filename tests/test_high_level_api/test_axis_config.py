@@ -105,6 +105,9 @@ class TestAxisConfig:
         # 50000 pulses/s = 50mm/s
         assert config.velocity_pulses_to_mm(50000) == 50.0
 
+        # 606Ch reports motor rpm: 3000 rpm on a 10 mm lead = 500 mm/s
+        assert config.rpm_to_mm_s(3000) == 500.0
+
     def test_position_validation(self) -> None:
         """Test position validation"""
         config = AxisConfig(
