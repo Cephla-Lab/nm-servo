@@ -227,3 +227,24 @@ class TestJog:
         service.jog(50.0, axis=AxisName.Z4)
         drive.run(20_000)
         assert drive.position == config.mm_to_pulses(config.stroke_max)
+
+
+class TestHoming:
+    def test_home_keeps_an_enabled_drive_enabled(self) -> None:
+        drive = FakePPDrive(position=5000)
+        Motor(drive, slave_id=4).home()  # type: ignore[arg-type]
+        assert drive.position == 0
+        assert 0x0006 not in drive.control_words  # no Shutdown
+
+    def test_home_enables_a_disabled_drive(self) -> None:
+        drive = FakePPDrive(enabled=False, position=5000)
+        Motor(drive, slave_id=4).home()  # type: ignore[arg-type]
+        assert drive.enabled is True
+        assert drive.position == 0
+
+    def test_move_after_homing(self) -> None:
+        drive = FakePPDrive(position=5000)
+        motor = Motor(drive, slave_id=4)  # type: ignore[arg-type]
+        motor.home()
+        motor.move_absolute(2000)
+        assert drive.position == 2000

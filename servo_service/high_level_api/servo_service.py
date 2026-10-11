@@ -971,7 +971,8 @@ class ServoService:
         )
 
         logger.info(f"Axis {axis.value} performing homing (method: {method})")
-        motor.home(method=method, wait=wait)
+        # Wait as long as the drive's own homing timeout (2005h:1Ch), plus margin
+        motor.home(method=method, wait=wait, timeout=config.homing_timeout / 1000 + 5)
 
         if wait:
             self._homed_axes[axis] = True

@@ -752,16 +752,20 @@ class Motor:
         if method is not None:
             self.set_homing_method(method)
 
-        # Ensure the motor is enabled (re-run the enable sequence)
-        self.write_control_word(ControlWordBits.CMD_SHUTDOWN)
-        time.sleep(0.01)
-        self.write_control_word(ControlWordBits.CMD_SWITCH_ON)
-        time.sleep(0.01)
+        # The drive switches between PP and HM while enabled at standstill
+        # (manual B06 5.1), so only enable when needed. enable() waits for the
+        # state change and the brake release delay. (This used to run Shutdown /
+        # Switch on / Enable every time, which dropped the power stage, engaging
+        # the brake on Z axes, and started homing 30 ms later.)
+        if self.get_state() != DriveState.OPERATION_ENABLED:
+            self.enable()
+
+        # Start homing on a rising edge of bit 4 (this also clears Halt)
         self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION)
         time.sleep(0.01)
-
-        # Start homing (trigger New setpoint)
-        self.write_control_word(0x001F)  # Enable + New setpoint
+        self.write_control_word(
+            ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.NEW_SET_POINT
+        )
 
         if wait:
             self._wait_for_homing_complete(timeout)
