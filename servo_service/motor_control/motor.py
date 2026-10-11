@@ -5,6 +5,7 @@ Provides a high-level control interface for the servo motor.
 """
 
 import logging
+import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -31,6 +32,10 @@ class MotorStateError(MotorError):
 
 class MotorTimeoutError(MotorError):
     """Motor operation timeout"""
+
+
+class MotionInterruptedError(MotorStateError):
+    """A move or homing run was ended by stop, quick stop, or the drive leaving Operation Enabled"""
 
 
 @dataclass
@@ -101,6 +106,8 @@ class Motor:
         self._state_timeout = state_timeout
         self._motion_timeout = motion_timeout
         self._state_machine = StateMachine()
+        # Set by request_stop(); makes a waiting move/homing call return early
+        self._stop_requested = threading.Event()
         self._brake_release_delay_ms = 0  # Brake release delay (ms)
 
     @property
@@ -313,7 +320,32 @@ class Motor:
         Performs an immediate quick stop.
         """
         logger.warning("Performing quick stop")
+        self.request_stop()
         self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
+
+    def request_stop(self) -> None:
+        """
+        Make a move or homing run that is waiting for completion (possibly in
+        another thread) raise MotionInterruptedError instead of waiting for
+        its timeout. Does not command the drive by itself.
+        """
+        self._stop_requested.set()
+
+    def _check_interrupted(self, status_word: int, seen_enabled: bool) -> bool:
+        """
+        Raise MotionInterruptedError if a stop was requested, or if the drive
+        left Operation Enabled after having been seen in it during this wait.
+
+        Returns:
+            Whether the drive is (now) in Operation Enabled
+        """
+        if self._stop_requested.is_set():
+            raise MotionInterruptedError("Motion stopped")
+        state = self._state_machine.update(status_word)
+        enabled = state == DriveState.OPERATION_ENABLED
+        if seen_enabled and not enabled:
+            raise MotionInterruptedError(f"Motion interrupted: drive state {state.value}")
+        return enabled
 
     def fault_reset(self, timeout: Optional[float] = None) -> None:
         """
@@ -569,6 +601,8 @@ class Motor:
             MotorTimeoutError: Timed out
             MotorStateError: Fault
         """
+        self._stop_requested.clear()
+        seen_enabled = False
         start_time = time.time()
 
         while time.time() - start_time < timeout:
@@ -580,6 +614,7 @@ class Motor:
                 raise MotorStateError(
                     f"Fault occurred during motion: error code 0x{error_code:04X}"
                 )
+            seen_enabled = self._check_interrupted(status_word, seen_enabled) or seen_enabled
 
             # Check for target reached
             if status_word & StatusWordBits.TARGET_REACHED:
@@ -784,6 +819,8 @@ class Motor:
         Args:
             timeout: Timeout
         """
+        self._stop_requested.clear()
+        seen_enabled = False
         start_time = time.time()
         motion_started = False
 
@@ -796,6 +833,7 @@ class Motor:
                 raise MotorStateError(
                     f"Fault occurred during homing: error code 0x{error_code:04X}"
                 )
+            seen_enabled = self._check_interrupted(status_word, seen_enabled) or seen_enabled
 
             attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
 
@@ -839,6 +877,54 @@ class Motor:
             Digital output state (32-bit)
         """
         return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address)
+
+    # ==================== Parameter storage ====================
+
+    SAVE_COMMAND = 0x65766173  # ASCII "save"
+
+    def save_parameters(self, timeout: float = 5.0) -> None:
+        """
+        Save all parameters to the drive's flash (1010h:01)
+
+        Manual B06 6.6.1 and 8.4: the drive refuses (fault "command cannot be
+        executed") while enabled or when the supply is below 80% of the rated
+        voltage, and the object reads back 1 once the save succeeded.
+
+        Raises:
+            MotorStateError: Motor enabled, or a fault during the save
+            MotorError: Supply voltage too low, or the save was not confirmed
+        """
+        state = self.get_state()
+        if state in (DriveState.OPERATION_ENABLED, DriveState.QUICK_STOP_ACTIVE):
+            raise MotorStateError("Disable the motor before saving parameters")
+
+        rated_v = self._client.read_register(self._slave_id, Registers.RATED_VOLTAGE.address)
+        bus_v = self._client.read_register(self._slave_id, Registers.BUS_VOLTAGE.address) / 10
+        if rated_v and bus_v < 0.8 * rated_v:
+            raise MotorError(
+                f"Supply voltage {bus_v:.1f} V is below 80% of the rated {rated_v} V; "
+                "the drive will not save parameters"
+            )
+
+        self._client.write_register_32bit(
+            self._slave_id, Registers.SAVE_PARAMETERS.address, self.SAVE_COMMAND
+        )
+        time.sleep(0.1)
+
+        value = None
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            if self.read_status_word() & StatusWordBits.FAULT:
+                error_code = self.read_error_code()
+                raise MotorStateError(f"Parameter save failed: error code 0x{error_code:04X}")
+            value = self._client.read_register_32bit(
+                self._slave_id, Registers.SAVE_PARAMETERS.address
+            )
+            if value == 1:
+                logger.info("Parameters saved")
+                return
+            time.sleep(self.DEFAULT_POLL_INTERVAL * 5)
+        raise MotorError(f"Parameter save not confirmed (1010h:01 reads {value!r})")
 
     # ==================== Parameter initialization ====================
 

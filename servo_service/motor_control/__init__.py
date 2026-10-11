@@ -5,7 +5,14 @@ Provides servo motor control functionality, including the state machine,
 register definitions, motion control, and more.
 """
 
-from .motor import Motor, MotorError, MotorStateError, MotorStatus, MotorTimeoutError
+from .motor import (
+    MotionInterruptedError,
+    Motor,
+    MotorError,
+    MotorStateError,
+    MotorStatus,
+    MotorTimeoutError,
+)
 from .registers import (
     ControlWordBits,
     HomingMethod,
@@ -36,6 +43,7 @@ __all__ = [
     "MotorError",
     "MotorStateError",
     "MotorTimeoutError",
+    "MotionInterruptedError",
     # Registers
     "Registers",
     "RegisterDef",
