@@ -53,6 +53,12 @@ class AxisStatus:
     status_word: int = 0
     """Raw status word value (for debugging)"""
 
+    torque: int = 0
+    """Actual torque (0.1% of rated)"""
+
+    operation_mode: int = 0
+    """Operation mode display (6061h)"""
+
 
 class ServoService:
     """
@@ -578,6 +584,8 @@ class ServoService:
             is_target_reached=status.is_target_reached,
             error_code=status.error_code,
             status_word=status.status_word,
+            torque=status.torque,
+            operation_mode=status.operation_mode,
         )
 
     def get_all_axis_status(self) -> Dict[AxisName, AxisStatus]:
