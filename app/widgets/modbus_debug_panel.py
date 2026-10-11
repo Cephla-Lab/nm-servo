@@ -39,7 +39,7 @@ QUICK_REGISTERS = [
     {"name_key": "reg.control_word", "addr": 0x0380, "size": 1, "desc": "Control Word"},
     {"name_key": "reg.position", "addr": 0x03C8, "size": 2, "desc": "Position Actual"},
     {"name_key": "reg.velocity", "addr": 0x03D5, "size": 2, "desc": "Velocity Actual"},
-    {"name_key": "reg.error_code", "addr": 0x0382, "size": 1, "desc": "Error Code"},
+    {"name_key": "reg.error_code", "addr": 0x037F, "size": 1, "desc": "Error Code"},
     {"name_key": "reg.mode", "addr": 0x03C3, "size": 1, "desc": "Operation Mode"},
 ]
 
@@ -135,7 +135,8 @@ class ModbusDebugPanel(QGroupBox):
         input_layout.addWidget(self._slave_label)
         self._slave_spin = QSpinBox()
         self._slave_spin.setRange(1, 247)
-        self._slave_spin.setValue(3)  # Z axis by default
+        # Start on the selected axis (main window keeps it in sync afterwards)
+        self._slave_spin.setValue(self._service.get_axis_config().slave_id)
         self._slave_spin.setFixedWidth(60)
         input_layout.addWidget(self._slave_spin)
 
@@ -513,14 +514,10 @@ class ModbusDebugPanel(QGroupBox):
             )
 
             # Execute read
-            if count == 1:
-                value = client.read_register(slave_id, addr)
-                values = [value]
+            if input_reg:
+                values = client.read_input_registers(slave_id, addr, count)
             else:
-                if input_reg:
-                    values = client.read_input_registers(slave_id, addr, count)
-                else:
-                    values = client.read_holding_registers(slave_id, addr, count)
+                values = client.read_holding_registers(slave_id, addr, count)
 
             # Log the response
             self._log_rx_values(values, addr)

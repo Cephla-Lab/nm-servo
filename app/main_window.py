@@ -326,6 +326,9 @@ class MainWindow(QMainWindow):
         # Motion panel signals (used to pause/resume status timer to avoid communication conflicts)
         self._motion_panel.motion_started.connect(self.pause_status_timer)
         self._motion_panel.motion_finished.connect(self.resume_status_timer)
+        # No axis switching while a move/homing task runs on the current axis
+        self._motion_panel.motion_started.connect(lambda: self._axis_panel.setEnabled(False))
+        self._motion_panel.motion_finished.connect(lambda: self._axis_panel.setEnabled(True))
 
         # Parameter panel signal (syncs velocity setting to motion panel)
         self._parameter_panel.parameters_applied.connect(self._on_parameters_applied)

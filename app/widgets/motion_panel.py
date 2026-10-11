@@ -22,7 +22,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from servo_service import ServoService
+from servo_service import AxisName, ServoService
 
 from ..i18n import tr
 
@@ -72,6 +72,9 @@ class MotionPanel(QGroupBox):
         super().__init__(tr("motion.title"), parent)
         self._service = service
         self._worker: Optional[MotionWorker] = None
+        # Axis the running worker is moving; Stop / E-stop must target it even
+        # if another axis is selected meanwhile
+        self._motion_axis: Optional[AxisName] = None
         self._init_ui()
 
     def _init_ui(self) -> None:
@@ -408,7 +411,7 @@ class MotionPanel(QGroupBox):
             return
 
         try:
-            self._service.stop(wait=False)
+            self._service.stop(axis=self._active_axis(), wait=False)
         except Exception as e:
             logger.error(f"Stop failed: {e}")
 
@@ -418,11 +421,17 @@ class MotionPanel(QGroupBox):
             return
 
         try:
-            self._service.quick_stop()
+            self._service.quick_stop(axis=self._active_axis())
         except Exception as e:
             logger.error(f"Emergency stop failed: {e}")
 
     # ==================== Helper Methods ====================
+
+    def _active_axis(self) -> AxisName:
+        """Axis that is moving (if a motion task is running), else the selected axis"""
+        if self._worker and self._worker.isRunning() and self._motion_axis is not None:
+            return self._motion_axis
+        return self._service.current_axis
 
     def _run_motion(self, task: callable) -> None:
         """Run motion task in a background thread"""
@@ -431,6 +440,8 @@ class MotionPanel(QGroupBox):
             return
 
         self._set_buttons_enabled(False)
+        # The task runs on the axis selected now (it calls ServoService with axis=None)
+        self._motion_axis = self._service.current_axis
 
         # Notify to pause the status timer (avoid communication conflicts)
         self.motion_started.emit()
