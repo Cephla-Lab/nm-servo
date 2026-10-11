@@ -43,6 +43,9 @@ dev = [
 [project.scripts]
 servo-motor-control = "app.main:main"
 
+[project.urls]
+Repository = "https://github.com/Cephla-Lab/nm-servo"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["servo_service*", "app*"]
