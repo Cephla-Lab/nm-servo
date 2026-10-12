@@ -71,13 +71,15 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 |------|----------|-------|---------|------|--------|-------|--------|----------|
 | **Z4** | **4** | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10mm | 0-65mm | Yes (DO1) | Method 18 | **0x80** |
 | Y2 | 2 | CFG5 | 131072 (17-bit) | 10mm | 0-102mm | No | Method 18 | **0x80** |
-| Z3 | 3 | CFG4 | 10000 | 10mm | 0-61mm | Yes (DO1) | Method 17 | 0x00 |
+| Z3 | 3 | CFG4 | 131072 (17-bit) | 10mm | 0-59mm | No | Method 18 | **0x80** |
 
 **Note:** Address 1 is reserved for future X axis.
 
-**Polarity (607Eh):** Z4 and Y2 use 0x80 (position inverted) with homing method 18 onto the origin-end switch (DI3, positive limit), so the origin reads 0 and positions increase toward the far end. Homing is not affected by polarity (B06 §4.3), and neither is the actual-velocity reading 606Ch: with 0x80 it reads in the motor's direction, so `AxisConfig.rpm_to_mm_s` flips its sign. Y2 previously used method 17 with 0xC0, which per B06 homes onto the far switch with this wiring.
+**Polarity (607Eh):** Z4, Y2 and Z3 use 0x80 (position inverted) with homing method 18 onto the origin-end switch (DI3, positive limit), so the origin reads 0 and positions increase toward the far end. Homing is not affected by polarity (B06 §4.3), and neither is the actual-velocity reading 606Ch: with 0x80 it reads in the motor's direction, so `AxisConfig.rpm_to_mm_s` flips its sign. Y2 previously used method 17 with 0xC0, which per B06 homes onto the far switch with this wiring.
 
 **Y stage (measured 2026-10-11 on the bench, drive then at slave 1):** origin switch DI3 at 0, far switch DI2 at +110.2 mm, both active low; 10 mm lead, 17-bit motor. The drive's saved 608Fh is 131072: connecting with a different value makes the drive rescale the position reading, which corrupted it, and changing it back raised encoder fault 0x7306 (cleared only by a power cycle).
+
+**Z3 (measured 2026-10-12, drive then at slave 1):** vertical, no brake; the lead screw holds the load when unpowered (holding torque about 0). Upper switch DI3, lower switch DI2, 60.18 mm apart, both active low. 17-bit motor, 131072 saved in 608Fh. Configured like Z4: home on the upper switch, 0 at the top, positive downward, stroke 0-59 mm.
 
 **Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch.
 
