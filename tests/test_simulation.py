@@ -278,7 +278,8 @@ def test_homing_timeout_faults():
 
 def test_homing_without_limit_inputs_runs_into_the_end_stop():
     d = Drive()
-    d.w(R.DI2_FUNCTION.address, 0)  # negative limit input not configured
+    d.w(R.DI2_FUNCTION.address, 0)  # limit inputs not configured
+    d.w(R.DI3_FUNCTION.address, 0)
     d.enable()
     home(d, 17)
     d.run_until(lambda: d.sw & 0x08)

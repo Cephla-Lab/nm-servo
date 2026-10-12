@@ -308,10 +308,10 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_velocity_high=30.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: home to negative limit
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI3)
         homing_timeout=60000,  # 60-second homing timeout
         velocity_polarity=-1,  # velocity direction reversed (in software)
-        driver_polarity=0xC0,  # driver polarity reversed (both position and velocity reversed)
+        driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
         # DI configuration (Y-axis limit switches)
         di2_function=15,  # DI2 = negative limit switch
         di2_logic=0,  # active low
