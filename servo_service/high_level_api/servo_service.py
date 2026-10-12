@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional
 
 from ..modbus_rtu import ModbusClient
-from ..motor_control import DriveState, HomingMethod, Motor, MotorError
+from ..motor_control import DriveState, HomingMethod, Motor, MotorError, Registers
 from ..serial_comm import PortInfo, PortScanner, SerialPort
 from .axis_config import DEFAULT_AXIS_CONFIGS, AxisConfig, AxisName
 
@@ -198,6 +198,10 @@ class ServoService:
 
         Returns:
             True if the switch succeeds, False if the target axis is unavailable
+
+        Raises:
+            Exception: writing the axis' parameters failed (e.g. MotorError: the
+                drive did not keep a motion limit); the current axis is unchanged
         """
         if axis not in self._axis_configs:
             logger.error(f"Axis {axis.value} is not configured")
@@ -221,17 +225,16 @@ class ServoService:
             )
             return False
 
-        # Communication is fine, perform the switch
-        self._current_axis = axis
-        logger.info(f"Switched to axis {axis.value}")
-
-        # Initialize the new axis parameters
+        # Write the axis parameters; an axis whose drive did not take them (a
+        # profile capped by the drive's limits, say) must not become current
         try:
             self.initialize_motor_parameters(axis=axis, verbose=True)
         except Exception as e:
-            logger.warning(f"Failed to initialize axis {axis.value} parameters: {e}")
-            # No rollback: communication with the axis was verified above
+            logger.error(f"Failed to initialize axis {axis.value} parameters: {e}")
+            raise
 
+        self._current_axis = axis
+        logger.info(f"Switched to axis {axis.value}")
         return True
 
     def get_available_ports(self) -> List[PortInfo]:
@@ -372,6 +375,8 @@ class ServoService:
         According to the AxisConfig settings, writes the following parameters to the driver:
         - Encoder resolution (608Fh) - numerator/denominator
         - Gear ratio (6091h) - numerator/denominator
+        - Motion limits (607Fh, 60C5h, 60C6h) and profile (6081h, 6083h-6085h),
+          each read back
         - Homing timeout
         - Stall homing parameters
         - DI (digital input) function configuration
@@ -379,6 +384,9 @@ class ServoService:
         Args:
             axis: axis name (None uses the current axis)
             verbose: whether to display detailed information
+
+        Raises:
+            MotorError: the drive did not keep a motion limit or profile value
 
         Note:
             It is recommended to call this function after connecting and before running any
@@ -417,15 +425,23 @@ class ServoService:
                 f"  Gear ratio: {config.gear_ratio_numerator}/" f"{config.gear_ratio_denominator}"
             )
 
-        # 2b. Motion profile. Written so moves don't depend on whatever was last
-        # stored in the drive; Halt (Stop, jog release) decelerates with 6084h.
-        motor.set_profile_velocity(config.velocity_mm_to_pulses(config.default_velocity))
-        motor.set_profile_acceleration(config.velocity_mm_to_pulses(config.default_acceleration))
-        motor.set_profile_deceleration(config.velocity_mm_to_pulses(config.default_deceleration))
-        motor.set_quick_stop_deceleration(
-            config.velocity_mm_to_pulses(config.quick_stop_deceleration)
-        )
+        # 2b. Motion limits, then the motion profile. Written so moves don't
+        # depend on whatever was last stored in the drive; Halt (Stop, jog
+        # release) decelerates with 6084h. The drive caps the profile at the
+        # limits without reporting an error, so the limits go first and every
+        # value is read back.
+        for register, value in (
+            (Registers.MAX_PROFILE_VELOCITY, config.max_velocity),
+            (Registers.MAX_ACCELERATION, config.max_acceleration),
+            (Registers.MAX_DECELERATION, config.max_acceleration),
+            (Registers.PROFILE_VELOCITY, config.default_velocity),
+            (Registers.PROFILE_ACCELERATION, config.default_acceleration),
+            (Registers.PROFILE_DECELERATION, config.default_deceleration),
+            (Registers.QUICK_STOP_DECELERATION, config.quick_stop_deceleration),
+        ):
+            motor.write_checked(register, config.velocity_mm_to_pulses(value))
         if verbose:
+            logger.info(f"  Limits: {config.max_velocity} mm/s, {config.max_acceleration} mm/s²")
             logger.info(
                 f"  Profile: {config.default_velocity} mm/s, "
                 f"accel {config.default_acceleration} / decel {config.default_deceleration} / "

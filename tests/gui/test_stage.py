@@ -2,6 +2,7 @@
 3-axis stage window and controller, on simulated drives
 """
 
+import dataclasses
 import itertools
 from typing import Dict, List, Tuple
 
@@ -10,7 +11,7 @@ from PyQt5.QtWidgets import QDoubleSpinBox
 
 from servo_gui.stage_controller import STAGE_AXES, StageController
 from servo_gui.stage_window import StageWindow
-from servo_service import AxisName, AxisStatus
+from servo_service import AxisName, AxisStatus, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
@@ -69,6 +70,27 @@ def test_missing_axis_is_reported(qtbot) -> None:  # type: ignore[no-untyped-def
         assert not c.is_online(Z3)
         assert any("Z3" in text for level, text in notices if level == "error")
         assert not c.home(Z3)
+    finally:
+        c.shutdown(stop_motion=False)
+        reset_buses()
+
+
+def test_axis_with_rejected_parameters_stays_offline(qtbot) -> None:  # type: ignore[no-untyped-def]
+    url = f"sim://stage{next(_urls)}"
+    install_bus(url, SimulatedBus([DEFAULT_AXIS_CONFIGS[a] for a in STAGE_AXES], time_scale=20.0))
+    configs = {a: DEFAULT_AXIS_CONFIGS[a] for a in STAGE_AXES}
+    # a limit below the profile: the drive caps 6083h, so X1's parameters do not check out
+    configs[X1] = dataclasses.replace(configs[X1], max_acceleration=300.0)
+    c = StageController(service=ServoService(axis_configs=configs), simulate=True)
+    notices: List[Tuple[str, str]] = []
+    c.notice.connect(lambda level, text: notices.append((level, text)))
+    try:
+        assert c.open_port(url)
+        qtbot.waitUntil(lambda: c.is_connected and not c.any_busy, timeout=15000)
+        assert c.is_online(Y2) and c.is_online(Z3)
+        assert not c.is_online(X1)
+        errors = [text for level, text in notices if level == "error"]
+        assert len(errors) == 1 and "X1" in errors[0] and "6083h" in errors[0]
     finally:
         c.shutdown(stop_motion=False)
         reset_buses()

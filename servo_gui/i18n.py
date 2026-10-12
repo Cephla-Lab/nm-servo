@@ -57,6 +57,7 @@ STRINGS: Dict[str, str] = {
     "stage.axis_info": "slave {slave} · {lo}–{hi} mm",
     "stage.connected": "Connected · {axes}",
     "stage.no_answer": "No answer from {axes}; those axes are unavailable.",
+    "stage.init_failed": "{axis} is unavailable: its parameters were not written ({error}).",
     "stage.no_response": "No response",
     "stage.axis_busy": "{axis} is still running a command.",
     "stage.reset": "Reset fault",
