@@ -27,7 +27,7 @@ from PyQt5.QtWidgets import (
 )
 
 from ..controller import DriveController, RegisterValues
-from ..i18n import is_chinese, tr
+from ..i18n import tr
 from ..register_catalog import REGISTERS, Category, RegisterInfo, expected_values
 
 COLUMNS = ["name", "address", "index", "value", "expected", "unit", "description"]
@@ -148,7 +148,7 @@ class RegistersView(QWidget):
         registers = self._shown_registers()
         self._table.setRowCount(len(registers))
         for row, reg in enumerate(registers):
-            description = reg.description_zh if is_chinese() else reg.description_en
+            description = reg.description
             if reg.critical:
                 description = "⚠ " + description
             cells = [

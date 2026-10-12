@@ -15,7 +15,6 @@ from PyQt5.QtGui import QCloseEvent, QIcon, QKeySequence
 from PyQt5.QtWidgets import (
     QAbstractSpinBox,
     QAction,
-    QActionGroup,
     QApplication,
     QHBoxLayout,
     QLabel,
@@ -30,9 +29,9 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, i18n
+from . import __version__
 from .controller import DriveController
-from .i18n import Language, get_language, tr
+from .i18n import tr
 from .views.connection import ConnectionPanel
 from .views.console import ModbusConsole
 from .views.motion import MotionView
@@ -51,7 +50,6 @@ class MainWindow(QMainWindow):
         self, controller: Optional[DriveController] = None, simulate: bool = False
     ) -> None:
         super().__init__()
-        i18n.load_language()
         if controller is None:
             controller = DriveController(parent=self, simulate=simulate)
         self._c = controller
@@ -79,12 +77,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ building
 
     def _build(self) -> None:
-        """(Re)build menus and views; views take their state from the controller"""
-        tab = self._tabs.currentIndex() if self._tabs is not None else 0
-        old = self.takeCentralWidget()
-        if old is not None:
-            old.deleteLater()
-
+        """Menus and views; views take their state from the controller"""
         title = tr("app.title")
         if self._c.simulate:
             title += f" [{tr('sim.title')}]"
@@ -107,7 +100,6 @@ class MainWindow(QMainWindow):
         self._tabs.addTab(self.motion_view, tr("tab.motion"))
         self._tabs.addTab(self.registers_view, tr("tab.registers"))
         self._tabs.addTab(self.console, tr("tab.console"))
-        self._tabs.setCurrentIndex(tab)
         row.addWidget(self._tabs, 1)
         self.setCentralWidget(central)
 
@@ -136,14 +128,6 @@ class MainWindow(QMainWindow):
             self._action(
                 view, tr(key), lambda _=False, i=i: tabs.setCurrentIndex(i), f"Ctrl+{i + 1}"
             )
-
-        language = menu_bar.addMenu(tr("menu.language"))
-        group = QActionGroup(self)
-        for lang, label in ((Language.ENGLISH, "English"), (Language.CHINESE, "中文")):
-            action = self._action(language, label, lambda _=False, lg=lang: self._set_language(lg))
-            action.setCheckable(True)
-            action.setChecked(get_language() == lang)
-            group.addAction(action)
 
         if self._c.simulate:
             simulation = menu_bar.addMenu(tr("menu.simulation"))
@@ -211,11 +195,6 @@ class MainWindow(QMainWindow):
         bus = self._c.simulator()
         if bus is not None:
             bus.set_online(self._c.axis_config().slave_id, not offline)
-
-    def _set_language(self, language: Language) -> None:
-        if language != get_language():
-            i18n.set_language(language)
-            self._build()
 
     def _about(self) -> None:
         QMessageBox.about(self, tr("menu.about"), tr("app.about", version=__version__))

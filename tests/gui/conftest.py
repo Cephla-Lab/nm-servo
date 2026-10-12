@@ -7,7 +7,6 @@ from typing import List, Tuple
 import pytest
 from PyQt5.QtWidgets import QMessageBox
 
-from servo_gui import i18n
 from servo_gui.controller import DriveController
 
 from .fakes import FakeService
@@ -38,13 +37,3 @@ def dialogs(monkeypatch):  # type: ignore[no-untyped-def]
         )
     monkeypatch.setattr(QMessageBox, "question", lambda *args, **kw: QMessageBox.Yes)
     return shown
-
-
-@pytest.fixture(autouse=True)
-def english(monkeypatch):  # type: ignore[no-untyped-def]
-    """Start every test in English without touching the user's saved setting"""
-    monkeypatch.setattr(i18n, "load_language", lambda: i18n.Language.ENGLISH)
-    monkeypatch.setattr(i18n, "_current", i18n.Language.ENGLISH)
-    monkeypatch.setattr(
-        i18n, "set_language", lambda lang: monkeypatch.setattr(i18n, "_current", lang)
-    )

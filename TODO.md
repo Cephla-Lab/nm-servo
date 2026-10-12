@@ -127,7 +127,6 @@
 - [x] Modbus debug view (read/write registers)
 - [ ] Real-time plotting (pyqtgraph)
 - [ ] Parameter configuration persistence
-- [x] Multi-language support (English / Chinese)
 - [x] Communication logging
 
 ### Test Enhancements
