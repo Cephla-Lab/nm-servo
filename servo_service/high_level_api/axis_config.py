@@ -335,27 +335,27 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         slave_id=3,
         model="CFG4",
         motor_power=100,
-        has_brake=True,
-        brake_do_number=1,
-        brake_do_logic=1,  # release on high level
-        brake_release_delay_ms=500,
-        brake_auto_control=True,
+        has_brake=False,  # vertical, held by lead-screw friction when unpowered
         ball_screw_lead=10.0,
         max_velocity=500.0,
         stroke_min=0.0,
-        stroke_max=61.0,
+        stroke_max=58.5,  # lower switch closes at +59.7 mm after homing; stay clear of it
         positioning_accuracy=0.01,
         repeat_accuracy=0.005,
         max_payload_horizontal=20.0,
         max_payload_vertical=10.0,
-        encoder_resolution=10000,
+        # 17-bit motor; matches the value saved in the drive, so connecting does
+        # not change 608Fh (changing it rescales and corrupts the position reading)
+        encoder_resolution=131072,
+        driver_polarity=0x80,  # position reversed: 0 at the top, positive downward
         default_velocity=100.0,
         default_acceleration=500.0,
         default_deceleration=500.0,
-        homing_velocity_high=30.0,
+        # 10 mm/s: the search overruns the upper switch by v^2 / 2a = 0.5 mm
+        homing_velocity_high=10.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: home to negative limit
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the upper switch (DI3)
         homing_timeout=60000,  # 60-second homing timeout
         velocity_polarity=-1,  # velocity direction reversed
         # DI configuration (Z-axis limit switches, verified 2026-01-12)

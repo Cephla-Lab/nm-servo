@@ -159,7 +159,7 @@ class TestDefaultConfigs:
 
         assert config.name == AxisName.Z3
         assert config.slave_id == 3
-        assert config.has_brake is True
+        assert config.has_brake is False
 
     def test_get_all_axis_configs(self) -> None:
         """Test getting all configurations"""
@@ -196,4 +196,4 @@ class TestDefaultConfigs:
 
         assert config.slave_id == 3
         assert config.model == "CFG4"
-        assert config.has_brake is True
+        assert config.has_brake is False  # held by lead-screw friction
