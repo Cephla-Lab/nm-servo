@@ -38,6 +38,17 @@ class MotionInterruptedError(MotorStateError):
     """A move or homing run was ended by stop, quick stop, or the drive leaving Operation Enabled"""
 
 
+class LimitSwitchError(MotorStateError):
+    """A move was stopped by a limit switch (alarm 8614h); the drive stays enabled"""
+
+
+class MoveIncompleteError(MotorError):
+    """The drive reported a move finished, but away from its target"""
+
+
+LIMIT_SWITCH_ALARM = 0x8614  # 603Fh while a limit switch holds the axis (B06 table 8-1)
+
+
 @dataclass
 class MotorStatus:
     """Motor status data"""
@@ -597,13 +608,34 @@ class Motor:
         Args:
             timeout: Timeout
 
+        A limit switch ends a move without a fault: the drive stays enabled,
+        sets the warning bit with alarm 8614h, and never reports the target
+        reached, so the wait would otherwise run into its timeout. The error is
+        raised once the axis is at standstill: a set-point sent during the
+        drive's limit reaction is reported done without moving (seen on Y2).
+        A marginal switch can also let a move finish short of its target, or
+        drive through to it (both seen on the X stage), so an absolute move
+        must end at its target and no move may end on an active limit input.
+
+        Args:
+            timeout: Timeout
+
         Raises:
             MotorTimeoutError: Timed out
             MotorStateError: Fault
+            LimitSwitchError: Stopped by a limit switch
+            MoveIncompleteError: Reported finished away from the target (absolute moves)
         """
         self._stop_requested.clear()
         seen_enabled = False
         start_time = time.time()
+        target: Optional[int] = None
+        if not self.read_control_word() & ControlWordBits.ABS_REL:
+            target = self._client.read_register_32bit(
+                self._slave_id, Registers.TARGET_POSITION.address, signed=True
+            )
+        window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
+        tolerance = max(20 * window, 1000)
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
@@ -616,14 +648,40 @@ class Motor:
                 )
             seen_enabled = self._check_interrupted(status_word, seen_enabled) or seen_enabled
 
+            if status_word & StatusWordBits.WARNING:
+                if self.read_error_code() == LIMIT_SWITCH_ALARM:
+                    self._wait_for_standstill()
+                    raise LimitSwitchError(
+                        f"Move stopped by a limit switch at position {self.read_position()}"
+                    )
+
             # Check for target reached
             if status_word & StatusWordBits.TARGET_REACHED:
+                if self.read_digital_inputs() & 0b11:  # 60FDh: negative / positive limit
+                    raise LimitSwitchError(
+                        f"Move ended on a limit switch at position {self.read_position()}"
+                    )
+                if target is not None:
+                    position = self.read_position()
+                    if abs(position - target) > tolerance:
+                        raise MoveIncompleteError(
+                            f"Move ended at {position}, {position - target:+d} from its target "
+                            f"{target} (stopped by a limit switch?)"
+                        )
                 logger.info("Motion complete")
                 return
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
         raise MotorTimeoutError(f"Timed out waiting for motion to complete ({timeout}s)")
+
+    def _wait_for_standstill(self, timeout: float = 2.0) -> None:
+        """Wait until the actual velocity reads (about) zero twice in a row"""
+        still = 0
+        deadline = time.time() + timeout
+        while still < 2 and time.time() < deadline:
+            still = still + 1 if abs(self.read_velocity()) <= 1 else 0
+            time.sleep(self.DEFAULT_POLL_INTERVAL)
 
     # ==================== Velocity control ====================
 

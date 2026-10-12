@@ -227,13 +227,17 @@ def test_halt_holds_and_releasing_it_continues_the_move():
 
 
 def test_limit_switch_stops_the_axis():
+    """As on the drives: enabled, warning bit, alarm 8614h, target never reached"""
     d = Drive()
     d.enable()
     d.move(Y2.stroke_max + 20)  # beyond the far limit switch
-    d.run_until(lambda: d.sw & 0x0800 and d.d._velocity == 0)
+    d.run_until(lambda: d.sw & 0x0080 and d.d._velocity == 0)
+    d.run(1.0)
     assert d.d.error_code() == WARNING_LIMIT_SWITCH
-    assert not d.sw & 0x08  # an alarm, not a fault
-    d.move(10)  # moving away is allowed
+    assert d.sw & 0x6F == 0x27  # still operation enabled: an alarm, not a fault
+    assert not d.sw & 0x0400  # the move stays unfinished
+    assert not d.sw & 0x0800
+    d.move(10, word=0x3F)  # moving away is allowed (a queued set-point would wait behind the stop)
     d.run_until(lambda: d.sw & 0x0400)
     assert d.mm == pytest.approx(10, abs=1e-3)
     assert d.d.error_code() == 0
@@ -322,6 +326,32 @@ def test_velocity_is_positive_while_the_position_increases(service):
     service.stop()
     assert max(speeds) > 1.0
     assert min(speeds) >= 0.0
+
+
+def test_move_onto_a_limit_switch_fails_at_once():
+    """The drive's far switch sits inside the configured stroke: move_to must not wait 30 s"""
+    import dataclasses
+    import time
+
+    from servo_service.motor_control import LimitSwitchError
+
+    url = f"sim://test{next(_urls)}"
+    install_bus(url, SimulatedBus([dataclasses.replace(Y2, stroke_max=50.0)], time_scale=20.0))
+    service = ServoService(
+        port=url, axis_configs={AxisName.Y2: dataclasses.replace(Y2, stroke_max=60.0)}
+    )
+    service.current_axis = AxisName.Y2
+    service.connect()
+    try:
+        service.enable()
+        service.home()
+        start = time.monotonic()
+        with pytest.raises(LimitSwitchError):
+            service.move_to(58.0, velocity_mm_s=10.0)  # switch at 51 mm
+        assert time.monotonic() - start < 5
+        assert 51.0 < service.get_position() < 53.0
+    finally:
+        service.disconnect()
 
 
 def test_set_home_position_does_not_wait_for_the_timeout(service):
