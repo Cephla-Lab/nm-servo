@@ -74,6 +74,17 @@ def test_poll_is_skipped_while_the_previous_one_runs(qtbot, runner: DriveRunner)
     assert runner.poll(lambda: None)
 
 
+def test_wait_idle_waits_for_urgent_and_debug_tasks(qtbot, runner: DriveRunner) -> None:
+    release = threading.Event()
+    done: List[str] = []
+    runner.run_urgent(lambda: release.wait(5), on_done=lambda _: done.append("urgent"))
+    runner.run_debug(lambda: release.wait(5), on_done=lambda _: done.append("debug"))
+    assert not runner.wait_idle(0.2)  # both still running
+    release.set()
+    assert runner.wait_idle(2.0)
+    assert sorted(done) == ["debug", "urgent"]  # and their callbacks have run
+
+
 def test_debug_tasks_run_in_order_while_a_command_runs(qtbot, runner: DriveRunner) -> None:
     release = threading.Event()
     order: List[int] = []

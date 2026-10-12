@@ -222,6 +222,41 @@ class Registers:
         object_subindex=0x00,
     )
 
+    # ==================== Motion limits ====================
+    # B06 5.3: 6081h is limited by 607Fh, 6083h by 60C5h, 6084h by 60C6h, and
+    # 500000 is the factory setting of all three. The X stage's drive capped
+    # 6083h-6085h when they were written, but kept a 6081h above its 607Fh.
+
+    # Max profile velocity (607Fh) - 32-bit
+    MAX_PROFILE_VELOCITY = RegisterDef(
+        address=0x03F4,
+        name="MaxProfileVelocity",
+        description="Max profile velocity",
+        size=2,
+        object_index=0x607F,
+        object_subindex=0x00,
+    )
+
+    # Max acceleration (60C5h) - 32-bit
+    MAX_ACCELERATION = RegisterDef(
+        address=0x043B,
+        name="MaxAcceleration",
+        description="Max acceleration",
+        size=2,
+        object_index=0x60C5,
+        object_subindex=0x00,
+    )
+
+    # Max deceleration (60C6h) - 32-bit
+    MAX_DECELERATION = RegisterDef(
+        address=0x043D,
+        name="MaxDeceleration",
+        description="Max deceleration",
+        size=2,
+        object_index=0x60C6,
+        object_subindex=0x00,
+    )
+
     # ==================== Torque control registers ====================
 
     # Target torque (6071h)
