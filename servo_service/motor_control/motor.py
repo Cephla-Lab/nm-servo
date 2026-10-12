@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 
-from ..modbus_rtu import ModbusClient
+from ..modbus_rtu import ModbusClient, NoResponseError
 from .registers import ControlWordBits, HomingMethod, OperationMode, Registers, StatusWordBits
 from .state_machine import DriveState, StateMachine, get_transition_path
 
@@ -895,6 +895,10 @@ class Motor:
         executed") while enabled or when the supply is below 80% of the rated
         voltage, and the object reads back 1 once the save succeeded.
 
+        The drive does not answer while it writes flash (measured: longer than
+        0.4 s), so a missing reply to the save command or to the first
+        read-backs is not a failure; only the read-back decides.
+
         Raises:
             MotorStateError: Motor enabled, or a fault during the save
             MotorError: Supply voltage too low, or the save was not confirmed
@@ -911,20 +915,28 @@ class Motor:
                 "the drive will not save parameters"
             )
 
-        self._client.write_register_32bit(
-            self._slave_id, Registers.SAVE_PARAMETERS.address, self.SAVE_COMMAND
-        )
+        try:
+            self._client.write_register_32bit(
+                self._slave_id, Registers.SAVE_PARAMETERS.address, self.SAVE_COMMAND
+            )
+        except NoResponseError:
+            logger.info("No reply to the save command (drive busy writing flash)")
         time.sleep(0.1)
 
         value = None
         start_time = time.time()
         while time.time() - start_time < timeout:
-            if self.read_status_word() & StatusWordBits.FAULT:
-                error_code = self.read_error_code()
-                raise MotorStateError(f"Parameter save failed: error code 0x{error_code:04X}")
-            value = self._client.read_register_32bit(
-                self._slave_id, Registers.SAVE_PARAMETERS.address
-            )
+            try:
+                status_word = self.read_status_word()
+                if status_word & StatusWordBits.FAULT:
+                    error_code = self.read_error_code()
+                    raise MotorStateError(f"Parameter save failed: error code 0x{error_code:04X}")
+                value = self._client.read_register_32bit(
+                    self._slave_id, Registers.SAVE_PARAMETERS.address
+                )
+            except NoResponseError:
+                time.sleep(self.DEFAULT_POLL_INTERVAL * 5)
+                continue
             if value == 1:
                 logger.info("Parameters saved")
                 return
