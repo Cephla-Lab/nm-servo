@@ -7,10 +7,10 @@ Demonstrates basic usage of the servo_service module.
 
 import logging
 import sys
-import time
+from pathlib import Path
 
-# Add the project path
-sys.path.insert(0, "..")
+# Make the repository importable when run as `python examples/basic_usage.py`
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from servo_service import AxisName, DriveState, HomingMethod, ServoService, get_axis_config
 
@@ -170,7 +170,7 @@ def example_multi_axis():
     service.home_all()
 
     # Control each axis individually
-    service.move_to(100.0, axis=AxisName.X)
+    service.move_to(30.0, axis=AxisName.Z4)
     service.move_to(50.0, axis=AxisName.Y2)
     service.move_to(25.0, axis=AxisName.Z3)
 

@@ -6,7 +6,7 @@ Provides a unified high-level API for controlling the servo motor system.
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from ..modbus_rtu import ModbusClient
 from ..motor_control import DriveState, HomingMethod, Motor, MotorError
@@ -52,6 +52,12 @@ class AxisStatus:
 
     status_word: int = 0
     """Raw status word value (for debugging)"""
+
+    torque: int = 0
+    """Actual torque (0.1% of rated)"""
+
+    operation_mode: int = 0
+    """Operation mode display (6061h)"""
 
 
 class ServoService:
@@ -578,6 +584,8 @@ class ServoService:
             is_target_reached=status.is_target_reached,
             error_code=status.error_code,
             status_word=status.status_word,
+            torque=status.torque,
+            operation_mode=status.operation_mode,
         )
 
     def get_all_axis_status(self) -> Dict[AxisName, AxisStatus]:
@@ -655,15 +663,31 @@ class ServoService:
         motor = self.get_motor(axis)
         motor.disable()
 
+    def _for_all_axes(self, action: Callable[[AxisName], None], what: str) -> None:
+        """
+        Apply action to every configured axis, even if some fail (an axis whose
+        drive is absent must not keep the others from being stopped/disabled)
+
+        Raises:
+            MotorError: listing every axis that failed
+        """
+        failures = []
+        for axis in self._axis_configs.keys():
+            try:
+                action(axis)
+            except Exception as e:
+                logger.warning(f"{what} failed on axis {axis.value}: {e}")
+                failures.append(f"{axis.value}: {e}")
+        if failures:
+            raise MotorError(f"{what} failed on " + "; ".join(failures))
+
     def enable_all(self) -> None:
         """Enable all axes"""
-        for axis in self._axis_configs.keys():
-            self.enable(axis)
+        self._for_all_axes(self.enable, "Enable")
 
     def disable_all(self) -> None:
         """Disable all axes"""
-        for axis in self._axis_configs.keys():
-            self.disable(axis)
+        self._for_all_axes(self.disable, "Disable")
 
     def quick_stop(self, axis: Optional[AxisName] = None) -> None:
         """
@@ -681,8 +705,7 @@ class ServoService:
 
     def quick_stop_all(self) -> None:
         """Quick stop all axes"""
-        for axis in self._axis_configs.keys():
-            self.quick_stop(axis)
+        self._for_all_axes(self.quick_stop, "Quick stop")
 
     def fault_reset(self, axis: Optional[AxisName] = None) -> None:
         """
@@ -930,6 +953,7 @@ class ServoService:
 
         logger.info(f"Stopping axis {axis.value}")
         motor = self.get_motor(axis)
+        motor.request_stop()  # end a wait in progress (e.g. move_to in another thread)
         motor.stop(wait=wait)
 
     # ==================== Homing Control ====================
@@ -997,6 +1021,22 @@ class ServoService:
 
         self._homed_axes[axis] = True
         logger.info(f"Axis {axis.value} current position set as origin")
+
+    # ==================== Parameter Storage ====================
+
+    def save_parameters(self, axis: Optional[AxisName] = None) -> None:
+        """
+        Save the drive's current parameters to its flash, so they survive a
+        power cycle. The motor must be disabled.
+
+        Args:
+            axis: axis name
+        """
+        if axis is None:
+            axis = self._current_axis
+
+        logger.info(f"Saving parameters on axis {axis.value}")
+        self.get_motor(axis).save_parameters()
 
     # ==================== Parameter Settings ====================
 

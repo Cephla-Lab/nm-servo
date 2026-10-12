@@ -1,4 +1,5 @@
-# NiMotion Servo Motor Control System - Runtime dependencies
+# NiMotion Servo Motor Control System - runtime dependencies (library + GUI)
+# The library alone (servo_service) only needs pyserial.
 
 # GUI framework
 PyQt5>=5.15.0
