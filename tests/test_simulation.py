@@ -354,6 +354,26 @@ def test_move_onto_a_limit_switch_fails_at_once():
         service.disconnect()
 
 
+def test_home_returns_once_the_axis_has_stopped():
+    """Bit 12 comes on at the switch edge, while the axis is still decelerating"""
+    import time
+
+    url = f"sim://test{next(_urls)}"
+    install_bus(url, SimulatedBus(time_scale=1.0))  # real time: the deceleration takes 50 ms
+    service = ServoService(port=url)
+    service.current_axis = AxisName.Y2
+    service.connect()
+    try:
+        service.enable()
+        service.move_to(2.0, velocity_mm_s=50.0)
+        service.home()
+        at_return = service.get_position()
+        time.sleep(0.3)
+        assert service.get_position() == pytest.approx(at_return, abs=1e-4)
+    finally:
+        service.disconnect()
+
+
 def test_set_home_position_does_not_wait_for_the_timeout(service):
     """Method 35 completes on the trigger; the wait used to need a 1 -> 0 edge"""
     service.enable()

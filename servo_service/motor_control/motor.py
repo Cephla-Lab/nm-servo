@@ -96,6 +96,8 @@ class Motor:
     DEFAULT_MOTION_TIMEOUT = 30.0  # Motion timeout (seconds)
     DEFAULT_POLL_INTERVAL = 0.01  # Polling interval (seconds)
     SET_POINT_TIMEOUT = 0.5  # Each step of the PP set-point handshake (seconds)
+    HOMING_SETTLE_TIME = 0.3  # After homing: position within 6067h for this long (seconds)
+    HOMING_SETTLE_TIMEOUT = 5.0  # Give up waiting for that after this long (seconds)
 
     def __init__(
         self,
@@ -905,6 +907,12 @@ class Motor:
         This distinguishes a "genuine new homing cycle" from "residual bits left
         by the previous move."
 
+        Bit 12 comes on at the switch edge, while the axis is still decelerating
+        (50-90 µm still to go on the bench stages, then a few µm of settling;
+        X1 kept creeping for about 4 s), and on those drives bit 10 stays set
+        through the whole run. So after bit 12 the wait goes on until the
+        position settles (see _wait_for_homing_settled).
+
         Method 35 (current position as home) does not move: the drive sets the
         home when triggered (B06 5.7.4), so bit 12 can be set again before the
         first read and there is no 1 -> 0 edge to wait for. Stage 1 is skipped.
@@ -946,11 +954,38 @@ class Motor:
                 # Stage 2: bit 12 set again, and the mode is still HOMING: homing complete
                 if attained and self.read_operation_mode() == OperationMode.HOMING:
                     logger.info("Homing complete")
+                    self._wait_for_homing_settled()
                     return
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
         raise MotorTimeoutError(f"Timed out waiting for homing to complete ({timeout}s)")
+
+    def _wait_for_homing_settled(self) -> None:
+        """
+        Wait until the position stays within the position window (6067h) for
+        HOMING_SETTLE_TIME, the tolerance the drive uses for "target reached"
+        after a move. Gives up with a warning after HOMING_SETTLE_TIMEOUT (homing
+        itself has succeeded), and returns at once if a stop was requested.
+        """
+        window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
+        start = time.time()
+        reference, since = self.read_position(), start
+        while not self._stop_requested.is_set():
+            now = time.time()
+            if now - since >= self.HOMING_SETTLE_TIME:
+                logger.info(f"Settled after homing at {reference} ({now - start:.2f}s)")
+                return
+            if now - start >= self.HOMING_SETTLE_TIMEOUT:
+                logger.warning(
+                    f"Position still changing {self.HOMING_SETTLE_TIMEOUT}s after homing "
+                    f"(now {reference})"
+                )
+                return
+            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            position = self.read_position()
+            if abs(position - reference) > window:
+                reference, since = position, time.time()
 
     # ==================== Digital I/O ====================
 
