@@ -312,7 +312,9 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         default_velocity=100.0,
         default_acceleration=500.0,
         default_deceleration=500.0,
-        homing_velocity_high=30.0,
+        # 10 mm/s: the search overruns the origin switch by v^2 / 2a = 0.5 mm before
+        # reversing (30 mm/s overran ~4.5 mm, with ~4.8 mm of room past the switch)
+        homing_velocity_high=10.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
         homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI3)
