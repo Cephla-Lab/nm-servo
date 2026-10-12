@@ -816,13 +816,18 @@ class Motor:
         This distinguishes a "genuine new homing cycle" from "residual bits left
         by the previous move."
 
+        Method 35 (current position as home) does not move: the drive sets the
+        home when triggered (B06 5.7.4), so bit 12 can be set again before the
+        first read and there is no 1 -> 0 edge to wait for. Stage 1 is skipped.
+
         Args:
             timeout: Timeout
         """
         self._stop_requested.clear()
         seen_enabled = False
         start_time = time.time()
-        motion_started = False
+        method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
+        motion_started = method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
