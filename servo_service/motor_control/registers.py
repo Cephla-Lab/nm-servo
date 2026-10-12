@@ -558,6 +558,15 @@ class Registers:
     # Per the NiMotion manual: 607Eh → Modbus 0x03F3
     # Bit7: position polarity (0=forward, 1=reverse)
     # Bit6: velocity polarity (0=forward, 1=reverse)
+    POSITION_WINDOW = RegisterDef(
+        address=0x03CD,
+        name="PositionWindow",
+        description="Position window: target reached when within this many user units",
+        size=2,
+        object_index=0x6067,
+        object_subindex=0x00,
+    )
+
     POLARITY = RegisterDef(
         address=0x03F3,
         name="Polarity",

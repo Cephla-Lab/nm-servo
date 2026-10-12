@@ -364,7 +364,7 @@ class SimulatedDrive:
         word = self._state | bits.VOLTAGE_ENABLED | bits.REMOTE
         stopped = self._velocity == 0.0
         if any(self._limit_active()):
-            word |= bits.INTERNAL_LIMIT_ACTIVE | bits.WARNING
+            word |= bits.WARNING  # bit 11 stays clear (as on the drives)
         halted = bool(self._control_word & 0x0100)
         if self._mode == MODE_HM:
             if self._homing_error:
@@ -571,10 +571,10 @@ class SimulatedDrive:
         low_limit, far_limit = self._limit_active()
         homing = self._mode == MODE_HM and self._homing_phase is not None
         # Limit reaction (alarm 8614h, "halt and lock"): stop at the quick-stop
-        # ramp and drop a move that leads further into the active limit
+        # ramp. As on the drives, a move into the limit stays unfinished (target
+        # reached stays clear) until a new set-point leads away from it.
         if not homing and (low_limit and min(goal, v) < 0 or far_limit and max(goal, v) > 0):
             if low_limit and goal < 0 or far_limit and goal > 0:
-                self._pp_target = self._pp_pending = None
                 goal = 0.0
             decel = self._rate(Registers.QUICK_STOP_DECELERATION.address)
 

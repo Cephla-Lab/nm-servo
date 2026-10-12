@@ -6,12 +6,14 @@ register definitions, motion control, and more.
 """
 
 from .motor import (
+    LimitSwitchError,
     MotionInterruptedError,
     Motor,
     MotorError,
     MotorStateError,
     MotorStatus,
     MotorTimeoutError,
+    MoveIncompleteError,
 )
 from .registers import (
     ControlWordBits,
@@ -44,6 +46,8 @@ __all__ = [
     "MotorStateError",
     "MotorTimeoutError",
     "MotionInterruptedError",
+    "LimitSwitchError",
+    "MoveIncompleteError",
     # Registers
     "Registers",
     "RegisterDef",

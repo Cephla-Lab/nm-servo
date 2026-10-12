@@ -38,6 +38,17 @@ class MotionInterruptedError(MotorStateError):
     """A move or homing run was ended by stop, quick stop, or the drive leaving Operation Enabled"""
 
 
+class LimitSwitchError(MotorStateError):
+    """A move was stopped by a limit switch (alarm 8614h); the drive stays enabled"""
+
+
+class MoveIncompleteError(MotorError):
+    """The drive reported a move finished, but away from its target"""
+
+
+LIMIT_SWITCH_ALARM = 0x8614  # 603Fh while a limit switch holds the axis (B06 table 8-1)
+
+
 @dataclass
 class MotorStatus:
     """Motor status data"""
@@ -597,13 +608,31 @@ class Motor:
         Args:
             timeout: Timeout
 
+        A limit switch ends a move without a fault: the drive stays enabled,
+        sets the warning bit with alarm 8614h, and never reports the target
+        reached, so the wait would otherwise run into its timeout. A marginal
+        switch can also make the drive report the target reached short of it
+        (seen on the X stage), so an absolute move must end at its target.
+
+        Args:
+            timeout: Timeout
+
         Raises:
             MotorTimeoutError: Timed out
             MotorStateError: Fault
+            LimitSwitchError: Stopped by a limit switch
+            MoveIncompleteError: Reported finished away from the target (absolute moves)
         """
         self._stop_requested.clear()
         seen_enabled = False
         start_time = time.time()
+        target: Optional[int] = None
+        if not self.read_control_word() & ControlWordBits.ABS_REL:
+            target = self._client.read_register_32bit(
+                self._slave_id, Registers.TARGET_POSITION.address, signed=True
+            )
+        window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
+        tolerance = max(20 * window, 100)
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
@@ -616,8 +645,21 @@ class Motor:
                 )
             seen_enabled = self._check_interrupted(status_word, seen_enabled) or seen_enabled
 
+            if status_word & StatusWordBits.WARNING:
+                if self.read_error_code() == LIMIT_SWITCH_ALARM:
+                    raise LimitSwitchError(
+                        f"Move stopped by a limit switch at position {self.read_position()}"
+                    )
+
             # Check for target reached
             if status_word & StatusWordBits.TARGET_REACHED:
+                if target is not None:
+                    position = self.read_position()
+                    if abs(position - target) > tolerance:
+                        raise MoveIncompleteError(
+                            f"Move ended at {position}, {position - target:+d} from its target "
+                            f"{target} (stopped by a limit switch?)"
+                        )
                 logger.info("Motion complete")
                 return
 
