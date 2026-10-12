@@ -19,6 +19,7 @@ comments.
 ```bash
 pip install -e ".[dev]"
 python -m servo_gui                    # GUI
+python -m servo_gui --simulate         # GUI on simulated drives (port "sim://")
 pytest                                 # unit tests; never touches hardware
 black . && isort .                     # format
 flake8 servo_service servo_gui tests  # lint
@@ -39,6 +40,7 @@ servo_service/high_level_api/   ServoService: multi-axis, mm <-> pulse conversio
 servo_service/motor_control/    Motor (CiA402 commands, PP moves, homing), StateMachine, registers
 servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; one lock per request
 servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
+servo_service/simulation/       simulated drives behind the port "sim://" (Modbus RTU frames)
 ```
 
 - `ServoService` is the entry point; it is a context manager.

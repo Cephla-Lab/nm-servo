@@ -15,6 +15,7 @@ from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 from servo_service import AxisConfig, AxisName, AxisStatus, PortInfo, ServoService
 from servo_service.modbus_rtu import ModbusClient
 from servo_service.motor_control import MotionInterruptedError
+from servo_service.simulation import SIMULATOR_PORT, SimulatedBus, get_bus, is_simulator_port
 
 from .i18n import tr
 from .register_catalog import RegisterInfo
@@ -39,10 +40,15 @@ class DriveController(QObject):
     POLL_INTERVAL_MS = 100
 
     def __init__(
-        self, service: Optional[ServoService] = None, parent: Optional[QObject] = None
+        self,
+        service: Optional[ServoService] = None,
+        parent: Optional[QObject] = None,
+        simulate: bool = False,
     ) -> None:
         super().__init__(parent)
         self._service = service if service is not None else ServoService()
+        self._simulate = simulate  # offer the simulated drives as a port
+        self._port = ""
         self._runner = DriveRunner(self)
         self._runner.busy_changed.connect(self.busy_changed)
         self._poll_timer = QTimer(self)
@@ -86,11 +92,26 @@ class DriveController(QObject):
 
     # ------------------------------------------------------------ connection
 
+    @property
+    def simulate(self) -> bool:
+        return self._simulate
+
     def ports(self) -> List[PortInfo]:
-        return self._service.get_available_ports()
+        ports = self._service.get_available_ports()
+        if self._simulate:
+            simulator = PortInfo(device=SIMULATOR_PORT, description=tr("sim.port"), hwid="")
+            ports.insert(0, simulator)
+        return ports
+
+    def simulator(self) -> Optional[SimulatedBus]:
+        """The simulated bus while connected to one, else None"""
+        if self.is_connected and is_simulator_port(self._port):
+            return get_bus(self._port)
+        return None
 
     def open_port(self, port: str, baudrate: int) -> bool:
         """Connect (also checks the drive answers and writes the axis parameters)"""
+        self._port = port
         return self._command(
             lambda: self._service.connect(port, baudrate),
             tr("msg.connect_failed"),

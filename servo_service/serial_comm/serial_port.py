@@ -7,7 +7,7 @@ Provides thread-safe serial port read/write operations.
 import logging
 import threading
 import time
-from typing import Optional
+from typing import Optional, cast
 
 import serial
 from serial import SerialException
@@ -125,6 +125,18 @@ class SerialPort:
         with self._lock:
             if self._is_open:
                 logger.warning(f"Serial port {self._port_name} is already open")
+                return
+
+            # Imported here: the simulator imports this package
+            from ..simulation import SimulatedSerial, is_simulator_port
+
+            if is_simulator_port(self._port_name):
+                simulated = SimulatedSerial(
+                    self._port_name, timeout=self._timeout, write_timeout=self._write_timeout
+                )
+                self._serial = cast(serial.Serial, simulated)  # duck-typed stand-in
+                self._is_open = True
+                logger.info(f"Simulated serial port {self._port_name} opened")
                 return
 
             try:

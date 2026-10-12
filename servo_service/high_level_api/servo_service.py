@@ -261,6 +261,12 @@ class ServoService:
 
         logger.info(f"Connecting to servo system: {self._port} @ {self._baudrate}")
 
+        from ..simulation import get_bus, is_simulator_port
+
+        if is_simulator_port(self._port):
+            # The simulated bus starts with the default axes; add any custom ones
+            get_bus(self._port).ensure_axes(self._axis_configs.values())
+
         # Create the serial port
         self._serial_port = SerialPort(
             port=self._port,

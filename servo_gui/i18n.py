@@ -99,6 +99,12 @@ TRANSLATIONS: Dict[str, Tuple[str, str]] = {
     "conn.connected": ("Connected", "已连接"),
     "conn.connecting": ("Connecting...", "连接中..."),
     "conn.disconnected": ("Not connected", "未连接"),
+    # Simulation
+    "sim.port": ("Simulated drives", "模拟驱动器"),
+    "sim.title": ("Simulation", "模拟"),
+    "menu.simulation": ("&Simulation", "模拟(&S)"),
+    "sim.inject_fault": ("Inject a fault on the current axis", "在当前轴注入故障"),
+    "sim.offline": ("Current axis stops responding", "当前轴停止响应"),
     "conn.select_port": ("Select or type a serial port.", "请选择或输入串口。"),
     "conn.axis": ("Axis", "轴"),
     "conn.axis_info": (
