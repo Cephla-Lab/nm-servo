@@ -310,6 +310,20 @@ def test_service_homes_and_moves(service):
     assert service.get_position() == pytest.approx(25.0, abs=1e-3)
 
 
+def test_velocity_is_positive_while_the_position_increases(service):
+    """Y2 uses polarity 0x80; 606Ch reads in motor direction, the library flips it"""
+    assert DEFAULT_AXIS_CONFIGS[AxisName.Y2].driver_polarity == 0x80
+    service.enable()
+    service.home()
+    service.move_to(40.0, velocity_mm_s=20.0, wait=False)
+    speeds = []
+    for _ in range(20):
+        speeds.append(service.get_axis_status().velocity_mm_s)
+    service.stop()
+    assert max(speeds) > 1.0
+    assert min(speeds) >= 0.0
+
+
 def test_set_home_position_does_not_wait_for_the_timeout(service):
     """Method 35 completes on the trigger; the wait used to need a 1 -> 0 edge"""
     service.enable()
