@@ -396,6 +396,32 @@ def test_connect_fails_when_the_drive_does_not_keep_the_profile():
     assert not service.is_connected
 
 
+def test_jog_never_moves_against_its_direction():
+    """Homing leaves X1 short of stroke_min: jog - must not drive it forward to stroke_min"""
+    import time
+
+    url = f"sim://test{next(_urls)}"
+    install_bus(url, SimulatedBus(time_scale=20.0))
+    service = ServoService(port=url)
+    service.current_axis = AxisName.X1
+    service.connect()
+    try:
+        service.enable()
+        service.home()
+        time.sleep(0.1)  # 2 s simulated: the axis decelerates past the home switch edge
+        start = service.get_position()
+        assert start < service.get_axis_config().stroke_min
+        service.jog(-10.0)
+        time.sleep(0.2)  # 4 s of simulated time
+        assert service.get_position() == pytest.approx(start, abs=1e-3)
+        service.jog(10.0)  # toward the far end it still moves
+        time.sleep(0.2)
+        service.stop()
+        assert service.get_position() > start + 1.0
+    finally:
+        service.disconnect()
+
+
 def test_set_home_position_does_not_wait_for_the_timeout(service):
     """Method 35 completes on the trigger; the wait used to need a 1 -> 0 edge"""
     service.enable()

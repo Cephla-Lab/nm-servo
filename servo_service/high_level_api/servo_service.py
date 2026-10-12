@@ -959,7 +959,9 @@ class ServoService:
         Jog: move toward the end of the stroke until stop() is called
 
         A positive velocity moves toward stroke_max, a negative one toward
-        stroke_min; the move ends there if it is never stopped. Returns at once.
+        stroke_min; the move ends there if it is never stopped. An axis already
+        at or past that end (homing can leave it short of stroke_min) is only
+        halted: it never moves against the jog direction. Returns at once.
 
         Args:
             velocity_mm_s: velocity (mm/s, positive=forward, negative=reverse)
@@ -975,6 +977,11 @@ class ServoService:
         config = self.get_axis_config(axis)
         speed_mm_s = min(abs(velocity_mm_s), config.max_velocity)
         target_mm = config.stroke_max if velocity_mm_s > 0 else config.stroke_min
+
+        if (target_mm - self.get_position(axis)) * velocity_mm_s <= 0:
+            logger.info(f"Axis {axis.value} jog: already at or past {target_mm}mm")
+            self.stop(axis=axis, wait=False)
+            return
 
         logger.info(f"Axis {axis.value} jog: {velocity_mm_s}mm/s toward {target_mm}mm")
 
