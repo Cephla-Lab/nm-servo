@@ -18,6 +18,7 @@ class AxisName(Enum):
     Z4 = "Z4"
     Y2 = "Y2"
     Z3 = "Z3"
+    X1 = "X1"
 
 
 @dataclass
@@ -363,6 +364,44 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         di2_logic=0,  # active low
         di3_function=14,  # DI3 = positive limit switch (upper limit)
         di3_logic=0,  # active low
+        # Stall homing parameters
+        blocking_torque=300,  # 30%
+        blocking_time=500,  # 500ms
+    ),
+    AxisName.X1: AxisConfig(
+        name=AxisName.X1,
+        slave_id=1,
+        model="PSMP (48 V, 200 W)",
+        motor_power=200,
+        has_brake=False,
+        ball_screw_lead=10.0,
+        max_velocity=500.0,
+        stroke_min=0.0,
+        stroke_max=100.0,
+        positioning_accuracy=0.01,
+        repeat_accuracy=0.005,
+        max_payload_horizontal=30.0,
+        max_payload_vertical=15.0,
+        # 18-bit motor, but the drive keeps 608Fh = 10000; matching it means
+        # connecting does not change it (a change rescales the position reading)
+        encoder_resolution=10000,
+        driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
+        default_velocity=100.0,
+        default_acceleration=500.0,
+        default_deceleration=500.0,
+        # 10 mm/s: the search overruns the origin switch by v^2 / 2a = 0.5 mm
+        homing_velocity_high=10.0,
+        homing_velocity_low=5.0,
+        homing_acceleration=100.0,
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI2)
+        homing_timeout=60000,  # 60-second homing timeout
+        velocity_polarity=-1,  # velocity direction reversed (in software)
+        # Limit switches: normally closed, on isolated inputs powered from an
+        # external 24 V supply; a pressed switch (or no supply) reads 0
+        di1_function=15,  # DI1 = negative limit switch (far end)
+        di1_logic=0,  # active low
+        di2_function=14,  # DI2 = positive limit switch (origin end)
+        di2_logic=0,  # active low
         # Stall homing parameters
         blocking_torque=300,  # 30%
         blocking_time=500,  # 500ms
