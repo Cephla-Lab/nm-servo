@@ -52,6 +52,32 @@ def test_limit_stop_raises_at_once() -> None:
     assert time.monotonic() - start < 1
 
 
+def test_limit_stop_waits_for_standstill() -> None:
+    """A set-point sent during the limit reaction is ignored (Y2), so raise once still"""
+    regs = registers(ON_LIMIT, ABSOLUTE, 50000, 31000, error=0x8614)
+    m = motor(regs)
+    speeds = [120, 40, 5, 0, 0]
+    reads = m._client.read_register_32bit.side_effect
+
+    def read32(slave: int, address: int, signed: bool = False) -> int:
+        if address == R.VELOCITY_ACTUAL_VALUE.address:
+            return speeds.pop(0) if speeds else 0
+        return reads(slave, address, signed)
+
+    m._client.read_register_32bit.side_effect = read32
+    with pytest.raises(LimitSwitchError):
+        m._wait_for_motion_complete(timeout=30)
+    assert speeds == []  # waited through the deceleration
+
+
+def test_move_ending_on_a_limit_input_is_an_error() -> None:
+    """X's far switch once let the drive run through to the target past it"""
+    regs = registers(REACHED, ABSOLUTE, 50000, 50000)
+    regs[R.DIGITAL_INPUTS.address] = 0b01  # 60FDh: negative limit active
+    with pytest.raises(LimitSwitchError, match="ended on a limit switch"):
+        motor(regs)._wait_for_motion_complete(timeout=1)
+
+
 def test_other_warnings_do_not_end_the_wait() -> None:
     regs = registers(ON_LIMIT, ABSOLUTE, 50000, 50000, error=0x7302)  # encoder battery warning
     m = motor(regs)
@@ -66,7 +92,7 @@ def test_reported_finished_short_of_the_target() -> None:
 
 
 def test_finished_within_tolerance() -> None:
-    m = motor(registers(REACHED, ABSOLUTE, 50000, 50150))  # within 20 x the 10-unit window
+    m = motor(registers(REACHED, ABSOLUTE, 50000, 50394))  # X once settled 394 units past
     m._wait_for_motion_complete(timeout=1)
 
 

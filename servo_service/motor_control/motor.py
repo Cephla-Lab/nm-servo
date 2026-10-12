@@ -610,9 +610,12 @@ class Motor:
 
         A limit switch ends a move without a fault: the drive stays enabled,
         sets the warning bit with alarm 8614h, and never reports the target
-        reached, so the wait would otherwise run into its timeout. A marginal
-        switch can also make the drive report the target reached short of it
-        (seen on the X stage), so an absolute move must end at its target.
+        reached, so the wait would otherwise run into its timeout. The error is
+        raised once the axis is at standstill: a set-point sent during the
+        drive's limit reaction is reported done without moving (seen on Y2).
+        A marginal switch can also let a move finish short of its target, or
+        drive through to it (both seen on the X stage), so an absolute move
+        must end at its target and no move may end on an active limit input.
 
         Args:
             timeout: Timeout
@@ -632,7 +635,7 @@ class Motor:
                 self._slave_id, Registers.TARGET_POSITION.address, signed=True
             )
         window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
-        tolerance = max(20 * window, 100)
+        tolerance = max(20 * window, 1000)
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
@@ -647,12 +650,17 @@ class Motor:
 
             if status_word & StatusWordBits.WARNING:
                 if self.read_error_code() == LIMIT_SWITCH_ALARM:
+                    self._wait_for_standstill()
                     raise LimitSwitchError(
                         f"Move stopped by a limit switch at position {self.read_position()}"
                     )
 
             # Check for target reached
             if status_word & StatusWordBits.TARGET_REACHED:
+                if self.read_digital_inputs() & 0b11:  # 60FDh: negative / positive limit
+                    raise LimitSwitchError(
+                        f"Move ended on a limit switch at position {self.read_position()}"
+                    )
                 if target is not None:
                     position = self.read_position()
                     if abs(position - target) > tolerance:
@@ -666,6 +674,14 @@ class Motor:
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
         raise MotorTimeoutError(f"Timed out waiting for motion to complete ({timeout}s)")
+
+    def _wait_for_standstill(self, timeout: float = 2.0) -> None:
+        """Wait until the actual velocity reads (about) zero twice in a row"""
+        still = 0
+        deadline = time.time() + timeout
+        while still < 2 and time.time() < deadline:
+            still = still + 1 if abs(self.read_velocity()) <= 1 else 0
+            time.sleep(self.DEFAULT_POLL_INTERVAL)
 
     # ==================== Velocity control ====================
 
