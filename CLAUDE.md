@@ -72,7 +72,7 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 | **Z4** | **4** | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10mm | 0-65mm | Yes (DO1) | Method 18 | **0x80** |
 | Y2 | 2 | CFG5 | 131072 (17-bit) | 10mm | 0-102mm | No | Method 18 | **0x80** |
 | Z3 | 3 | CFG4 | 131072 (17-bit) | 10mm | 0-58.5mm | No | Method 18 | **0x80** |
-| X1 | 1 | PSMP (48 V, 200 W) | 10000 | 10mm | 0-100mm | No | Method 18 | **0x80** |
+| X1 | 1 | PSMP (48 V, 200 W) | 10000 | 20mm | 0-200mm | No | Method 18 | **0x80** |
 
 **Polarity (607Eh):** All four axes use 0x80 (position inverted) with homing method 18 onto the origin-end switch (the positive limit; DI3 on Z4/Y2/Z3, DI2 on X1), so the origin reads 0 and positions increase toward the far end. Homing is not affected by polarity (B06 §4.3), and neither is the actual-velocity reading 606Ch: with 0x80 it reads in the motor's direction, so `AxisConfig.rpm_to_mm_s` flips its sign. Y2 previously used method 17 with 0xC0, which per B06 homes onto the far switch with this wiring.
 
@@ -80,7 +80,7 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 
 **Z3 (measured 2026-10-12, drive then at slave 1):** vertical, no brake; the lead screw holds the load when unpowered (holding torque about 0). Upper switch DI3, lower switch DI2, 60.18 mm apart, both active low. 17-bit motor, 131072 saved in 608Fh. Configured like Z4: home on the upper switch, 0 at the top, positive downward; after homing the lower switch closes at +59.7 mm, so the stroke is 0-58.5 mm.
 
-**X1 (measured 2026-10-12, slave 1):** PSMP-type drive, 48 V / 200 W, 18-bit encoder, 608Fh saved as 10000; horizontal, no brake. Limit switches are normally closed on isolated inputs that need the external 24 V switch supply (DIx+ to +24 V); a pressed switch, or the supply off, reads 0, so with the supply off both limits read active and the drive will not move. Origin switch DI2, far switch DI1. After homing: origin switch closes at -0.05 mm, far switch at +102.9 mm; stroke 0-100 mm. The drive stopped by itself on the origin switch every time, but on the far switch only after the first approach of a session: on the first approach it raised 8614h and kept moving (stopped by the test's Halt 0.7-0.9 mm past the switch). Not explained; treat the far limit as unreliable until the switch and DI1 wiring are checked.
+**X1 (measured 2026-10-12, slave 1):** PSMP-type drive, 48 V / 200 W, 18-bit encoder, 608Fh saved as 10000; horizontal, no brake. Limit switches are normally closed on isolated inputs that need the external 24 V switch supply (DIx+ to +24 V); a pressed switch, or the supply off, reads 0, so with the supply off both limits read active and the drive will not move. Origin switch DI2, far switch DI1. 20 mm per motor revolution (10.29 revolutions between the switches; the user gives the travel as 200 mm). After homing: origin switch closes at -0.1 mm, far switch at +205.8 mm; stroke 0-200 mm. The drive stopped by itself on the origin switch every time, but on the far switch only after the first approach of a session: on the first approach it raised 8614h and kept moving (stopped by the test's Halt 1.4-1.8 mm past the switch; later approaches stopped 0.24-0.28 mm late at 4 mm/s). Not explained; treat the far limit as unreliable until the switch and DI1 wiring are checked.
 
 **Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch.
 
