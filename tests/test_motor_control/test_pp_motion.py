@@ -127,6 +127,8 @@ class FakePPDrive:
         self._tick()
         if address == Registers.POSITION_ACTUAL_VALUE.address:
             return self.position
+        if address == Registers.TARGET_POSITION.address:
+            return self.target_register
         if address == Registers.VELOCITY_ACTUAL_VALUE.address:
             return 1000 if self.moving else 0
         return 0
