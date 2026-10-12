@@ -26,6 +26,10 @@ FAULT_CODES: Dict[int, Tuple[str, str]] = {
     0x7302: ("编码器电池警告", "Encoder battery warning"),
     0x7303: ("编码器通信失败", "Encoder communication failure"),
     0x7304: ("编码器多圈未校准", "Encoder multi-turn not calibrated"),
+    0x7305: ("Z 脉冲故障", "Z pulse fault"),
+    # Not cleared by a fault reset (seen on the Y2 and Z3 drives)
+    0x7306: ("编码器故障（请断电重启驱动器）", "Encoder fault (power-cycle the drive)"),
+    0x7307: ("编码器警告", "Encoder warning"),
     0x7309: ("编码器内部故障", "Encoder internal fault"),
     0x7310: ("超速", "Overspeed"),
     # Communication
