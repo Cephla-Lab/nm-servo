@@ -382,9 +382,11 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
         max_payload_vertical=15.0,
-        # 18-bit motor, but the drive keeps 608Fh = 10000; matching it means
-        # connecting does not change it (a change rescales the position reading)
-        encoder_resolution=10000,
+        # Native 18-bit resolution, saved in the drive (2026-10-12). At the
+        # factory 10000 the drive ran slow moves at the wrong speed (1 mm/s as
+        # 2 mm/s) and unevenly. Matches the drive, so connecting never changes
+        # 608Fh (a change rescales and corrupts the position reading).
+        encoder_resolution=262144,
         driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
         default_velocity=100.0,
         default_acceleration=500.0,
