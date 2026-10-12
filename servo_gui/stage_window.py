@@ -53,6 +53,7 @@ class AxisPanel(QGroupBox):
         self._axis = axis
         config = controller.config(axis)
         self._enabled = False
+        self._fault = False
 
         layout = QVBoxLayout(self)
         info = QLabel(
@@ -145,8 +146,9 @@ class AxisPanel(QGroupBox):
         """Enable the controls that make sense now"""
         online = self._c.is_online(self._axis)
         busy = self._c.is_busy(self._axis)
-        for widget in (self.enable_btn, self.home_btn, self.reset_btn, self.go_btn):
+        for widget in (self.enable_btn, self.home_btn, self.go_btn):
             widget.setEnabled(online and not busy)
+        self.reset_btn.setEnabled(online and not busy and self._fault)
         for widget in (self.jog_minus, self.jog_plus):
             widget.setEnabled(online and not busy and self._enabled)
         self.stop_btn.setEnabled(online)
@@ -160,8 +162,10 @@ class AxisPanel(QGroupBox):
         if status.axis != self._axis:
             return
         self.position.setText(f"{status.position_mm:8.3f} mm")
-        self.velocity.setText(f"{status.velocity_mm_s:+.1f} mm/s")
+        velocity = status.velocity_mm_s if abs(status.velocity_mm_s) >= 0.05 else 0.0
+        self.velocity.setText(f"{velocity:+.1f} mm/s" if velocity else "0.0 mm/s")
         self._enabled = status.is_enabled
+        self._fault = status.is_fault
         self.enable_btn.setText(tr("motion.disable") if status.is_enabled else tr("motion.enable"))
         parts = [status.state.value]
         if status.is_homed:
