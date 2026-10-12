@@ -2,8 +2,10 @@
 GUI entry point
 
     python -m servo_gui          (or `servo-motor-control` after pip install ".[gui]")
+    python -m servo_gui --simulate     simulated drives instead of hardware
 """
 
+import argparse
 import logging
 import sys
 
@@ -37,6 +39,14 @@ def install_excepthook() -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="NiMotion servo control")
+    parser.add_argument(
+        "--simulate",
+        action="store_true",
+        help='offer simulated drives as the port "sim://" (no hardware needed)',
+    )
+    args, qt_args = parser.parse_known_args()
+
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
@@ -44,12 +54,12 @@ def main() -> int:
 
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
-    app = QApplication(sys.argv)
+    app = QApplication(sys.argv[:1] + qt_args)
     app.setApplicationName("NiMotion Servo")
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
 
-    window = MainWindow()
+    window = MainWindow(simulate=args.simulate)
     window.show()
     return app.exec_()
 

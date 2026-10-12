@@ -79,6 +79,24 @@ in background threads, so the window stays responsive during moves and when a
 drive stops answering.
 English by default; Chinese is available from the Language menu.
 
+## Simulation
+
+The port name `sim://` connects to simulated drives instead of hardware, for the
+library and the GUI alike:
+
+```bash
+python -m servo_gui --simulate     # "Simulated drives" is the first port
+python examples/move_axis.py --port sim:// --axis Z4 --position 30
+```
+
+The simulated drives answer real Modbus RTU frames, so everything above the serial
+port runs unchanged: the CiA402 state machine, profile position / velocity and
+homing modes, limit switches and end stops, following manual B06. The GUI's
+Simulation menu injects a fault or takes the current axis off the bus. The
+simulator exercises software; it does not predict the rig: homing always ends at
+the low end of the stroke, and 607Eh polarity is not applied
+(`servo_service/simulation/drive.py` lists what is modelled).
+
 ## Tests
 
 ```bash
