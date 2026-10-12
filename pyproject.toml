@@ -23,7 +23,7 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Topic :: System :: Hardware :: Hardware Drivers",
 ]
-# The library (servo_service) is headless; only the GUI (app) needs Qt.
+# The library (servo_service) is headless; only the GUI (servo_gui) needs Qt.
 dependencies = [
     "pyserial>=3.5",
 ]
@@ -42,21 +42,22 @@ dev = [
     "flake8==7.1.1",
     "mypy==1.13.0",
     "types-pyserial",
+    "PyQt5-stubs==5.15.6.0",
 ]
 
 [project.scripts]
 # Needs the "gui" extra
-servo-motor-control = "app.main:main"
+servo-motor-control = "servo_gui.main:main"
 
 [project.urls]
 Repository = "https://github.com/Cephla-Lab/nm-servo"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["servo_service*", "app*"]
+include = ["servo_service*", "servo_gui*"]
 
 [tool.setuptools.package-data]
-app = ["resources/*.png", "resources/*.ico"]
+servo_gui = ["resources/*.png", "resources/*.ico"]
 
 # Black code formatting configuration
 [tool.black]
@@ -79,7 +80,7 @@ exclude = '''
 [tool.isort]
 profile = "black"
 line_length = 100
-known_first_party = ["servo_service", "app"]
+known_first_party = ["servo_service", "servo_gui"]
 sections = ["FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLDER"]
 skip_gitignore = true
 
@@ -95,6 +96,8 @@ ignore_missing_imports = true
 show_error_codes = true
 show_column_numbers = true
 pretty = true
+
+exclude = ["servo_gui/resources/"]
 
 [[tool.mypy.overrides]]
 module = "tests.*"
@@ -124,7 +127,7 @@ qt_api = "pyqt5"
 
 # coverage configuration
 [tool.coverage.run]
-source = ["servo_service", "app"]
+source = ["servo_service", "servo_gui"]
 branch = true
 omit = [
     "*/tests/*",

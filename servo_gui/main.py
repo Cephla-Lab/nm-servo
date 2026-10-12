@@ -1,0 +1,58 @@
+"""
+GUI entry point
+
+    python -m servo_gui          (or `servo-motor-control` after pip install ".[gui]")
+"""
+
+import logging
+import sys
+
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QApplication, QMessageBox
+
+from .main_window import MainWindow
+
+STYLE = """
+QLabel[role="value"] { font-family: Consolas, "Courier New", monospace; font-size: 11pt; }
+QPushButton#estop { background: #c62828; color: white; font-weight: bold; padding: 6px 14px; }
+QPushButton#estop:disabled { background: #e0a0a0; }
+QPushButton#stop { background: #f9a825; font-weight: bold; padding: 6px 14px; }
+QPushButton#stop:disabled { background: #f0dca0; }
+"""
+
+
+def install_excepthook() -> None:
+    """
+    Log and report unhandled exceptions. PyQt5 otherwise aborts the whole
+    application when a slot raises, leaving a moving axis without its GUI.
+    """
+    logger = logging.getLogger(__name__)
+
+    def hook(exc_type, exc, tb) -> None:  # type: ignore[no-untyped-def]
+        logger.critical("Unhandled exception", exc_info=(exc_type, exc, tb))
+        if QApplication.instance() is not None:
+            QMessageBox.critical(None, "Error", f"{exc_type.__name__}: {exc}")
+
+    sys.excepthook = hook
+
+
+def main() -> int:
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    install_excepthook()
+
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+    app = QApplication(sys.argv)
+    app.setApplicationName("NiMotion Servo")
+    app.setStyle("Fusion")
+    app.setStyleSheet(STYLE)
+
+    window = MainWindow()
+    window.show()
+    return app.exec_()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

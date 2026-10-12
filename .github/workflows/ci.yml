@@ -16,8 +16,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: black --check .
       - run: isort --check-only .
-      - run: flake8 servo_service app tests
-      - run: mypy servo_service
+      - run: flake8 servo_service servo_gui tests
+      - run: mypy servo_service servo_gui
 
   test:
     runs-on: ubuntu-latest

@@ -20,6 +20,7 @@ flake8==7.1.1
 # Type checking
 mypy==1.13.0
 types-pyserial
+PyQt5-stubs==5.15.6.0
 
 # Documentation generation (optional)
 # sphinx>=5.0.0

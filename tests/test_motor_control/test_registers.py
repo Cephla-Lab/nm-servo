@@ -49,9 +49,9 @@ def test_address_matches_manual(reg: RegisterDef, address: int, index: int, subi
 
 
 def test_gui_register_table_agrees_with_library() -> None:
-    """The Register Config view keeps its own table; it must not drift from Registers"""
+    """The GUI's register catalog must not drift from Registers"""
     pytest.importorskip("PyQt5")
-    from app.widgets.register_config_panel import REGISTER_DEFINITIONS
+    from servo_gui.register_catalog import REGISTERS
 
     library = {
         (reg.object_index, reg.object_subindex): reg
@@ -59,14 +59,14 @@ def test_gui_register_table_agrees_with_library() -> None:
         if isinstance(reg, RegisterDef)
     }
     mismatches = []
-    for info in REGISTER_DEFINITIONS:
-        m = re.fullmatch(r"([0-9A-F]{4})h(?::([0-9A-F]{2})h?)?", info.cia402_index)
-        assert m, info.cia402_index
+    for info in REGISTERS:
+        m = re.fullmatch(r"([0-9A-F]{4})h(?::([0-9A-F]{2})h?)?", info.index)
+        assert m, info.index
         key = (int(m.group(1), 16), int(m.group(2) or "0", 16))
         reg = library.get(key)
         if reg is not None and reg.address != info.address:
             mismatches.append(
-                f"{info.name} ({info.cia402_index}): GUI 0x{info.address:04X}, "
+                f"{info.name} ({info.index}): GUI 0x{info.address:04X}, "
                 f"library 0x{reg.address:04X}"
             )
     assert mismatches == []
