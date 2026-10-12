@@ -110,9 +110,11 @@ def test_stop_all_ends_running_moves(qtbot, stage) -> None:  # type: ignore[no-u
     c, statuses, _notices = stage
     c.enable_all()
     idle(qtbot, c)
-    c.move_to(X1, 150.0, 10.0)
-    c.move_to(Y2, 90.0, 10.0)
+    # long, slow moves (simulated time runs 20x): several real seconds each
+    c.move_to(X1, 195.0, 2.0)  # from mid-stroke (100 mm)
+    c.move_to(Y2, 100.0, 2.0)  # from mid-stroke (51 mm)
     qtbot.wait(200)
+    assert c.is_busy(X1) and c.is_busy(Y2)
     c.stop_all()
     idle(qtbot, c, timeout=5000)
     qtbot.wait(500)
@@ -120,7 +122,8 @@ def test_stop_all_ends_running_moves(qtbot, stage) -> None:  # type: ignore[no-u
         lambda: all(a in statuses and abs(statuses[a].velocity_mm_s) < 1e-6 for a in (X1, Y2)),
         timeout=5000,
     )
-    assert statuses[X1].position_mm < 149.0
+    assert statuses[X1].position_mm < 190.0
+    assert statuses[Y2].position_mm < 95.0
 
 
 def test_estop_all_disables_every_axis(qtbot, stage) -> None:  # type: ignore[no-untyped-def]
