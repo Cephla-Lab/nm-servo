@@ -2,6 +2,8 @@
 Axis configuration module tests
 """
 
+import dataclasses
+
 from servo_service.high_level_api.axis_config import (
     DEFAULT_AXIS_CONFIGS,
     AxisConfig,
@@ -19,11 +21,12 @@ class TestAxisName:
         assert AxisName.Z4.value == "Z4"
         assert AxisName.Y2.value == "Y2"
         assert AxisName.Z3.value == "Z3"
+        assert AxisName.X1.value == "X1"
 
     def test_iteration(self) -> None:
         """Test iteration"""
         axes = list(AxisName)
-        assert len(axes) == 3
+        assert len(axes) == 4
 
 
 class TestAxisConfig:
@@ -108,6 +111,16 @@ class TestAxisConfig:
         # 606Ch reports motor rpm: 3000 rpm on a 10 mm lead = 500 mm/s
         assert config.rpm_to_mm_s(3000) == 500.0
 
+    def test_velocity_follows_position_polarity(self) -> None:
+        """606Ch is in motor direction; with position polarity 0x80 the sign flips"""
+        config = dataclasses.replace(get_axis_config(AxisName.Z3), driver_polarity=0x00)
+        assert config.ball_screw_lead == 10.0
+        assert config.rpm_to_mm_s(120) == 20.0
+        config.driver_polarity = 0x80
+        assert config.rpm_to_mm_s(-120) == 20.0
+        config.driver_polarity = 0xC0  # velocity polarity too: not measured, left as read
+        assert config.rpm_to_mm_s(120) == 20.0
+
     def test_position_validation(self) -> None:
         """Test position validation"""
         config = AxisConfig(
@@ -147,13 +160,14 @@ class TestDefaultConfigs:
 
         assert config.name == AxisName.Z3
         assert config.slave_id == 3
-        assert config.has_brake is True
+        assert config.has_brake is False
 
     def test_get_all_axis_configs(self) -> None:
         """Test getting all configurations"""
         configs = get_all_axis_configs()
 
-        assert len(configs) == 3
+        assert len(configs) == 4
+        assert AxisName.X1 in configs
         assert AxisName.Z4 in configs
         assert AxisName.Y2 in configs
         assert AxisName.Z3 in configs
@@ -178,10 +192,25 @@ class TestDefaultConfigs:
         assert config.model == "CFG5"
         assert config.motor_power == 100
 
+    def test_x_axis_config(self) -> None:
+        """X1: limit switches on DI1 (far) / DI2 (origin), 0 at the origin"""
+        config = get_axis_config(AxisName.X1)
+
+        assert config.slave_id == 1
+        assert config.encoder_resolution == 262144  # as saved in the drive
+        assert config.ball_screw_lead == 20.0
+        assert config.stroke_max == 200.0
+        assert (config.di1_function, config.di1_logic) == (15, 0)
+        assert (config.di2_function, config.di2_logic) == (14, 0)
+        assert config.di3_function is None
+        assert config.homing_method == 18
+        assert config.driver_polarity == 0x80
+        assert config.has_brake is False
+
     def test_z_axis_config(self) -> None:
         """Test Z axis configuration"""
         config = get_axis_config(AxisName.Z3)
 
         assert config.slave_id == 3
         assert config.model == "CFG4"
-        assert config.has_brake is True
+        assert config.has_brake is False  # held by lead-screw friction

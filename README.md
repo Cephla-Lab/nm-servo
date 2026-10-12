@@ -7,8 +7,9 @@ and for the XYG321-A 3-axis ball-screw stage.
 
 - `servo_service/` — the library: serial port → Modbus RTU → CiA402 motor
   control → `ServoService` (multi-axis, mm-based API).
-- `app/` — a desktop GUI for jogging, homing, moving, a Modbus debug console
-  and a register editor.
+- `servo_gui/` — a desktop GUI: motion (jog, moves, homing, profile), a
+  register editor that verifies the drive against the axis configuration, and a
+  raw Modbus console.
 
 ## Origin
 
@@ -29,10 +30,12 @@ on every connect and axis switch.
 | Axis | Slave | Motor | Encoder | Lead | Stroke | Brake | Homing | Polarity (607Eh) |
 |------|-------|-------|---------|------|--------|-------|--------|------------------|
 | Z4 (ISS instrument) | 4 | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10 mm | 0–65 mm | DO1 | 18 (positive limit, homes up) | 0x80 |
-| Y2 (XYG321-A) | 2 | CFG5 | 10000 | 10 mm | 0–102 mm | — | 17 (negative limit) | 0xC0 |
-| Z3 (XYG321-A) | 3 | CFG4 | 10000 | 10 mm | 0–61 mm | DO1 | 17 (negative limit) | 0x00 |
+| Y2 (XYG321-A) | 2 | CFG5 | 131072 (17-bit) | 10 mm | 0–102 mm | — | 18 (origin switch) | 0x80 |
+| Z3 (XYG321-A) | 3 | CFG4 | 131072 (17-bit) | 10 mm | 0–58.5 mm | — | 18 (top switch) | 0x80 |
+| X1 (XYG321-A) | 1 | PSMP (48 V, 200 W) | 262144 | 20 mm | 0–200 mm | — | 18 (origin switch) | 0x80 |
 
-Slave address 1 is reserved for a future X axis. Default bus settings:
+Every axis reads 0 at its origin switch, with positions increasing away from it
+(Z axes: 0 at the top, positive downward). Default bus settings:
 115200 baud, 8N1. Vendor manuals are in [`documents/`](documents/README.md).
 
 ## Install
@@ -40,11 +43,14 @@ Slave address 1 is reserved for a future X axis. Default bus settings:
 Python 3.9+.
 
 ```bash
-pip install -e ".[dev]"      # library, GUI and dev tools
-# or: pip install -r requirements.txt
+pip install -e .             # library only (headless; needs just pyserial)
+pip install -e ".[gui]"      # + the PyQt5 GUI
+pip install -e ".[dev]"      # + GUI, tests and lint tools
 ```
 
 ## Use
+
+The library is headless: `servo_service` never imports Qt (a test checks this).
 
 ```python
 from servo_service import AxisName, ServoService
@@ -56,6 +62,8 @@ with ServoService(port="COM3") as svc:   # connects and writes the axis paramete
     print(svc.get_position(AxisName.Z4))
 ```
 
+A runnable version: `python examples/move_axis.py --port COM3 --axis Z4 --position 30`.
+
 Positions are in mm, velocities in mm/s. `move_to` / `move_by` / `home` block
 until done unless `wait=False`. Each Modbus request/response is serialized, so
 status polling from another thread is safe; multi-step operations (a move,
@@ -64,11 +72,42 @@ homing) are not atomic, so command a given axis from one thread only.
 GUI:
 
 ```bash
-python app/main.py           # or `servo-motor-control` after pip install
+python -m servo_gui         # or `servo-motor-control` after pip install ".[gui]"
 ```
 
-Views: Motor Control (Ctrl+1), Modbus Debug (Ctrl+2), Register Config (Ctrl+3).
-English by default; Chinese is available from the Language menu.
+Tabs: Motion (Ctrl+1), Registers (Ctrl+2), Modbus Console (Ctrl+3). Space stops the
+moving axis (except while typing in a field), Esc is E-stop. All drive I/O runs
+in background threads, so the window stays responsive during moves and when a
+drive stops answering.
+
+3-axis stage window (X1, Y2, Z3 side by side, each usable at the same time):
+
+```bash
+python -m servo_gui.stage   # or `servo-stage`; add --simulate for simulated drives
+```
+
+Each axis panel shows position, speed and state, with Enable, Home, Go to, press-and-hold
+Jog and Stop. Home all homes the Z axis first, then X and Y together. Space stops every
+axis (except while typing in a field), Esc E-stops every axis. Axes that do not answer
+on the bus are greyed out.
+
+## Simulation
+
+The port name `sim://` connects to simulated drives instead of hardware, for the
+library and the GUI alike:
+
+```bash
+python -m servo_gui --simulate     # "Simulated drives" is the first port
+python examples/move_axis.py --port sim:// --axis Z4 --position 30
+```
+
+The simulated drives answer real Modbus RTU frames, so everything above the serial
+port runs unchanged: the CiA402 state machine, profile position / velocity and
+homing modes, limit switches and end stops, following manual B06. The GUI's
+Simulation menu injects a fault or takes the current axis off the bus. The
+simulator exercises software; it does not predict the rig: homing always ends at
+the low end of the stroke, and 607Eh polarity is not applied
+(`servo_service/simulation/drive.py` lists what is modelled).
 
 ## Tests
 
@@ -85,7 +124,8 @@ Lint and format:
 
 ```bash
 black . && isort .
-flake8 servo_service app
+flake8 servo_service servo_gui tests
+mypy servo_service servo_gui
 ```
 
 ## Documentation

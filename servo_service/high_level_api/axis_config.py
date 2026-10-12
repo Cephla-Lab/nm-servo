@@ -18,6 +18,7 @@ class AxisName(Enum):
     Z4 = "Z4"
     Y2 = "Y2"
     Z3 = "Z3"
+    X1 = "X1"
 
 
 @dataclass
@@ -218,18 +219,23 @@ class AxisConfig:
 
     def rpm_to_mm_s(self, rpm: float) -> float:
         """
-        Convert motor speed to linear speed
+        Convert motor speed to linear speed, signed like the position
 
         The actual-velocity register 606Ch reports motor rpm (unless 2006h:12h
-        is changed), not user units/s.
+        is changed), not user units/s, and in the motor's own direction:
+        position polarity (607Eh bit 7) does not apply to it. Measured on the
+        Y stage with polarity 0x80: -120 rpm while the position increased.
+        With 0xC0 (velocity polarity as well) the reading is left as is;
+        that case has not been measured.
 
         Args:
             rpm: motor speed (rpm)
 
         Returns:
-            linear speed (mm/s)
+            linear speed (mm/s), positive while the position increases
         """
-        return rpm * self.ball_screw_lead / 60.0
+        sign = -1.0 if (self.driver_polarity & 0xC0) == 0x80 else 1.0
+        return sign * rpm * self.ball_screw_lead / 60.0
 
     def is_position_valid(self, position_mm: float) -> bool:
         """
@@ -300,16 +306,20 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
         max_payload_vertical=15.0,
-        encoder_resolution=10000,
+        # 17-bit motor; matches the value saved in the drive, so connecting does
+        # not change 608Fh (changing it rescales and corrupts the position reading)
+        encoder_resolution=131072,
         default_velocity=100.0,
         default_acceleration=500.0,
         default_deceleration=500.0,
-        homing_velocity_high=30.0,
+        # 10 mm/s: the search overruns the origin switch by v^2 / 2a = 0.5 mm before
+        # reversing (30 mm/s overran ~4.5 mm, with ~4.8 mm of room past the switch)
+        homing_velocity_high=10.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: home to negative limit
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI3)
         homing_timeout=60000,  # 60-second homing timeout
-        driver_polarity=0xC0,  # driver polarity reversed (both position and velocity reversed)
+        driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
         # DI configuration (Y-axis limit switches)
         di2_function=15,  # DI2 = negative limit switch
         di2_logic=0,  # active low
@@ -324,33 +334,73 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         slave_id=3,
         model="CFG4",
         motor_power=100,
-        has_brake=True,
-        brake_do_number=1,
-        brake_do_logic=1,  # release on high level
-        brake_release_delay_ms=500,
-        brake_auto_control=True,
+        has_brake=False,  # vertical, held by lead-screw friction when unpowered
         ball_screw_lead=10.0,
         max_velocity=500.0,
         stroke_min=0.0,
-        stroke_max=61.0,
+        stroke_max=58.5,  # lower switch closes at +59.7 mm after homing; stay clear of it
         positioning_accuracy=0.01,
         repeat_accuracy=0.005,
         max_payload_horizontal=20.0,
         max_payload_vertical=10.0,
-        encoder_resolution=10000,
+        # 17-bit motor; matches the value saved in the drive, so connecting does
+        # not change 608Fh (changing it rescales and corrupts the position reading)
+        encoder_resolution=131072,
+        driver_polarity=0x80,  # position reversed: 0 at the top, positive downward
         default_velocity=100.0,
         default_acceleration=500.0,
         default_deceleration=500.0,
-        homing_velocity_high=30.0,
+        # 10 mm/s: the search overruns the upper switch by v^2 / 2a = 0.5 mm
+        homing_velocity_high=10.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: home to negative limit
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the upper switch (DI3)
         homing_timeout=60000,  # 60-second homing timeout
         # DI configuration (Z-axis limit switches, verified 2026-01-12)
         di2_function=15,  # DI2 = negative limit switch (lower limit)
         di2_logic=0,  # active low
         di3_function=14,  # DI3 = positive limit switch (upper limit)
         di3_logic=0,  # active low
+        # Stall homing parameters
+        blocking_torque=300,  # 30%
+        blocking_time=500,  # 500ms
+    ),
+    AxisName.X1: AxisConfig(
+        name=AxisName.X1,
+        slave_id=1,
+        model="PSMP (48 V, 200 W)",
+        motor_power=200,
+        has_brake=False,
+        ball_screw_lead=20.0,  # 20 mm ball screw lead (Y and Z: 10 mm)
+        max_velocity=500.0,
+        stroke_min=0.0,
+        stroke_max=200.0,  # far switch closes at +205.8 mm after homing; see CLAUDE.md
+        positioning_accuracy=0.01,
+        repeat_accuracy=0.005,
+        max_payload_horizontal=30.0,
+        max_payload_vertical=15.0,
+        # Saved in the drive (2026-10-12). 17-bit encoder (the drive's 2000h:19h
+        # reads 18); with the 20 mm lead this is 13107.2 units/mm, as on Y2/Z3.
+        # At the factory 10000 the drive ran slow moves at the wrong speed
+        # (1 mm/s as 2 mm/s) and unevenly. Matches the drive, so connecting never
+        # changes 608Fh (a change rescales and corrupts the position reading).
+        encoder_resolution=262144,
+        driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
+        default_velocity=100.0,
+        default_acceleration=500.0,
+        default_deceleration=500.0,
+        # 10 mm/s: the search overruns the origin switch by v^2 / 2a = 0.5 mm
+        homing_velocity_high=10.0,
+        homing_velocity_low=5.0,
+        homing_acceleration=100.0,
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI2)
+        homing_timeout=60000,  # 60-second homing timeout
+        # Limit switches: normally closed, on isolated inputs powered from an
+        # external 24 V supply; a pressed switch (or no supply) reads 0
+        di1_function=15,  # DI1 = negative limit switch (far end)
+        di1_logic=0,  # active low
+        di2_function=14,  # DI2 = positive limit switch (origin end)
+        di2_logic=0,  # active low
         # Stall homing parameters
         blocking_torque=300,  # 30%
         blocking_time=500,  # 500ms

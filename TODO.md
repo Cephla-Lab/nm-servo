@@ -109,7 +109,7 @@
 | Issue | Status | Notes |
 |------|------|------|
 | Inconsistent jog direction | 🔄 To fix | Forward/reverse buttons sometimes move in the wrong direction. Likely cause (manual B06 §5.3.3): jog is a PP move to ±10,000,000 triggered without "change set immediately" (bit 5); release only sets Halt; the next command first clears Halt, which resumes the old far target, and queues the new set-point behind it. Same for Stop followed by a move. Fix needs hardware validation. |
-| Jog stop delay | 🔄 To optimize | Motor does not stop immediately after releasing the button. Contributing: acceleration/deceleration are never written on connect (the drive's stored values apply), Halt is the third Modbus transaction of stop(), and the GUI status poll runs on the GUI thread. |
+| Jog stop delay | 🔄 To optimize | Motor does not stop immediately after releasing the button. Contributing: acceleration/deceleration are never written on connect (the drive's stored values apply), Halt is the third Modbus transaction of stop(). The GUI no longer polls on the GUI thread (servo_gui rewrite). |
 
 ### Medium Priority
 
@@ -127,12 +127,11 @@
 - [x] Modbus debug view (read/write registers)
 - [ ] Real-time plotting (pyqtgraph)
 - [ ] Parameter configuration persistence
-- [ ] Multi-language support
 - [x] Communication logging
 
 ### Test Enhancements
 
-- [ ] UI automation testing (pytest-qt)
+- [x] UI automation testing (pytest-qt, tests/gui, fake drive)
 - [ ] Performance testing
 - [ ] X/Y axis testing
 

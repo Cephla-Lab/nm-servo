@@ -5,11 +5,12 @@ Provides a high-level control interface for the servo motor.
 """
 
 import logging
+import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
 
-from ..modbus_rtu import ModbusClient
+from ..modbus_rtu import ModbusClient, NoResponseError
 from .registers import ControlWordBits, HomingMethod, OperationMode, Registers, StatusWordBits
 from .state_machine import DriveState, StateMachine, get_transition_path
 
@@ -31,6 +32,21 @@ class MotorStateError(MotorError):
 
 class MotorTimeoutError(MotorError):
     """Motor operation timeout"""
+
+
+class MotionInterruptedError(MotorStateError):
+    """A move or homing run was ended by stop, quick stop, or the drive leaving Operation Enabled"""
+
+
+class LimitSwitchError(MotorStateError):
+    """A move was stopped by a limit switch (alarm 8614h); the drive stays enabled"""
+
+
+class MoveIncompleteError(MotorError):
+    """The drive reported a move finished, but away from its target"""
+
+
+LIMIT_SWITCH_ALARM = 0x8614  # 603Fh while a limit switch holds the axis (B06 table 8-1)
 
 
 @dataclass
@@ -102,6 +118,8 @@ class Motor:
         self._state_timeout = state_timeout
         self._motion_timeout = motion_timeout
         self._state_machine = StateMachine()
+        # Set by request_stop(); makes a waiting move/homing call return early
+        self._stop_requested = threading.Event()
         self._brake_release_delay_ms = 0  # Brake release delay (ms)
 
     @property
@@ -314,7 +332,32 @@ class Motor:
         Performs an immediate quick stop.
         """
         logger.warning("Performing quick stop")
+        self.request_stop()
         self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
+
+    def request_stop(self) -> None:
+        """
+        Make a move or homing run that is waiting for completion (possibly in
+        another thread) raise MotionInterruptedError instead of waiting for
+        its timeout. Does not command the drive by itself.
+        """
+        self._stop_requested.set()
+
+    def _check_interrupted(self, status_word: int, seen_enabled: bool) -> bool:
+        """
+        Raise MotionInterruptedError if a stop was requested, or if the drive
+        left Operation Enabled after having been seen in it during this wait.
+
+        Returns:
+            Whether the drive is (now) in Operation Enabled
+        """
+        if self._stop_requested.is_set():
+            raise MotionInterruptedError("Motion stopped")
+        state = self._state_machine.update(status_word)
+        enabled = state == DriveState.OPERATION_ENABLED
+        if seen_enabled and not enabled:
+            raise MotionInterruptedError(f"Motion interrupted: drive state {state.value}")
+        return enabled
 
     def fault_reset(self, timeout: Optional[float] = None) -> None:
         """
@@ -629,11 +672,34 @@ class Motor:
         Args:
             timeout: Timeout
 
+        A limit switch ends a move without a fault: the drive stays enabled,
+        sets the warning bit with alarm 8614h, and never reports the target
+        reached, so the wait would otherwise run into its timeout. The error is
+        raised once the axis is at standstill: a set-point sent during the
+        drive's limit reaction is reported done without moving (seen on Y2).
+        A marginal switch can also let a move finish short of its target, or
+        drive through to it (both seen on the X stage), so an absolute move
+        must end at its target and no move may end on an active limit input.
+
+        Args:
+            timeout: Timeout
+
         Raises:
             MotorTimeoutError: Timed out
             MotorStateError: Fault
+            LimitSwitchError: Stopped by a limit switch
+            MoveIncompleteError: Reported finished away from the target (absolute moves)
         """
+        self._stop_requested.clear()
+        seen_enabled = False
         start_time = time.time()
+        target: Optional[int] = None
+        if not self.read_control_word() & ControlWordBits.ABS_REL:
+            target = self._client.read_register_32bit(
+                self._slave_id, Registers.TARGET_POSITION.address, signed=True
+            )
+        window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
+        tolerance = max(20 * window, 1000)
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
@@ -644,15 +710,42 @@ class Motor:
                 raise MotorStateError(
                     f"Fault occurred during motion: error code 0x{error_code:04X}"
                 )
+            seen_enabled = self._check_interrupted(status_word, seen_enabled) or seen_enabled
+
+            if status_word & StatusWordBits.WARNING:
+                if self.read_error_code() == LIMIT_SWITCH_ALARM:
+                    self._wait_for_standstill()
+                    raise LimitSwitchError(
+                        f"Move stopped by a limit switch at position {self.read_position()}"
+                    )
 
             # Check for target reached
             if status_word & StatusWordBits.TARGET_REACHED:
+                if self.read_digital_inputs() & 0b11:  # 60FDh: negative / positive limit
+                    raise LimitSwitchError(
+                        f"Move ended on a limit switch at position {self.read_position()}"
+                    )
+                if target is not None:
+                    position = self.read_position()
+                    if abs(position - target) > tolerance:
+                        raise MoveIncompleteError(
+                            f"Move ended at {position}, {position - target:+d} from its target "
+                            f"{target} (stopped by a limit switch?)"
+                        )
                 logger.info("Motion complete")
                 return
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
         raise MotorTimeoutError(f"Timed out waiting for motion to complete ({timeout}s)")
+
+    def _wait_for_standstill(self, timeout: float = 2.0) -> None:
+        """Wait until the actual velocity reads (about) zero twice in a row"""
+        still = 0
+        deadline = time.time() + timeout
+        while still < 2 and time.time() < deadline:
+            still = still + 1 if abs(self.read_velocity()) <= 1 else 0
+            time.sleep(self.DEFAULT_POLL_INTERVAL)
 
     # ==================== Velocity control ====================
 
@@ -812,11 +905,18 @@ class Motor:
         This distinguishes a "genuine new homing cycle" from "residual bits left
         by the previous move."
 
+        Method 35 (current position as home) does not move: the drive sets the
+        home when triggered (B06 5.7.4), so bit 12 can be set again before the
+        first read and there is no 1 -> 0 edge to wait for. Stage 1 is skipped.
+
         Args:
             timeout: Timeout
         """
+        self._stop_requested.clear()
+        seen_enabled = False
         start_time = time.time()
-        motion_started = False
+        method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
+        motion_started = method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME
 
         while time.time() - start_time < timeout:
             status_word = self.read_status_word()
@@ -827,6 +927,7 @@ class Motor:
                 raise MotorStateError(
                     f"Fault occurred during homing: error code 0x{error_code:04X}"
                 )
+            seen_enabled = self._check_interrupted(status_word, seen_enabled) or seen_enabled
 
             attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
 
@@ -870,6 +971,66 @@ class Motor:
             Digital output state (32-bit)
         """
         return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address)
+
+    # ==================== Parameter storage ====================
+
+    SAVE_COMMAND = 0x65766173  # ASCII "save"
+
+    def save_parameters(self, timeout: float = 5.0) -> None:
+        """
+        Save all parameters to the drive's flash (1010h:01)
+
+        Manual B06 6.6.1 and 8.4: the drive refuses (fault "command cannot be
+        executed") while enabled or when the supply is below 80% of the rated
+        voltage, and the object reads back 1 once the save succeeded.
+
+        The drive does not answer while it writes flash (measured: longer than
+        0.4 s), so a missing reply to the save command or to the first
+        read-backs is not a failure; only the read-back decides.
+
+        Raises:
+            MotorStateError: Motor enabled, or a fault during the save
+            MotorError: Supply voltage too low, or the save was not confirmed
+        """
+        state = self.get_state()
+        if state in (DriveState.OPERATION_ENABLED, DriveState.QUICK_STOP_ACTIVE):
+            raise MotorStateError("Disable the motor before saving parameters")
+
+        rated_v = self._client.read_register(self._slave_id, Registers.RATED_VOLTAGE.address)
+        bus_v = self._client.read_register(self._slave_id, Registers.BUS_VOLTAGE.address) / 10
+        if rated_v and bus_v < 0.8 * rated_v:
+            raise MotorError(
+                f"Supply voltage {bus_v:.1f} V is below 80% of the rated {rated_v} V; "
+                "the drive will not save parameters"
+            )
+
+        try:
+            self._client.write_register_32bit(
+                self._slave_id, Registers.SAVE_PARAMETERS.address, self.SAVE_COMMAND
+            )
+        except NoResponseError:
+            logger.info("No reply to the save command (drive busy writing flash)")
+        time.sleep(0.1)
+
+        value = None
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            try:
+                status_word = self.read_status_word()
+                if status_word & StatusWordBits.FAULT:
+                    error_code = self.read_error_code()
+                    raise MotorStateError(f"Parameter save failed: error code 0x{error_code:04X}")
+                value = self._client.read_register_32bit(
+                    self._slave_id, Registers.SAVE_PARAMETERS.address
+                )
+            except NoResponseError:
+                time.sleep(self.DEFAULT_POLL_INTERVAL * 5)
+                continue
+            if value == 1:
+                logger.info("Parameters saved")
+                return
+            time.sleep(self.DEFAULT_POLL_INTERVAL * 5)
+        raise MotorError(f"Parameter save not confirmed (1010h:01 reads {value!r})")
 
     # ==================== Parameter initialization ====================
 

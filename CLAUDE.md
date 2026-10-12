@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 
 ## Project
 
-Python library (`servo_service/`) and PyQt5 GUI (`app/`) for NiMotion integrated
+Python library (`servo_service/`) and PyQt5 GUI (`servo_gui/`) for NiMotion integrated
 low-voltage servo motors (motor + drive in one unit) over Modbus RTU / RS-485,
 using the CiA402 state machine. It drives the Z4 axis of the ISS OPS
 liquid-handling instrument and the XYG321-A 3-axis stage. It continues
@@ -18,11 +18,13 @@ comments.
 
 ```bash
 pip install -e ".[dev]"
-python app/main.py                     # GUI
+python -m servo_gui                    # GUI
+python -m servo_gui --simulate         # GUI on simulated drives (port "sim://")
+python -m servo_gui.stage              # 3-axis stage window (X1, Y2, Z3 at once)
 pytest                                 # unit tests; never touches hardware
 black . && isort .                     # format
-flake8 servo_service app               # lint
-mypy servo_service                     # type check
+flake8 servo_service servo_gui tests  # lint
+mypy servo_service servo_gui           # type check
 ```
 
 `tests/integration/` contains **hardware scripts** that open a serial port and
@@ -34,11 +36,13 @@ user asks for it and has confirmed the stage is clear.
 Five layers; each depends only on the ones below it:
 
 ```
-app/                            PyQt5 GUI: Motor Control, Modbus Debug, Register Config views
+servo_gui/                      PyQt5 GUI: DriveController + views (motion, registers, console);
+                                stage_window / StageController: 3 axes at once, one runner per axis
 servo_service/high_level_api/   ServoService: multi-axis, mm <-> pulse conversion, AxisConfig
 servo_service/motor_control/    Motor (CiA402 commands, PP moves, homing), StateMachine, registers
 servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; one lock per request
 servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
+servo_service/simulation/       simulated drives behind the port "sim://" (Modbus RTU frames)
 ```
 
 - `ServoService` is the entry point; it is a context manager.
@@ -49,7 +53,12 @@ servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
   and `servo_service.high_level_api.axis_config.AxisName`, and calls
   `connect`, `enable`, `home`, `move_to(position_mm, velocity_mm_s=..., axis=...)`
   and `disconnect` on Z4. Keep that API stable.
-- GUI strings go through `app/i18n.py` (`tr(key)`); add both English and Chinese.
+- GUI: `DriveController` (`servo_gui/controller.py`) is the only code that talks to the
+  drive. It runs every call on a `DriveRunner` lane (command / urgent / poll / debug
+  threads); views call its non-blocking methods and react to its signals. Never call
+  ServoService from a view or on the GUI thread.
+- GUI strings go through `servo_gui/i18n.py` (`tr(key)`); the GUI is English only.
+  tests/gui checks that no key is missing.
 
 ## Reference material
 
@@ -63,12 +72,17 @@ servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
 | Axis | Slave ID | Model | Encoder | Lead | Stroke | Brake | Homing | Polarity |
 |------|----------|-------|---------|------|--------|-------|--------|----------|
 | **Z4** | **4** | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10mm | 0-65mm | Yes (DO1) | Method 18 | **0x80** |
-| Y2 | 2 | CFG5 | 10000 | 10mm | 0-102mm | No | Method 17 | **0xC0** |
-| Z3 | 3 | CFG4 | 10000 | 10mm | 0-61mm | Yes (DO1) | Method 17 | 0x00 |
+| Y2 | 2 | CFG5 | 131072 (17-bit) | 10mm | 0-102mm | No | Method 18 | **0x80** |
+| Z3 | 3 | CFG4 | 131072 (17-bit) | 10mm | 0-58.5mm | No | Method 18 | **0x80** |
+| X1 | 1 | PSMP (48 V, 200 W) | 262144 | 20mm | 0-200mm | No | Method 18 | **0x80** |
 
-**Note:** Address 1 is reserved for future X axis.
+**Polarity (607Eh):** All four axes use 0x80 (position inverted) with homing method 18 onto the origin-end switch (the positive limit; DI3 on Z4/Y2/Z3, DI2 on X1), so the origin reads 0 and positions increase toward the far end. Homing is not affected by polarity (B06 §4.3), and neither is the actual-velocity reading 606Ch: with 0x80 it reads in the motor's direction, so `AxisConfig.rpm_to_mm_s` flips its sign. Y2 previously used method 17 with 0xC0, which per B06 homes onto the far switch with this wiring.
 
-**Polarity (607Eh):** The Y2 axis was given polarity 0xC0 (both position and velocity inverted) to correct the homing direction. Note that B06 §4.3 says position polarity only applies in PP/CSP and has no effect on homing, and velocity polarity only applies in PV/CSV; the homing-direction effect observed on Y2 is unexplained. Z4 uses 0x80 (position inverted, velocity normal) so that the top is 0 and position increases downward.
+**Y stage (measured 2026-10-11 on the bench, drive then at slave 1):** origin switch DI3 at 0, far switch DI2 at +110.2 mm, both active low; 10 mm lead, 17-bit motor. The drive's saved 608Fh is 131072: connecting with a different value makes the drive rescale the position reading, which corrupted it, and changing it back raised encoder fault 0x7306 (cleared only by a power cycle).
+
+**Z3 (measured 2026-10-12, drive then at slave 1):** vertical, no brake; the lead screw holds the load when unpowered (holding torque about 0). Upper switch DI3, lower switch DI2, 60.18 mm apart, both active low. 17-bit motor, 131072 saved in 608Fh. Configured like Z4: home on the upper switch, 0 at the top, positive downward; after homing the lower switch closes at +59.7 mm, so the stroke is 0-58.5 mm.
+
+**X1 (measured 2026-10-12, slave 1):** PSMP-type drive, 48 V / 200 W, 17-bit absolute encoder (the drive's 2000h:19h reads 18); horizontal, no brake. 608Fh was saved as the factory 10000, at which slow moves ran at the wrong speed (1 mm/s as 2.0, 7 as 8.0) and unevenly; 262144 was saved to the drive on 2026-10-12, which fixed both; with the 20 mm lead it gives 13107.2 units/mm, the same as Y2, Z3 and Z4. Limit switches are normally closed on isolated inputs that need the external 24 V switch supply (DIx+ to +24 V); a pressed switch, or the supply off, reads 0, so with the supply off both limits read active and the drive will not move. Origin switch DI2, far switch DI1. Ball screw lead 20 mm (Y and Z: 10 mm); 10.29 revolutions between the switches. After homing: origin switch closes at -0.1 mm, far switch at +205.8 mm; stroke 0-200 mm. The drive stopped by itself on the origin switch every time, but on the far switch only after the first approach of a session: on the first approach it raised 8614h and kept moving (stopped by the test's Halt 1.4-1.8 mm past the switch; later approaches stopped 0.24-0.28 mm late at 4 mm/s). Not explained; treat the far limit as unreliable until the switch and DI1 wiring are checked.
 
 **Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch.
 

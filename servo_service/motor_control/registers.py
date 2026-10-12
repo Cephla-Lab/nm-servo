@@ -456,6 +456,37 @@ class Registers:
         object_subindex=0x01,
     )
 
+    # ==================== Parameter storage / supply ====================
+
+    # Save all parameters (1010h:01): write 0x65766173 ("save"); reads 1 when done
+    SAVE_PARAMETERS = RegisterDef(
+        address=0x0026,
+        name="SaveParameters",
+        description="Save all parameters to flash",
+        size=2,
+        object_index=0x1010,
+        object_subindex=0x01,
+    )
+
+    # Rated voltage (2000h:07h), 1 V
+    RATED_VOLTAGE = RegisterDef(
+        address=0x0063,
+        name="RatedVoltage",
+        description="Rated supply voltage (V)",
+        object_index=0x2000,
+        object_subindex=0x07,
+    )
+
+    # DC bus voltage (200Bh:15h), 0.1 V
+    BUS_VOLTAGE = RegisterDef(
+        address=0x01F7,
+        name="BusVoltage",
+        description="DC bus voltage (0.1 V)",
+        access=RegisterAccess.READ_ONLY,
+        object_index=0x200B,
+        object_subindex=0x15,
+    )
+
     # ==================== Error code ====================
 
     # Error code (603Fh)
@@ -538,6 +569,15 @@ class Registers:
     # Per the NiMotion manual: 607Eh → Modbus 0x03F3
     # Bit7: position polarity (0=forward, 1=reverse)
     # Bit6: velocity polarity (0=forward, 1=reverse)
+    POSITION_WINDOW = RegisterDef(
+        address=0x03CD,
+        name="PositionWindow",
+        description="Position window: target reached when within this many user units",
+        size=2,
+        object_index=0x6067,
+        object_subindex=0x00,
+    )
+
     POLARITY = RegisterDef(
         address=0x03F3,
         name="Polarity",

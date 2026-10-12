@@ -2,11 +2,12 @@
 ServoService tests (serial port and motors mocked)
 """
 
+import dataclasses
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from servo_service.high_level_api.axis_config import AxisName
+from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS, AxisName
 from servo_service.high_level_api.servo_service import ServoService
 
 
@@ -37,9 +38,11 @@ class TestConnect:
 class TestInitializeMotorParameters:
     """Parameters written to the drive on connect / axis switch"""
 
-    def _initialize(self, axis: AxisName) -> MagicMock:
+    def _initialize(self, axis: AxisName, **changes: object) -> MagicMock:
         motor = MagicMock()
-        service = ServoService()
+        configs = dict(DEFAULT_AXIS_CONFIGS)
+        configs[axis] = dataclasses.replace(configs[axis], **changes)  # type: ignore[arg-type]
+        service = ServoService(axis_configs=configs)
         with (
             patch.object(
                 ServoService, "is_connected", new_callable=lambda: property(lambda self: True)
@@ -50,9 +53,9 @@ class TestInitializeMotorParameters:
         return motor
 
     def test_zero_polarity_is_written(self) -> None:
-        # Z3 is configured with polarity 0x00; it must still be written so a
-        # value left in the drive by an earlier configuration is cleared.
-        motor = self._initialize(AxisName.Z3)
+        # Polarity 0x00 must still be written so that a value left in the
+        # drive by an earlier configuration is cleared.
+        motor = self._initialize(AxisName.Z3, driver_polarity=0x00)
         motor.set_polarity.assert_called_once_with(0x00)
 
     def test_z4_polarity(self) -> None:
