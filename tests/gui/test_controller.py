@@ -8,7 +8,7 @@ import pytest
 
 from servo_gui.controller import DriveController
 from servo_gui.register_catalog import BY_NAME
-from servo_service import AxisName, AxisStatus
+from servo_service import AxisName, AxisStatus, MotorError
 
 from .fakes import FakeService, connect
 
@@ -122,6 +122,21 @@ def test_select_axis(qtbot, controller, service: FakeService) -> None:
     controller.select_axis(AxisName.Z3)  # online: checked on the command thread
     qtbot.waitUntil(lambda: controller.current_axis == AxisName.Z3, timeout=3000)
     qtbot.waitUntil(lambda: axes == [AxisName.Y2, AxisName.Z3], timeout=3000)
+
+
+def test_failed_axis_switch_keeps_the_axis(qtbot, controller, service: FakeService) -> None:
+    connect(qtbot, controller)
+    start = controller.current_axis
+    assert start != AxisName.Z3
+    axes: List[AxisName] = []
+    controller.axis_changed.connect(axes.append)
+    seen = notices(controller)
+    service.switch_error = MotorError("Drive at slave 3 kept 6083h (ProfileAcceleration) = 500000")
+    controller.select_axis(AxisName.Z3)
+    qtbot.waitUntil(lambda: bool(axes), timeout=3000)
+    assert axes == [start]  # the views go back to the axis still in use
+    assert controller.current_axis == start
+    assert seen[-1][0] == "error" and "6083h" in seen[-1][1]
 
 
 def test_shutdown_stops_a_running_command(qtbot, controller, service: FakeService) -> None:

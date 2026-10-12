@@ -243,6 +243,8 @@ class MotionView(QWidget):
         self._target.setRange(config.stroke_min, config.stroke_max)
         for box in (self._jog_speed, self._move_speed, self._profile_velocity):
             box.setMaximum(config.max_velocity)
+        for box in (self._profile_accel, self._profile_decel):
+            box.setMaximum(config.max_acceleration)  # the drive caps 6083h / 6084h there
         self._step.setMaximum(config.stroke_max - config.stroke_min)
         method = "-"
         if config.homing_method is not None:

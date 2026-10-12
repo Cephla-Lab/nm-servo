@@ -9,7 +9,7 @@ behind a running command. Results come back to the GUI thread as signals.
 
 import logging
 from functools import partial
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 
@@ -60,6 +60,7 @@ class StageController(QObject):
         self._poll_timer = QTimer(self)
         self._poll_timer.timeout.connect(self._poll)
         self._home_queue: List[List[AxisName]] = []
+        self._closing = False  # shutdown() has begun
 
     # ------------------------------------------------------------ state
 
@@ -101,7 +102,7 @@ class StageController(QObject):
         if self.is_connected or self._bus.busy:
             return False
 
-        def connect() -> Dict[AxisName, bool]:
+        def connect() -> Tuple[Dict[AxisName, bool], Dict[AxisName, str]]:
             service = self._service
             error: Optional[Exception] = None
             for axis in self.axes:  # connect() needs one axis that answers
@@ -113,25 +114,31 @@ class StageController(QObject):
                     error = e
             else:
                 raise error if error else RuntimeError("no axes configured")
-            online = {}
+            online: Dict[AxisName, bool] = {}
+            failed: Dict[AxisName, str] = {}  # answers, but its parameters were not written
             for axis in self.axes:
-                if axis == service.current_axis:
-                    online[axis] = True
-                elif service.verify_axis_connection(axis):
+                online[axis] = axis == service.current_axis
+                if online[axis] or not service.verify_axis_connection(axis):
+                    continue
+                try:
                     service.initialize_motor_parameters(axis=axis, verbose=False)
                     online[axis] = True
-                else:
-                    online[axis] = False
-            return online
+                except Exception as e:  # noqa: BLE001 - keep this axis offline, say why
+                    logger.error(f"Axis {axis.value}: {e}")
+                    failed[axis] = str(e)
+            return online, failed
 
-        def connected(online: Dict[AxisName, bool]) -> None:
+        def connected(result: Tuple[Dict[AxisName, bool], Dict[AxisName, str]]) -> None:
+            online, failed = result
             for axis, ok in online.items():
                 self._set_online(axis, ok)
             self._poll_timer.start(self.POLL_INTERVAL_MS)
             self.connected_changed.emit(True)
-            missing = [a.value for a, ok in online.items() if not ok]
+            missing = [a.value for a, ok in online.items() if not ok and a not in failed]
             if missing:
                 self.notice.emit("error", tr("stage.no_answer", axes=", ".join(missing)))
+            for axis, error in failed.items():
+                self.notice.emit("error", tr("stage.init_failed", axis=axis.value, error=error))
 
         return self._bus.run(
             connect, connected, lambda e: self._report(tr("msg.connect_failed"), e)
@@ -253,7 +260,7 @@ class StageController(QObject):
             )
 
     def jog_start(self, axis: AxisName, velocity_mm_s: float) -> bool:
-        if not self.is_online(axis) or self.is_busy(axis):
+        if self._closing or not self.is_online(axis) or self.is_busy(axis):
             return False
         self._runners[axis].run_urgent(
             lambda: self._service.jog(velocity_mm_s, axis=axis),
@@ -273,6 +280,8 @@ class StageController(QObject):
         failure: str,
         on_done: Optional[Callable[[object], None]] = None,
     ) -> bool:
+        if self._closing:  # shutdown() is waiting for the axes; start nothing new
+            return False
         if not self.is_online(axis):
             self.notice.emit("error", tr("msg.not_connected"))
             return False
@@ -294,18 +303,29 @@ class StageController(QObject):
 
     def _report(self, failure: str, error: Exception) -> None:
         if isinstance(error, MotionInterruptedError):
-            self.notice.emit("info", str(error))
+            if not self._closing:
+                self.notice.emit("info", str(error))
             return
         logger.error(f"{failure}: {error}")
-        self.notice.emit("error", f"{failure}: {error}")
+        if not self._closing:  # the window is closing: no message boxes on it
+            self.notice.emit("error", f"{failure}: {error}")
 
     def shutdown(self, stop_motion: bool = True) -> None:
-        """Stop polling, optionally halt every axis, disconnect, end the worker threads"""
+        """
+        Stop polling, optionally halt every axis, disconnect, end the worker threads
+
+        Waits for every lane, the urgent ones included, before disconnecting:
+        otherwise the stops (and a jog's stop) could still be queued when the
+        port closes, leaving the axes moving.
+        """
+        self._closing = True
+        self._home_queue = []
         self._poll_timer.stop()
         if stop_motion and self.is_connected:
             self.stop_all()
         for runner in self._runners.values():
-            runner.wait_idle(5)
+            if not runner.wait_idle(5):
+                logger.warning("Drive tasks still running at shutdown")
         if self.is_connected:
             try:
                 self._service.disconnect()

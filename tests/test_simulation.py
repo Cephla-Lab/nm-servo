@@ -38,6 +38,8 @@ class Drive:
         self.w(R.DI3_LOGIC.address, config.di3_logic)
         self.w(R.HOMING_TIMEOUT.address, config.homing_timeout)
         for register, value in (
+            (R.MAX_ACCELERATION, 5000 * PPM),  # the factory 500000 would cap the profile
+            (R.MAX_DECELERATION, 5000 * PPM),
             (R.PROFILE_ACCELERATION, 500 * PPM),
             (R.PROFILE_DECELERATION, 500 * PPM),
             (R.QUICK_STOP_DECELERATION, 1000 * PPM),
@@ -120,6 +122,16 @@ def test_write_to_read_only_register_is_an_exception():
     bus = SimulatedBus([Y2])
     response = bus.handle_frame(frame(2, 0x06, 0x03, 0x81, 0x00, 0x00))  # status word
     assert response[1] == 0x86 and response[2] == 0x02
+
+
+def test_factory_limits_cap_the_profile_acceleration():
+    """60C5h / 60C6h are 500000 from the factory; the X stage's drive capped 6083h-6085h"""
+    d = SimulatedDrive(Y2, now=0.0)
+    value = int(500 * PPM)
+    for register in (R.PROFILE_ACCELERATION, R.PROFILE_DECELERATION, R.QUICK_STOP_DECELERATION):
+        d.write(register.address, [value >> 16, value & 0xFFFF])
+        high, low = d.read(register.address, 2)
+        assert (high << 16) | low == 500000
 
 
 def test_offline_drive_ignores_frames():
@@ -352,6 +364,36 @@ def test_move_onto_a_limit_switch_fails_at_once():
         assert 51.0 < service.get_position() < 53.0
     finally:
         service.disconnect()
+
+
+def test_connect_writes_the_limits_before_the_profile(service):
+    """Written after the profile (or not at all), the factory limits would cap it"""
+    config = service.get_axis_config()
+    client = service.get_modbus_client()
+    for register, mm in (
+        (R.PROFILE_ACCELERATION, config.default_acceleration),
+        (R.PROFILE_DECELERATION, config.default_deceleration),
+        (R.QUICK_STOP_DECELERATION, config.quick_stop_deceleration),
+    ):
+        assert client.read_register_32bit(config.slave_id, register.address) == (
+            config.velocity_mm_to_pulses(mm)
+        )
+
+
+def test_connect_fails_when_the_drive_does_not_keep_the_profile():
+    """A profile above the limits is capped by the drive; connect must say so"""
+    import dataclasses
+
+    from servo_service.motor_control import MotorError
+
+    url = f"sim://test{next(_urls)}"
+    install_bus(url, SimulatedBus(time_scale=20.0))
+    config = dataclasses.replace(Y2, max_acceleration=300.0)  # below the 500 mm/s² profile
+    service = ServoService(port=url, axis_configs={AxisName.Y2: config})
+    service.current_axis = AxisName.Y2
+    with pytest.raises(MotorError, match="6083h"):
+        service.connect()
+    assert not service.is_connected
 
 
 def test_jog_never_moves_against_its_direction():

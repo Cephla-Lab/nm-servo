@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from typing import Optional
 
 from ..modbus_rtu import ModbusClient, NoResponseError
-from .registers import ControlWordBits, HomingMethod, OperationMode, Registers, StatusWordBits
+from .registers import (
+    ControlWordBits,
+    HomingMethod,
+    OperationMode,
+    RegisterDef,
+    Registers,
+    StatusWordBits,
+)
 from .state_machine import DriveState, StateMachine, get_transition_path
 
 logger = logging.getLogger(__name__)
@@ -533,6 +540,27 @@ class Motor:
         return self._client.read_register_32bit(
             self._slave_id, Registers.PROFILE_DECELERATION.address
         )
+
+    def write_checked(self, register: RegisterDef, value: int) -> None:
+        """
+        Write an unsigned 32-bit parameter and check that the drive kept it
+
+        The drive accepts some values without a Modbus error but stores less:
+        it caps the profile acceleration and decelerations at its limits
+        60C5h / 60C6h (seen on the X stage, whose drive held the factory 500000).
+
+        Raises:
+            MotorError: The drive holds a different value after the write
+        """
+        self._client.write_register_32bit(self._slave_id, register.address, value)
+        kept = self._client.read_register_32bit(self._slave_id, register.address)
+        if kept != value:
+            index = register.object_index
+            where = f"{index:04X}h" if index is not None else f"0x{register.address:04X}"
+            raise MotorError(
+                f"Drive at slave {self._slave_id} kept {where} ({register.name}) = {kept} "
+                f"after {value} was written"
+            )
 
     def move_absolute(
         self,
