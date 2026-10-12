@@ -80,6 +80,8 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 
 **Z3 (measured 2026-10-12, drive then at slave 1):** vertical, no brake; the lead screw holds the load when unpowered (holding torque about 0). Upper switch DI3, lower switch DI2, 60.18 mm apart, both active low. 17-bit motor, 131072 saved in 608Fh. Configured like Z4: home on the upper switch, 0 at the top, positive downward; after homing the lower switch closes at +59.7 mm, so the stroke is 0-58.5 mm.
 
+**X1 (measured 2026-10-12, slave 1):** PSMP-type drive, 48 V / 200 W, 18-bit encoder, 608Fh saved as 10000; horizontal, no brake. Limit switches are normally closed on isolated inputs that need the external 24 V switch supply (DIx+ to +24 V); a pressed switch, or the supply off, reads 0, so with the supply off both limits read active and the drive will not move. Origin switch DI2, far switch DI1. After homing: origin switch closes at -0.05 mm, far switch at +102.9 mm; stroke 0-100 mm. The drive stopped by itself on the origin switch every time, but on the far switch only after the first approach of a session: on the first approach it raised 8614h and kept moving (stopped by the test's Halt 0.7-0.9 mm past the switch). Not explained; treat the far limit as unreliable until the switch and DI1 wiring are checked.
+
 **Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch.
 
 ## Z4 Axis (verified 2026-01-14, ISS changes since)
