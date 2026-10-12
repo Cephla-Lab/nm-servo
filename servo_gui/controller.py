@@ -155,7 +155,11 @@ class DriveController(QObject):
                 self.axis_changed.emit(self._service.current_axis)
 
         return self._command(
-            lambda: self._service.switch_axis(axis), tr("msg.axis_failed"), on_done=switched
+            lambda: self._service.switch_axis(axis),
+            tr("msg.axis_failed"),
+            on_done=switched,
+            # e.g. the drive did not keep its parameters: the axis did not change
+            on_error=lambda _: self.axis_changed.emit(self._service.current_axis),
         )
 
     # ------------------------------------------------------------ commands
@@ -382,9 +386,16 @@ class DriveController(QObject):
         task: Callable[[], object],
         failure: str,
         on_done: Optional[Callable[[Any], None]] = None,
+        on_error: Optional[Callable[[Exception], None]] = None,
     ) -> bool:
         """Run a command on the command lane; False (with a notice) if one is running"""
-        if not self._runner.run(task, on_done=on_done, on_error=lambda e: self._report(failure, e)):
+
+        def failed(error: Exception) -> None:
+            self._report(failure, error)
+            if on_error is not None:
+                on_error(error)
+
+        if not self._runner.run(task, on_done=on_done, on_error=failed):
             self.notice.emit("error", tr("msg.busy"))
             return False
         self._command_axis = self._service.current_axis

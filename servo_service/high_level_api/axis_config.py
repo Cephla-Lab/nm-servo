@@ -44,7 +44,7 @@ class AxisConfig:
     """Ball screw lead (mm/rev)"""
 
     max_velocity: float
-    """Maximum velocity (mm/s)"""
+    """Maximum velocity (mm/s); written to the drive's limit 607Fh on connect"""
 
     stroke_min: float
     """Minimum stroke value (mm)"""
@@ -90,6 +90,11 @@ class AxisConfig:
 
     quick_stop_deceleration: float = 1000.0
     """Quick stop (E-stop) deceleration (mm/s²)"""
+
+    max_acceleration: float = 5000.0
+    """Acceleration and deceleration limit (mm/s²), written to 60C5h / 60C6h on
+    connect. The drive caps 6083h-6085h at these limits; the X stage's drive
+    held the factory 500000 units/s² (38 mm/s²), so every stop was slow."""
 
     # Homing parameters
     homing_velocity_high: float = 50.0

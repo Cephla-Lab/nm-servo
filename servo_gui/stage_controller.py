@@ -9,7 +9,7 @@ behind a running command. Results come back to the GUI thread as signals.
 
 import logging
 from functools import partial
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 
@@ -102,7 +102,7 @@ class StageController(QObject):
         if self.is_connected or self._bus.busy:
             return False
 
-        def connect() -> Dict[AxisName, bool]:
+        def connect() -> Tuple[Dict[AxisName, bool], Dict[AxisName, str]]:
             service = self._service
             error: Optional[Exception] = None
             for axis in self.axes:  # connect() needs one axis that answers
@@ -114,25 +114,31 @@ class StageController(QObject):
                     error = e
             else:
                 raise error if error else RuntimeError("no axes configured")
-            online = {}
+            online: Dict[AxisName, bool] = {}
+            failed: Dict[AxisName, str] = {}  # answers, but its parameters were not written
             for axis in self.axes:
-                if axis == service.current_axis:
-                    online[axis] = True
-                elif service.verify_axis_connection(axis):
+                online[axis] = axis == service.current_axis
+                if online[axis] or not service.verify_axis_connection(axis):
+                    continue
+                try:
                     service.initialize_motor_parameters(axis=axis, verbose=False)
                     online[axis] = True
-                else:
-                    online[axis] = False
-            return online
+                except Exception as e:  # noqa: BLE001 - keep this axis offline, say why
+                    logger.error(f"Axis {axis.value}: {e}")
+                    failed[axis] = str(e)
+            return online, failed
 
-        def connected(online: Dict[AxisName, bool]) -> None:
+        def connected(result: Tuple[Dict[AxisName, bool], Dict[AxisName, str]]) -> None:
+            online, failed = result
             for axis, ok in online.items():
                 self._set_online(axis, ok)
             self._poll_timer.start(self.POLL_INTERVAL_MS)
             self.connected_changed.emit(True)
-            missing = [a.value for a, ok in online.items() if not ok]
+            missing = [a.value for a, ok in online.items() if not ok and a not in failed]
             if missing:
                 self.notice.emit("error", tr("stage.no_answer", axes=", ".join(missing)))
+            for axis, error in failed.items():
+                self.notice.emit("error", tr("stage.init_failed", axis=axis.value, error=error))
 
         return self._bus.run(
             connect, connected, lambda e: self._report(tr("msg.connect_failed"), e)

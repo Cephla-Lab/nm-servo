@@ -46,6 +46,7 @@ class FakeService(ServoService):
         self.connected = False
         self.calls: List[Call] = []
         self.status_fails = False
+        self.switch_error: Optional[Exception] = None  # raised by switch_axis
         self.release = threading.Event()
         self.stopped = threading.Event()
         self.client = FakeClient()
@@ -77,6 +78,8 @@ class FakeService(ServoService):
 
     def switch_axis(self, axis: AxisName) -> bool:
         self._record("switch_axis", axis)
+        if self.switch_error is not None:
+            raise self.switch_error
         self._current_axis = axis
         return True
 

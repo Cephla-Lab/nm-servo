@@ -14,8 +14,10 @@ It is for exercising software without the rig, not for predicting the rig:
   the sign of 606Ch: with 0x80 it reads in the motor's direction, opposite to
   the position (measured on the Y stage).
 - Addresses the simulator does not know read as 0 and accept writes.
-- Speed limits (607Fh, 6080h) are not applied; following error, torque and
-  bus voltage are plausible readings, not a model.
+- Writing 6083h stores at most 60C5h, and 6084h / 6085h at most 60C6h, as
+  the X stage's drive does (factory limits 500000). Speed limits (607Fh,
+  6080h) are not applied.
+- Following error, torque and bus voltage are plausible readings, not a model.
 """
 
 import math
@@ -31,7 +33,6 @@ QUICK_STOP_OPTION = 0x03BF  # 605Ah
 HALT_OPTION = 0x03C0  # 605Dh
 FAULT_REACTION_OPTION = 0x03C1  # 605Eh
 HOME_OFFSET = 0x03ED  # 607Ch, INT32
-MAX_PROFILE_VELOCITY = 0x03F4  # 607Fh, UINT32
 
 # Alarm codes (603Fh, B06 table 8-1)
 FAULT_FOLLOWING_ERROR = 0x8611
@@ -179,7 +180,9 @@ class SimulatedDrive:
         ):
             self._words[address] = value & 0xFFFF
         for address, value in (
-            (MAX_PROFILE_VELOCITY, 500000),
+            (r.MAX_PROFILE_VELOCITY.address, 500000),
+            (r.MAX_ACCELERATION.address, 500000),
+            (r.MAX_DECELERATION.address, 500000),
             (r.PROFILE_VELOCITY.address, 500000),
             (r.PROFILE_ACCELERATION.address, 409600),
             (r.PROFILE_DECELERATION.address, 409600),
@@ -215,6 +218,13 @@ class SimulatedDrive:
         for a in range(reg.address, reg.address + reg.size)
     )
 
+    # (register, the limit the drive caps it at when it is written)
+    _CAPPED = (
+        (Registers.PROFILE_ACCELERATION, Registers.MAX_ACCELERATION),
+        (Registers.PROFILE_DECELERATION, Registers.MAX_DECELERATION),
+        (Registers.QUICK_STOP_DECELERATION, Registers.MAX_DECELERATION),
+    )
+
     def _get32(self, address: int) -> int:
         return (self._words.get(address, 0) << 16) | self._words.get(address + 1, 0)
 
@@ -240,6 +250,9 @@ class SimulatedDrive:
         for a, value in zip(addresses, values):
             if a != control:
                 self._words[a] = value & 0xFFFF
+        for reg, limit in self._CAPPED:
+            if reg.address in addresses:
+                self._set32(reg.address, min(self._get32(reg.address), self._get32(limit.address)))
         if mode in addresses:
             self._set_mode(_s8(values[mode - address]))
         if Registers.SAVE_PARAMETERS.address in addresses:
