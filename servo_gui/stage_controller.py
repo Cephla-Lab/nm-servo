@@ -60,6 +60,7 @@ class StageController(QObject):
         self._poll_timer = QTimer(self)
         self._poll_timer.timeout.connect(self._poll)
         self._home_queue: List[List[AxisName]] = []
+        self._closing = False  # shutdown() has begun
 
     # ------------------------------------------------------------ state
 
@@ -253,7 +254,7 @@ class StageController(QObject):
             )
 
     def jog_start(self, axis: AxisName, velocity_mm_s: float) -> bool:
-        if not self.is_online(axis) or self.is_busy(axis):
+        if self._closing or not self.is_online(axis) or self.is_busy(axis):
             return False
         self._runners[axis].run_urgent(
             lambda: self._service.jog(velocity_mm_s, axis=axis),
@@ -273,6 +274,8 @@ class StageController(QObject):
         failure: str,
         on_done: Optional[Callable[[object], None]] = None,
     ) -> bool:
+        if self._closing:  # shutdown() is waiting for the axes; start nothing new
+            return False
         if not self.is_online(axis):
             self.notice.emit("error", tr("msg.not_connected"))
             return False
@@ -294,18 +297,29 @@ class StageController(QObject):
 
     def _report(self, failure: str, error: Exception) -> None:
         if isinstance(error, MotionInterruptedError):
-            self.notice.emit("info", str(error))
+            if not self._closing:
+                self.notice.emit("info", str(error))
             return
         logger.error(f"{failure}: {error}")
-        self.notice.emit("error", f"{failure}: {error}")
+        if not self._closing:  # the window is closing: no message boxes on it
+            self.notice.emit("error", f"{failure}: {error}")
 
     def shutdown(self, stop_motion: bool = True) -> None:
-        """Stop polling, optionally halt every axis, disconnect, end the worker threads"""
+        """
+        Stop polling, optionally halt every axis, disconnect, end the worker threads
+
+        Waits for every lane, the urgent ones included, before disconnecting:
+        otherwise the stops (and a jog's stop) could still be queued when the
+        port closes, leaving the axes moving.
+        """
+        self._closing = True
+        self._home_queue = []
         self._poll_timer.stop()
         if stop_motion and self.is_connected:
             self.stop_all()
         for runner in self._runners.values():
-            runner.wait_idle(5)
+            if not runner.wait_idle(5):
+                logger.warning("Drive tasks still running at shutdown")
         if self.is_connected:
             try:
                 self._service.disconnect()

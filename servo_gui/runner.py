@@ -56,6 +56,7 @@ class DriveRunner(QObject):
             for lane in (COMMAND, URGENT, POLL, DEBUG)
         }
         self._running = {COMMAND: False, POLL: False}
+        self._pending = 0  # tasks submitted on any lane whose callbacks have not run yet
         self._finished.connect(self._deliver)
 
     @property
@@ -106,13 +107,15 @@ class DriveRunner(QObject):
 
     def wait_idle(self, timeout: float) -> bool:
         """
-        Wait (processing Qt events) until no command or poll is running
+        Wait (processing Qt events) until every task on every lane has finished
+        and its callback has run, so that a stop queued just before is sent
+        before the caller disconnects
 
         Returns:
             Whether the runner went idle within the timeout
         """
         deadline = time.monotonic() + timeout
-        while any(self._running.values()):
+        while self._pending:
             if time.monotonic() > deadline:
                 return False
             QCoreApplication.processEvents()
@@ -135,6 +138,7 @@ class DriveRunner(QObject):
             else:
                 self._finished.emit(on_done, on_error, result, None, lane)
 
+        self._pending += 1  # only touched on the GUI thread, like _running
         self._executors[lane].submit(job)
 
     def _deliver(
@@ -145,6 +149,7 @@ class DriveRunner(QObject):
         error: Optional[Exception],
         lane: str,
     ) -> None:
+        self._pending -= 1
         if lane in self._running:
             self._running[lane] = False
             if lane == COMMAND:
