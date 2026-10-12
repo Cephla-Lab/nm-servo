@@ -408,6 +408,7 @@ def test_jog_never_moves_against_its_direction():
     try:
         service.enable()
         service.home()
+        time.sleep(0.1)  # 2 s simulated: the axis decelerates past the home switch edge
         start = service.get_position()
         assert start < service.get_axis_config().stroke_min
         service.jog(-10.0)
