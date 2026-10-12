@@ -48,6 +48,7 @@ dev = [
 [project.scripts]
 # Needs the "gui" extra
 servo-motor-control = "servo_gui.main:main"
+servo-stage = "servo_gui.stage:main"
 
 [project.urls]
 Repository = "https://github.com/Cephla-Lab/nm-servo"

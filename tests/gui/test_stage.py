@@ -1,0 +1,164 @@
+"""
+3-axis stage window and controller, on simulated drives
+"""
+
+import itertools
+from typing import Dict, List, Tuple
+
+import pytest
+from PyQt5.QtWidgets import QDoubleSpinBox
+
+from servo_gui.stage_controller import STAGE_AXES, StageController
+from servo_gui.stage_window import StageWindow
+from servo_service import AxisName, AxisStatus
+from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
+from servo_service.simulation import SimulatedBus, install_bus, reset_buses
+
+pytestmark = pytest.mark.usefixtures("qapp")
+
+X1, Y2, Z3 = AxisName.X1, AxisName.Y2, AxisName.Z3
+_urls = itertools.count()
+
+
+def make_controller(qtbot, offline=()):  # type: ignore[no-untyped-def]
+    url = f"sim://stage{next(_urls)}"
+    bus = SimulatedBus([DEFAULT_AXIS_CONFIGS[a] for a in STAGE_AXES], time_scale=20.0)
+    for axis in offline:
+        bus.set_online(DEFAULT_AXIS_CONFIGS[axis].slave_id, False)
+    install_bus(url, bus)
+    c = StageController(simulate=True)
+    statuses: Dict[AxisName, AxisStatus] = {}
+    c.status_updated.connect(lambda s: statuses.__setitem__(s.axis, s))
+    notices: List[Tuple[str, str]] = []
+    c.notice.connect(lambda level, text: notices.append((level, text)))
+    assert c.open_port(url)
+    qtbot.waitUntil(lambda: c.is_connected and not c.any_busy, timeout=15000)
+    return c, statuses, notices
+
+
+@pytest.fixture
+def stage(qtbot):  # type: ignore[no-untyped-def]
+    c, statuses, notices = make_controller(qtbot)
+    yield c, statuses, notices
+    c.shutdown(stop_motion=False)
+    reset_buses()
+
+
+def idle(qtbot, c: StageController, timeout: int = 20000) -> None:  # type: ignore[no-untyped-def]
+    qtbot.waitUntil(lambda: not c.any_busy, timeout=timeout)
+
+
+def near(statuses, axis, mm):  # type: ignore[no-untyped-def]
+    return axis in statuses and abs(statuses[axis].position_mm - mm) < 1e-2
+
+
+def enabled(statuses, axis):  # type: ignore[no-untyped-def]
+    return axis in statuses and statuses[axis].is_enabled
+
+
+def test_connects_every_axis(stage) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, notices = stage
+    assert all(c.is_online(a) for a in STAGE_AXES)
+    assert not [n for n in notices if n[0] == "error"]
+
+
+def test_missing_axis_is_reported(qtbot) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, notices = make_controller(qtbot, offline=(Z3,))
+    try:
+        assert c.is_online(X1) and c.is_online(Y2)
+        assert not c.is_online(Z3)
+        assert any("Z3" in text for level, text in notices if level == "error")
+        assert not c.home(Z3)
+    finally:
+        c.shutdown(stop_motion=False)
+        reset_buses()
+
+
+def test_axes_move_at_the_same_time(qtbot, stage) -> None:  # type: ignore[no-untyped-def]
+    c, statuses, _notices = stage
+    c.enable_all()
+    idle(qtbot, c)
+    assert c.move_to(X1, 50.0, 40.0)
+    assert c.move_to(Y2, 40.0, 40.0)
+    assert c.is_busy(X1) and c.is_busy(Y2)  # both running at once
+    assert not c.move_to(X1, 10.0, 40.0)  # one command per axis
+    idle(qtbot, c)
+    qtbot.waitUntil(
+        lambda: near(statuses, X1, 50.0) and near(statuses, Y2, 40.0),
+        timeout=5000,
+    )
+
+
+def test_home_all_homes_z_first(qtbot, stage) -> None:  # type: ignore[no-untyped-def]
+    c, statuses, _notices = stage
+    started: List[AxisName] = []
+    c.busy_changed.connect(lambda axis, busy: busy and started.append(axis))
+    c.enable_all()
+    idle(qtbot, c)
+    started.clear()
+    assert c.home_all()
+    qtbot.waitUntil(lambda: len(started) == 3, timeout=20000)
+    idle(qtbot, c)
+    assert started[0] == Z3
+    assert set(started[1:]) == {X1, Y2}
+    qtbot.waitUntil(
+        lambda: all(a in statuses and statuses[a].is_homed for a in STAGE_AXES), timeout=5000
+    )
+
+
+def test_stop_all_ends_running_moves(qtbot, stage) -> None:  # type: ignore[no-untyped-def]
+    c, statuses, _notices = stage
+    c.enable_all()
+    idle(qtbot, c)
+    # long, slow moves (simulated time runs 20x): several real seconds each
+    c.move_to(X1, 195.0, 2.0)  # from mid-stroke (100 mm)
+    c.move_to(Y2, 100.0, 2.0)  # from mid-stroke (51 mm)
+    qtbot.wait(200)
+    assert c.is_busy(X1) and c.is_busy(Y2)
+    c.stop_all()
+    idle(qtbot, c, timeout=5000)
+    qtbot.wait(500)
+    qtbot.waitUntil(
+        lambda: all(a in statuses and abs(statuses[a].velocity_mm_s) < 1e-6 for a in (X1, Y2)),
+        timeout=5000,
+    )
+    assert statuses[X1].position_mm < 190.0
+    assert statuses[Y2].position_mm < 95.0
+
+
+def test_estop_all_disables_every_axis(qtbot, stage) -> None:  # type: ignore[no-untyped-def]
+    c, statuses, _notices = stage
+    c.enable_all()
+    idle(qtbot, c)
+    qtbot.waitUntil(lambda: all(enabled(statuses, a) for a in STAGE_AXES), timeout=5000)
+    c.quick_stop_all()
+    qtbot.waitUntil(lambda: not any(enabled(statuses, a) for a in STAGE_AXES), timeout=5000)
+
+
+def test_jog_moves_and_stops(qtbot, stage) -> None:  # type: ignore[no-untyped-def]
+    c, statuses, _notices = stage
+    c.enable(Y2)
+    idle(qtbot, c)
+    qtbot.waitUntil(lambda: Y2 in statuses, timeout=5000)
+    start = statuses[Y2].position_mm
+    assert c.jog_start(Y2, 10.0)
+    qtbot.wait(400)
+    c.jog_stop(Y2)
+    qtbot.wait(600)
+    moved = statuses[Y2].position_mm
+    qtbot.wait(400)
+    assert moved > start + 0.5
+    assert abs(statuses[Y2].position_mm - moved) < 1e-3  # stopped
+
+
+def test_window_has_a_panel_per_axis(qtbot, stage) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, _notices = stage
+    w = StageWindow(c)
+    qtbot.addWidget(w)
+    w.show()
+    assert list(w.panels) == list(STAGE_AXES)
+    assert "[Simulation]" in w.windowTitle()
+    assert w.panels[X1].home_btn.isEnabled()
+    spin = w.panels[X1].findChild(QDoubleSpinBox)
+    spin.setFocus()
+    qtbot.waitUntil(lambda: not w._stop_shortcut.isEnabled(), timeout=2000)

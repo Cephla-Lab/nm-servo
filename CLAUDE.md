@@ -20,6 +20,7 @@ comments.
 pip install -e ".[dev]"
 python -m servo_gui                    # GUI
 python -m servo_gui --simulate         # GUI on simulated drives (port "sim://")
+python -m servo_gui.stage              # 3-axis stage window (X1, Y2, Z3 at once)
 pytest                                 # unit tests; never touches hardware
 black . && isort .                     # format
 flake8 servo_service servo_gui tests  # lint
@@ -35,7 +36,8 @@ user asks for it and has confirmed the stage is clear.
 Five layers; each depends only on the ones below it:
 
 ```
-servo_gui/                      PyQt5 GUI: DriveController + views (motion, registers, console)
+servo_gui/                      PyQt5 GUI: DriveController + views (motion, registers, console);
+                                stage_window / StageController: 3 axes at once, one runner per axis
 servo_service/high_level_api/   ServoService: multi-axis, mm <-> pulse conversion, AxisConfig
 servo_service/motor_control/    Motor (CiA402 commands, PP moves, homing), StateMachine, registers
 servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; one lock per request

@@ -1,0 +1,315 @@
+"""
+Stage Controller
+
+Drives several axes of one bus at the same time (the 3-axis stage: X1, Y2,
+Z3). Each axis has its own DriveRunner, so one axis can home while another
+moves; stops, quick stops and jogs use the axis' urgent lane and never wait
+behind a running command. Results come back to the GUI thread as signals.
+"""
+
+import logging
+from functools import partial
+from typing import Callable, Dict, List, Optional, Sequence
+
+from PyQt5.QtCore import QObject, QTimer, pyqtSignal
+
+from servo_service import AxisConfig, AxisName, PortInfo, ServoService
+from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
+from servo_service.motor_control import MotionInterruptedError
+from servo_service.simulation import SIMULATOR_PORT
+
+from .i18n import tr
+from .runner import DriveRunner
+
+logger = logging.getLogger(__name__)
+
+STAGE_AXES = (AxisName.X1, AxisName.Y2, AxisName.Z3)
+
+
+class StageController(QObject):
+    """Connects to the bus and runs every axis' drive calls off the GUI thread"""
+
+    connected_changed = pyqtSignal(bool)
+    online_changed = pyqtSignal(object, bool)  # axis, answers on the bus
+    busy_changed = pyqtSignal(object, bool)  # axis, a command (move, homing, ...) is running
+    status_updated = pyqtSignal(object)  # AxisStatus
+    status_failed = pyqtSignal(object)  # axis whose status read failed
+    notice = pyqtSignal(str, str)  # level ("info" / "error"), text
+
+    POLL_INTERVAL_MS = 200  # three axes share the bus
+
+    def __init__(
+        self,
+        axes: Sequence[AxisName] = STAGE_AXES,
+        service: Optional[ServoService] = None,
+        simulate: bool = False,
+        parent: Optional[QObject] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.axes: List[AxisName] = list(axes)
+        configs = {axis: DEFAULT_AXIS_CONFIGS[axis] for axis in self.axes}
+        self._service = service if service is not None else ServoService(axis_configs=configs)
+        self._simulate = simulate
+        self._bus = DriveRunner(self)  # connect / disconnect
+        self._runners: Dict[AxisName, DriveRunner] = {}
+        for axis in self.axes:
+            runner = DriveRunner(self)
+            runner.busy_changed.connect(lambda busy, a=axis: self.busy_changed.emit(a, busy))
+            self._runners[axis] = runner
+        self._online: Dict[AxisName, bool] = {axis: False for axis in self.axes}
+        self._poll_timer = QTimer(self)
+        self._poll_timer.timeout.connect(self._poll)
+        self._home_queue: List[List[AxisName]] = []
+
+    # ------------------------------------------------------------ state
+
+    @property
+    def service(self) -> ServoService:
+        return self._service
+
+    @property
+    def simulate(self) -> bool:
+        return self._simulate
+
+    @property
+    def is_connected(self) -> bool:
+        return self._service.is_connected
+
+    def is_online(self, axis: AxisName) -> bool:
+        return self.is_connected and self._online[axis]
+
+    def is_busy(self, axis: AxisName) -> bool:
+        return self._runners[axis].busy
+
+    @property
+    def any_busy(self) -> bool:
+        return self._bus.busy or any(r.busy for r in self._runners.values())
+
+    def config(self, axis: AxisName) -> AxisConfig:
+        return self._service.get_axis_config(axis)
+
+    def ports(self) -> List[PortInfo]:
+        ports = self._service.get_available_ports()
+        if self._simulate:
+            ports.insert(0, PortInfo(device=SIMULATOR_PORT, description=tr("sim.port"), hwid=""))
+        return ports
+
+    # ------------------------------------------------------------ connection
+
+    def open_port(self, port: str, baudrate: int = 115200) -> bool:
+        """Connect and check which axes answer (writing each one's parameters)"""
+        if self.is_connected or self._bus.busy:
+            return False
+
+        def connect() -> Dict[AxisName, bool]:
+            service = self._service
+            error: Optional[Exception] = None
+            for axis in self.axes:  # connect() needs one axis that answers
+                service.current_axis = axis
+                try:
+                    service.connect(port, baudrate)
+                    break
+                except Exception as e:  # noqa: BLE001 - try the next axis
+                    error = e
+            else:
+                raise error if error else RuntimeError("no axes configured")
+            online = {}
+            for axis in self.axes:
+                if axis == service.current_axis:
+                    online[axis] = True
+                elif service.verify_axis_connection(axis):
+                    service.initialize_motor_parameters(axis=axis, verbose=False)
+                    online[axis] = True
+                else:
+                    online[axis] = False
+            return online
+
+        def connected(online: Dict[AxisName, bool]) -> None:
+            for axis, ok in online.items():
+                self._set_online(axis, ok)
+            self._poll_timer.start(self.POLL_INTERVAL_MS)
+            self.connected_changed.emit(True)
+            missing = [a.value for a, ok in online.items() if not ok]
+            if missing:
+                self.notice.emit("error", tr("stage.no_answer", axes=", ".join(missing)))
+
+        return self._bus.run(
+            connect, connected, lambda e: self._report(tr("msg.connect_failed"), e)
+        )
+
+    def close_port(self) -> bool:
+        if self.any_busy:
+            self.notice.emit("error", tr("msg.busy"))
+            return False
+        self._poll_timer.stop()
+
+        def disconnected(_: object) -> None:
+            for axis in self.axes:
+                self._set_online(axis, False)
+            self.connected_changed.emit(False)
+
+        return self._bus.run(
+            self._service.disconnect,
+            disconnected,
+            lambda e: self._report(tr("msg.disconnect_failed"), e),
+        )
+
+    def _set_online(self, axis: AxisName, online: bool) -> None:
+        if self._online[axis] != online:
+            self._online[axis] = online
+            self.online_changed.emit(axis, online)
+
+    # ------------------------------------------------------------ per-axis commands
+
+    def enable(self, axis: AxisName) -> bool:
+        return self._command(axis, lambda: self._service.enable(axis), tr("msg.enable_failed"))
+
+    def disable(self, axis: AxisName) -> bool:
+        return self._command(axis, lambda: self._service.disable(axis), tr("msg.disable_failed"))
+
+    def fault_reset(self, axis: AxisName) -> bool:
+        return self._command(
+            axis, lambda: self._service.fault_reset(axis), tr("msg.fault_reset_failed")
+        )
+
+    def home(self, axis: AxisName, on_done: Optional[Callable[[], None]] = None) -> bool:
+        return self._command(
+            axis,
+            lambda: self._service.home(axis),
+            tr("msg.home_failed"),
+            on_done=(lambda _: on_done()) if on_done else None,
+        )
+
+    def move_to(self, axis: AxisName, position_mm: float, velocity_mm_s: float) -> bool:
+        return self._command(
+            axis,
+            lambda: self._service.move_to(position_mm, velocity_mm_s, axis=axis),
+            tr("msg.move_failed"),
+        )
+
+    # ------------------------------------------------------------ all axes
+
+    def _online_axes(self) -> List[AxisName]:
+        return [axis for axis in self.axes if self.is_online(axis)]
+
+    def enable_all(self) -> None:
+        for axis in self._online_axes():
+            self.enable(axis)
+
+    def disable_all(self) -> None:
+        for axis in self._online_axes():
+            self.disable(axis)
+
+    def home_all(self) -> bool:
+        """Home the Z axes first (they lift clear), then the others together"""
+        axes = self._online_axes()
+        if not axes or any(self.is_busy(a) for a in axes):
+            self.notice.emit("error", tr("msg.busy") if axes else tr("msg.not_connected"))
+            return False
+        z_axes = [a for a in axes if a.value.startswith("Z")]
+        others = [a for a in axes if a not in z_axes]
+        self._home_queue = [group for group in (z_axes, others) if group]
+        self._home_next_group()
+        return True
+
+    def _home_next_group(self) -> None:
+        if not self._home_queue:
+            return
+        group = self._home_queue.pop(0)
+        pending = set(group)
+
+        def finished(axis: AxisName) -> None:  # only called when homing succeeded
+            pending.discard(axis)
+            if not pending:
+                self._home_next_group()
+
+        for axis in group:
+            if not self.home(axis, on_done=partial(finished, axis)):
+                self._home_queue = []
+                return
+
+    # ------------------------------------------------------------ stop / jog (urgent lanes)
+
+    def stop(self, axis: AxisName) -> None:
+        """Halt one axis (does not wait behind a running command)"""
+        if self.is_online(axis):
+            self._runners[axis].run_urgent(
+                lambda: self._service.stop(axis=axis, wait=False),
+                on_error=lambda e: self._report(tr("msg.stop_failed"), e),
+            )
+
+    def stop_all(self) -> None:
+        self._home_queue = []
+        for axis in self._online_axes():
+            self.stop(axis)
+
+    def quick_stop_all(self) -> None:
+        """E-stop every axis at once, each on its own lane"""
+        self._home_queue = []
+        for axis in self._online_axes():
+            self._runners[axis].run_urgent(
+                partial(self._service.quick_stop, axis),
+                on_error=lambda e: self._report(tr("msg.stop_failed"), e),
+            )
+
+    def jog_start(self, axis: AxisName, velocity_mm_s: float) -> bool:
+        if not self.is_online(axis) or self.is_busy(axis):
+            return False
+        self._runners[axis].run_urgent(
+            lambda: self._service.jog(velocity_mm_s, axis=axis),
+            on_error=lambda e: self._report(tr("msg.jog_failed"), e),
+        )
+        return True
+
+    def jog_stop(self, axis: AxisName) -> None:
+        self.stop(axis)
+
+    # ------------------------------------------------------------ internals
+
+    def _command(
+        self,
+        axis: AxisName,
+        task: Callable[[], object],
+        failure: str,
+        on_done: Optional[Callable[[object], None]] = None,
+    ) -> bool:
+        if not self.is_online(axis):
+            self.notice.emit("error", tr("msg.not_connected"))
+            return False
+        if not self._runners[axis].run(task, on_done, lambda e: self._report(failure, e)):
+            self.notice.emit("error", tr("stage.axis_busy", axis=axis.value))
+            return False
+        return True
+
+    def _poll(self) -> None:
+        for axis in self._online_axes():
+            self._runners[axis].poll(
+                partial(self._service.get_axis_status, axis),
+                self.status_updated.emit,
+                partial(self._poll_failed, axis),
+            )
+
+    def _poll_failed(self, axis: AxisName, _error: Exception) -> None:
+        self.status_failed.emit(axis)
+
+    def _report(self, failure: str, error: Exception) -> None:
+        if isinstance(error, MotionInterruptedError):
+            self.notice.emit("info", str(error))
+            return
+        logger.error(f"{failure}: {error}")
+        self.notice.emit("error", f"{failure}: {error}")
+
+    def shutdown(self, stop_motion: bool = True) -> None:
+        """Stop polling, optionally halt every axis, disconnect, end the worker threads"""
+        self._poll_timer.stop()
+        if stop_motion and self.is_connected:
+            self.stop_all()
+        for runner in self._runners.values():
+            runner.wait_idle(5)
+        if self.is_connected:
+            try:
+                self._service.disconnect()
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"Disconnect failed: {e}")
+        for runner in (self._bus, *self._runners.values()):
+            runner.shutdown()
