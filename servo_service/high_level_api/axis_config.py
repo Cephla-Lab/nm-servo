@@ -374,7 +374,7 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         model="PSMP (48 V, 200 W)",
         motor_power=200,
         has_brake=False,
-        ball_screw_lead=20.0,  # mm per motor revolution: 10.29 rev between the switches, ~200 mm
+        ball_screw_lead=20.0,  # 20 mm ball screw lead (Y and Z: 10 mm)
         max_velocity=500.0,
         stroke_min=0.0,
         stroke_max=200.0,  # far switch closes at +205.8 mm after homing; see CLAUDE.md
@@ -382,10 +382,11 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
         max_payload_vertical=15.0,
-        # Native 18-bit resolution, saved in the drive (2026-10-12). At the
-        # factory 10000 the drive ran slow moves at the wrong speed (1 mm/s as
-        # 2 mm/s) and unevenly. Matches the drive, so connecting never changes
-        # 608Fh (a change rescales and corrupts the position reading).
+        # Saved in the drive (2026-10-12). 17-bit encoder (the drive's 2000h:19h
+        # reads 18); with the 20 mm lead this is 13107.2 units/mm, as on Y2/Z3.
+        # At the factory 10000 the drive ran slow moves at the wrong speed
+        # (1 mm/s as 2 mm/s) and unevenly. Matches the drive, so connecting never
+        # changes 608Fh (a change rescales and corrupts the position reading).
         encoder_resolution=262144,
         driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
         default_velocity=100.0,
