@@ -40,21 +40,11 @@ def test_controls_follow_the_connection(qtbot, window: MainWindow) -> None:
     assert window.status_panel._values["mode"].text() == "PP (1)"
 
 
-def test_every_text_is_translated_and_language_switch_keeps_state(
-    qtbot, window: MainWindow
-) -> None:
+def test_every_text_has_an_entry(qtbot, window: MainWindow) -> None:
     connect(qtbot, window.controller)
-    i18n.MISSING.clear()
-    window._set_language(i18n.Language.CHINESE)
-    assert window.windowTitle() == "NiMotion 伺服电机控制"
-    window._set_language(i18n.Language.ENGLISH)
+    qtbot.wait(400)  # status updates fill in the status panel
+    assert window.windowTitle() == "NiMotion Servo Control"
     assert i18n.MISSING == set()
-    # the discarded views must not receive status updates any more (pytest-qt
-    # fails the test on an exception in a slot, e.g. a deleted widget)
-    qtbot.wait(400)
-    # rebuilt views pick up the controller state
-    assert not window.connection_panel._connect_btn.isEnabled()
-    assert window.motion_view._command_buttons[0].isEnabled()
 
 
 def test_space_stops_except_while_typing(qtbot, window: MainWindow) -> None:

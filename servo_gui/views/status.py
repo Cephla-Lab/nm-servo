@@ -22,7 +22,7 @@ from servo_service import AxisStatus, DriveState, OperationMode
 
 from ..controller import DriveController
 from ..fault_codes import describe_fault
-from ..i18n import is_chinese, tr
+from ..i18n import tr
 
 STATE_COLORS = {
     DriveState.OPERATION_ENABLED: "#2e7d32",
@@ -180,7 +180,7 @@ class StatusPanel(QGroupBox):
         )
 
         if status.error_code:
-            text = describe_fault(status.error_code, chinese=is_chinese())
+            text = describe_fault(status.error_code)
             v["error"].setText(f"0x{status.error_code:04X} {text}")
             v["error"].setStyleSheet("color: #c62828; font-weight: bold;")
         else:

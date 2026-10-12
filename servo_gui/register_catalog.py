@@ -36,8 +36,7 @@ class RegisterInfo:
     access: str  # "RO" or "RW"
     signed: bool
     category: Category
-    description_en: str
-    description_zh: str
+    description: str
     unit: str = ""
     critical: bool = False  # writing it can stop the axis working; confirm first
 
@@ -52,7 +51,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.CONTROL,
         "Control Word - State machine control, motion trigger",
-        "控制字 - 状态机控制、运动触发",
         critical=True,
     ),
     RegisterInfo(
@@ -64,7 +62,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.CONTROL,
         "Status Word - State feedback, target reached detection",
-        "状态字 - 状态反馈、目标到达检测",
     ),
     RegisterInfo(
         "MODES_OF_OPERATION",
@@ -75,7 +72,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.CONTROL,
         "Operation Mode (1=PP, 3=PV, 6=HM)",
-        "操作模式设置 (1=PP, 3=PV, 6=HM)",
         critical=True,
     ),
     RegisterInfo(
@@ -87,7 +83,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.CONTROL,
         "Operation Mode Display - Current mode readback",
-        "操作模式显示 - 当前模式读取",
     ),
     RegisterInfo(
         "ERROR_CODE",
@@ -98,7 +93,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.CONTROL,
         "Error Code - Current fault code",
-        "错误码 - 当前故障代码",
     ),
     RegisterInfo(
         "CONTROL_MODE",
@@ -109,7 +103,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.CONTROL,
         "Control mode (0 = CiA402; 1-4 = NiMotion modes)",
-        "控制模式 (0 = CiA402; 1-4 = NiMotion 模式)",
         critical=True,
     ),
     RegisterInfo(
@@ -121,7 +114,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.CONTROL,
         "DC bus voltage",
-        "母线电压",
         unit="0.1 V",
     ),
     RegisterInfo(
@@ -133,7 +125,6 @@ REGISTERS: List[RegisterInfo] = [
         True,
         Category.POSITION,
         "Target Position",
-        "目标位置",
         unit="units",
         critical=True,
     ),
@@ -146,7 +137,6 @@ REGISTERS: List[RegisterInfo] = [
         True,
         Category.POSITION,
         "Actual Position",
-        "实际位置",
         unit="units",
     ),
     RegisterInfo(
@@ -158,7 +148,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.POSITION,
         "Profile Velocity (PP Mode)",
-        "轮廓速度 (PP模式)",
         unit="units/s",
         critical=True,
     ),
@@ -171,7 +160,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.POSITION,
         "Profile Acceleration",
-        "轮廓加速度",
         unit="units/s²",
         critical=True,
     ),
@@ -184,7 +172,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.POSITION,
         "Profile Deceleration",
-        "轮廓减速度",
         unit="units/s²",
         critical=True,
     ),
@@ -197,7 +184,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.POSITION,
         "Quick Stop Deceleration",
-        "快速停止减速度",
         unit="units/s²",
     ),
     RegisterInfo(
@@ -209,7 +195,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.POSITION,
         "Polarity (bit 7 = position, bit 6 = velocity inverted)",
-        "极性 (bit7 = 位置取反, bit6 = 速度取反)",
         critical=True,
     ),
     RegisterInfo(
@@ -221,7 +206,6 @@ REGISTERS: List[RegisterInfo] = [
         True,
         Category.VELOCITY,
         "Target Velocity (PV Mode)",
-        "目标速度 (PV模式)",
         unit="units/s",
         critical=True,
     ),
@@ -234,7 +218,6 @@ REGISTERS: List[RegisterInfo] = [
         True,
         Category.VELOCITY,
         "Actual Velocity",
-        "实际速度",
         unit="rpm",
     ),
     RegisterInfo(
@@ -246,7 +229,6 @@ REGISTERS: List[RegisterInfo] = [
         True,
         Category.HOMING,
         "Homing Method (17=Neg Limit, 38=Neg Blocking)",
-        "回零方式 (17=负限位, 38=负向堵转)",
         critical=True,
     ),
     RegisterInfo(
@@ -258,7 +240,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.HOMING,
         "Homing Speed High (Search Switch)",
-        "回零高速 (搜索开关)",
         unit="units/s",
     ),
     RegisterInfo(
@@ -270,7 +251,6 @@ REGISTERS: List[RegisterInfo] = [
         True,
         Category.HOMING,
         "Homing Speed Low (Search Zero)",
-        "回零低速 (搜索零点)",
         unit="units/s",
     ),
     RegisterInfo(
@@ -282,7 +262,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.HOMING,
         "Homing Acceleration",
-        "回零加速度",
         unit="units/s²",
     ),
     RegisterInfo(
@@ -294,7 +273,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.HOMING,
         "Homing Timeout (0 = times out immediately)",
-        "回零超时时间 (0 = 立即超时)",
         unit="ms",
         critical=True,
     ),
@@ -307,7 +285,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.HOMING,
         "Blocking Torque Threshold (0.1% unit, 300=30%)",
-        "堵转扭矩阈值 (0.1% 单位, 300=30%)",
         unit="0.1%",
     ),
     RegisterInfo(
@@ -319,7 +296,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.HOMING,
         "Blocking Detection Time",
-        "堵转检测时间",
         unit="ms",
     ),
     RegisterInfo(
@@ -331,7 +307,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "DI1 Function (14=PosLimit, 15=NegLimit, 31=Home)",
-        "DI1 功能 (14=正限位, 15=负限位, 31=原点)",
         critical=True,
     ),
     RegisterInfo(
@@ -343,7 +318,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "DI1 Logic (0=Active Low, 1=Active High)",
-        "DI1 逻辑 (0=低电平有效, 1=高电平有效)",
     ),
     RegisterInfo(
         "DI2_FUNCTION",
@@ -354,7 +328,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "DI2 Function",
-        "DI2 功能",
         critical=True,
     ),
     RegisterInfo(
@@ -366,7 +339,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "DI2 Logic",
-        "DI2 逻辑",
     ),
     RegisterInfo(
         "DI3_FUNCTION",
@@ -377,7 +349,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "DI3 Function",
-        "DI3 功能",
         critical=True,
     ),
     RegisterInfo(
@@ -389,7 +360,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "DI3 Logic",
-        "DI3 逻辑",
     ),
     RegisterInfo(
         "DI_PHYSICAL_STATE",
@@ -400,7 +370,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "DI Physical State (bit0=DI1, bit1=DI2, bit2=DI3)",
-        "DI 物理状态 (位0=DI1, 位1=DI2, 位2=DI3)",
     ),
     RegisterInfo(
         "DIGITAL_INPUTS_60FD",
@@ -411,7 +380,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.DI_CONFIG,
         "CiA402 Digital Inputs (bit0=NegLimit, bit1=PosLimit)",
-        "CiA402 数字输入 (位0=负限位, 位1=正限位)",
     ),
     RegisterInfo(
         "ENCODER_RESOLUTION_NUM",
@@ -422,7 +390,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.ENCODER,
         "Encoder Resolution Numerator (pulses/rev)",
-        "编码器分辨率-分子 (脉冲/转)",
         critical=True,
     ),
     RegisterInfo(
@@ -434,7 +401,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.ENCODER,
         "Encoder Resolution Denominator",
-        "编码器分辨率-分母",
     ),
     RegisterInfo(
         "GEAR_RATIO_NUM",
@@ -445,7 +411,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.ENCODER,
         "Gear Ratio Numerator (Motor Revs)",
-        "减速比-分子 (电机圈数)",
     ),
     RegisterInfo(
         "GEAR_RATIO_DEN",
@@ -456,7 +421,6 @@ REGISTERS: List[RegisterInfo] = [
         False,
         Category.ENCODER,
         "Gear Ratio Denominator (Shaft Revs)",
-        "减速比-分母 (轴圈数)",
     ),
 ]
 

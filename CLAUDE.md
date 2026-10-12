@@ -55,7 +55,7 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
   drive. It runs every call on a `DriveRunner` lane (command / urgent / poll / debug
   threads); views call its non-blocking methods and react to its signals. Never call
   ServoService from a view or on the GUI thread.
-- GUI strings go through `servo_gui/i18n.py` (`tr(key)`); add English and Chinese.
+- GUI strings go through `servo_gui/i18n.py` (`tr(key)`); the GUI is English only.
   tests/gui checks that no key is missing.
 
 ## Reference material

@@ -77,7 +77,6 @@ Tabs: Motion (Ctrl+1), Registers (Ctrl+2), Modbus Console (Ctrl+3). Space stops 
 moving axis (except while typing in a field), Esc is E-stop. All drive I/O runs
 in background threads, so the window stays responsive during moves and when a
 drive stops answering.
-English by default; Chinese is available from the Language menu.
 
 ## Simulation
 
