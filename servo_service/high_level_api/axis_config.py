@@ -218,18 +218,23 @@ class AxisConfig:
 
     def rpm_to_mm_s(self, rpm: float) -> float:
         """
-        Convert motor speed to linear speed
+        Convert motor speed to linear speed, signed like the position
 
         The actual-velocity register 606Ch reports motor rpm (unless 2006h:12h
-        is changed), not user units/s.
+        is changed), not user units/s, and in the motor's own direction:
+        position polarity (607Eh bit 7) does not apply to it. Measured on the
+        Y stage with polarity 0x80: -120 rpm while the position increased.
+        With 0xC0 (velocity polarity as well) the reading is left as is;
+        that case has not been measured.
 
         Args:
             rpm: motor speed (rpm)
 
         Returns:
-            linear speed (mm/s)
+            linear speed (mm/s), positive while the position increases
         """
-        return rpm * self.ball_screw_lead / 60.0
+        sign = -1.0 if (self.driver_polarity & 0xC0) == 0x80 else 1.0
+        return sign * rpm * self.ball_screw_lead / 60.0
 
     def is_position_valid(self, position_mm: float) -> bool:
         """
@@ -301,17 +306,21 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
         max_payload_vertical=15.0,
-        encoder_resolution=10000,
+        # 17-bit motor; matches the value saved in the drive, so connecting does
+        # not change 608Fh (changing it rescales and corrupts the position reading)
+        encoder_resolution=131072,
         default_velocity=100.0,
         default_acceleration=500.0,
         default_deceleration=500.0,
-        homing_velocity_high=30.0,
+        # 10 mm/s: the search overruns the origin switch by v^2 / 2a = 0.5 mm before
+        # reversing (30 mm/s overran ~4.5 mm, with ~4.8 mm of room past the switch)
+        homing_velocity_high=10.0,
         homing_velocity_low=5.0,
         homing_acceleration=100.0,
-        homing_method=17,  # NEGATIVE_LIMIT_SWITCH: home to negative limit
+        homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI3)
         homing_timeout=60000,  # 60-second homing timeout
         velocity_polarity=-1,  # velocity direction reversed (in software)
-        driver_polarity=0xC0,  # driver polarity reversed (both position and velocity reversed)
+        driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
         # DI configuration (Y-axis limit switches)
         di2_function=15,  # DI2 = negative limit switch
         di2_logic=0,  # active low

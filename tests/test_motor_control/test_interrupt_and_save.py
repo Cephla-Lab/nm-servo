@@ -11,6 +11,7 @@ import pytest
 
 from servo_service.high_level_api.axis_config import AxisName
 from servo_service.high_level_api.servo_service import ServoService
+from servo_service.modbus_rtu import NoResponseError
 from servo_service.motor_control.motor import (
     MotionInterruptedError,
     Motor,
@@ -109,6 +110,28 @@ class TestSaveParameters:
         with pytest.raises(MotorError, match="below 80%"):
             Motor(client, slave_id=4).save_parameters()
         client.write_register_32bit.assert_not_called()
+
+    def test_no_reply_while_writing_flash_is_not_a_failure(self) -> None:
+        """The drive is silent while it writes flash; the read-back decides"""
+        regs = self.regs()
+        client = client_with(regs)
+        silent = {"reads": 0}
+
+        def save(*args: object) -> None:
+            silent["reads"] = 2  # the next two reads get no reply either
+            raise NoResponseError(4, 3)
+
+        def read(slave: int, address: int) -> int:
+            if silent["reads"]:
+                silent["reads"] -= 1
+                raise NoResponseError(slave, 3)
+            return regs.get(address, 0)
+
+        client.write_register_32bit.side_effect = save
+        client.read_register.side_effect = read
+        Motor(client, slave_id=4).save_parameters(timeout=1.0)
+        client.write_register_32bit.assert_called_once()
+        assert silent["reads"] == 0
 
     def test_unconfirmed_save_raises(self) -> None:
         regs = self.regs()

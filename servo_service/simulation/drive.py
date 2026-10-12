@@ -10,8 +10,9 @@ simulator does the simplest plausible thing.
 It is for exercising software without the rig, not for predicting the rig:
 
 - Positions are in user units of the configured axis, and every homing method
-  ends at the low end of the stroke (position 0). 607Eh (polarity) is stored
-  but not applied.
+  ends at the low end of the stroke (position 0). 607Eh (polarity) only sets
+  the sign of 606Ch: with 0x80 it reads in the motor's direction, opposite to
+  the position (measured on the Y stage).
 - Addresses the simulator does not know read as 0 and accept writes.
 - Speed limits (607Fh, 6080h) are not applied; following error, torque and
   bus voltage are plausible readings, not a model.
@@ -286,7 +287,9 @@ class SimulatedDrive:
             1, self._get32(r.ENCODER_RESOLUTION_DEN.address)
         )
         gear = self._get32(r.GEAR_RATIO_NUM.address) / max(1, self._get32(r.GEAR_RATIO_DEN.address))
-        return round(self._velocity * gear * 60 / max(1.0, resolution))
+        polarity = self._words.get(r.POLARITY.address, 0)
+        sign = -1 if (polarity & 0xC0) == 0x80 else 1  # position polarity does not apply to 606Ch
+        return sign * round(self._velocity * gear * 60 / max(1.0, resolution))
 
     def _torque(self) -> int:
         """6077h in 0.1 % of rated torque: holding load, friction and acceleration"""

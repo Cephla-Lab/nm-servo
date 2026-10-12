@@ -2,6 +2,8 @@
 Axis configuration module tests
 """
 
+import dataclasses
+
 from servo_service.high_level_api.axis_config import (
     DEFAULT_AXIS_CONFIGS,
     AxisConfig,
@@ -107,6 +109,16 @@ class TestAxisConfig:
 
         # 606Ch reports motor rpm: 3000 rpm on a 10 mm lead = 500 mm/s
         assert config.rpm_to_mm_s(3000) == 500.0
+
+    def test_velocity_follows_position_polarity(self) -> None:
+        """606Ch is in motor direction; with position polarity 0x80 the sign flips"""
+        config = dataclasses.replace(get_axis_config(AxisName.Z3), driver_polarity=0x00)
+        assert config.ball_screw_lead == 10.0
+        assert config.rpm_to_mm_s(120) == 20.0
+        config.driver_polarity = 0x80
+        assert config.rpm_to_mm_s(-120) == 20.0
+        config.driver_polarity = 0xC0  # velocity polarity too: not measured, left as read
+        assert config.rpm_to_mm_s(120) == 20.0
 
     def test_position_validation(self) -> None:
         """Test position validation"""
