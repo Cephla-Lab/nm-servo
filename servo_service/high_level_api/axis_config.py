@@ -373,7 +373,10 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         has_brake=False,
         ball_screw_lead=20.0,  # 20 mm ball screw lead (Y and Z: 10 mm)
         max_velocity=500.0,
-        stroke_min=0.0,
+        # The origin switch reads active from about -0.02 mm (0 is its edge), so
+        # a move to 0 that overshoots a little ended on the switch (LimitSwitchError).
+        # Homing leaves the axis at +0.1 to +0.3 mm, below this.
+        stroke_min=0.5,
         stroke_max=200.0,  # far switch closes at +205.8 mm after homing; see CLAUDE.md
         positioning_accuracy=0.01,
         repeat_accuracy=0.005,
