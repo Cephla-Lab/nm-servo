@@ -3,6 +3,7 @@
 """
 
 import itertools
+import time
 from typing import Dict, List, Tuple
 
 import pytest
@@ -33,12 +34,12 @@ def make_controller(qtbot, offline=()):  # type: ignore[no-untyped-def]
     c.notice.connect(lambda level, text: notices.append((level, text)))
     assert c.open_port(url)
     qtbot.waitUntil(lambda: c.is_connected and not c.any_busy, timeout=15000)
-    return c, statuses, notices
+    return c, statuses, notices, bus
 
 
 @pytest.fixture
 def stage(qtbot):  # type: ignore[no-untyped-def]
-    c, statuses, notices = make_controller(qtbot)
+    c, statuses, notices, _bus = make_controller(qtbot)
     yield c, statuses, notices
     c.shutdown(stop_motion=False)
     reset_buses()
@@ -63,7 +64,7 @@ def test_connects_every_axis(stage) -> None:  # type: ignore[no-untyped-def]
 
 
 def test_missing_axis_is_reported(qtbot) -> None:  # type: ignore[no-untyped-def]
-    c, _statuses, notices = make_controller(qtbot, offline=(Z3,))
+    c, _statuses, notices, _bus = make_controller(qtbot, offline=(Z3,))
     try:
         assert c.is_online(X1) and c.is_online(Y2)
         assert not c.is_online(Z3)
@@ -162,3 +163,42 @@ def test_window_has_a_panel_per_axis(qtbot, stage) -> None:  # type: ignore[no-u
     spin = w.panels[X1].findChild(QDoubleSpinBox)
     spin.setFocus()
     qtbot.waitUntil(lambda: not w._stop_shortcut.isEnabled(), timeout=2000)
+
+
+def test_closing_while_jogging_stops_the_axis_before_disconnecting(
+    qtbot, dialogs, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, notices, bus = make_controller(qtbot)
+    real_stop = c.service.stop
+
+    def stop(*args, **kwargs):  # type: ignore[no-untyped-def]
+        time.sleep(0.05)  # on a real bus each request takes milliseconds; here none
+        return real_stop(*args, **kwargs)
+
+    monkeypatch.setattr(c.service, "stop", stop)
+    try:
+        w = StageWindow(c)
+        qtbot.addWidget(w)
+        w.show()
+        c.enable(Y2)
+        idle(qtbot, c)
+        slave = DEFAULT_AXIS_CONFIGS[Y2].slave_id
+
+        def position() -> int:
+            return bus.drive(slave).position()  # bus.drive() advances it to now
+
+        start = position()
+        assert c.jog_start(Y2, 1.0)  # slow: ~2.5 s to the stroke end (time runs 20x)
+        qtbot.wait(300)
+        assert position() != start
+        w.close()  # no command is running, so nothing used to wait for the stop
+        assert not c.is_connected
+        qtbot.wait(100)
+        stopped_at = position()
+        qtbot.wait(300)
+        assert position() == stopped_at  # the stop reached the drive
+        assert not [d for d in dialogs if d[0] != "information"]
+        assert not [n for n in notices if n[0] == "error"]
+    finally:
+        c.shutdown(stop_motion=False)
+        reset_buses()
