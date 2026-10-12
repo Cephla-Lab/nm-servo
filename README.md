@@ -80,6 +80,17 @@ moving axis (except while typing in a field), Esc is E-stop. All drive I/O runs
 in background threads, so the window stays responsive during moves and when a
 drive stops answering.
 
+3-axis stage window (X1, Y2, Z3 side by side, each usable at the same time):
+
+```bash
+python -m servo_gui.stage   # or `servo-stage`; add --simulate for simulated drives
+```
+
+Each axis panel shows position, speed and state, with Enable, Home, Go to, press-and-hold
+Jog and Stop. Home all homes the Z axis first, then X and Y together. Space stops every
+axis (except while typing in a field), Esc E-stops every axis. Axes that do not answer
+on the bus are greyed out.
+
 ## Simulation
 
 The port name `sim://` connects to simulated drives instead of hardware, for the
