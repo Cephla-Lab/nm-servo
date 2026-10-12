@@ -489,6 +489,10 @@ python3 tests/integration/test_motor_initialization.py --axis Z --verify-only
 | 37 | Positive-direction blocking | None |
 | 38 | Negative-direction blocking | None |
 
+#### When Homing Is Done
+
+Measured on Y2, Z3 and X1 (2026-10-12): status bit 12 (homing attained) comes on at the switch edge while the axis is still decelerating (50-90 µm to go), and bit 10 stays set through the whole run, so neither marks the end. `Motor.home(wait=True)` therefore also waits until the position stays within 6067h for 0.3 s (5 s cap). Y2/Z3 settle within about 1 s; X1 creeps for about 4 s.
+
 #### Troubleshooting Homing Failures
 
 1. **Check 60FDh state**: If it shows a limit already triggered, the homing operation fails immediately
