@@ -86,7 +86,10 @@ class AxisConfig:
     """Default acceleration (mm/s²)"""
 
     default_deceleration: float = 500.0
-    """Default deceleration (mm/s²)"""
+    """Default deceleration (mm/s²); also used by Halt (Stop, jog release)"""
+
+    quick_stop_deceleration: float = 1000.0
+    """Quick stop (E-stop) deceleration (mm/s²)"""
 
     # Homing parameters
     homing_velocity_high: float = 50.0
@@ -103,9 +106,6 @@ class AxisConfig:
 
     homing_timeout: int = 60000
     """Homing timeout (ms), default 60 seconds"""
-
-    velocity_polarity: int = 1
-    """Velocity polarity (1 or -1, used to correct motion direction in software)"""
 
     driver_polarity: int = 0x00
     """Driver polarity (607Eh), used to reverse direction in hardware
@@ -280,7 +280,6 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_acceleration=100.0,
         homing_method=18,  # POSITIVE_LIMIT_SWITCH: homes upward to the upper limit
         homing_timeout=60000,
-        velocity_polarity=-1,  # velocity direction reversed (jog direction correction)
         # Position polarity reversed, velocity normal: top = 0, position increases
         # downward; homing still moves up
         driver_polarity=0x80,
@@ -320,7 +319,6 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_acceleration=100.0,
         homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI3)
         homing_timeout=60000,  # 60-second homing timeout
-        velocity_polarity=-1,  # velocity direction reversed (in software)
         driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
         # DI configuration (Y-axis limit switches)
         di2_function=15,  # DI2 = negative limit switch
@@ -358,7 +356,6 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_acceleration=100.0,
         homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the upper switch (DI3)
         homing_timeout=60000,  # 60-second homing timeout
-        velocity_polarity=-1,  # velocity direction reversed
         # DI configuration (Z-axis limit switches, verified 2026-01-12)
         di2_function=15,  # DI2 = negative limit switch (lower limit)
         di2_logic=0,  # active low
@@ -398,7 +395,6 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         homing_acceleration=100.0,
         homing_method=18,  # POSITIVE_LIMIT_SWITCH: home on the origin switch (DI2)
         homing_timeout=60000,  # 60-second homing timeout
-        velocity_polarity=-1,  # velocity direction reversed (in software)
         # Limit switches: normally closed, on isolated inputs powered from an
         # external 24 V supply; a pressed switch (or no supply) reads 0
         di1_function=15,  # DI1 = negative limit switch (far end)

@@ -56,6 +56,17 @@ class Registers:
     (documents/, revision B06, chapter 10).
     """
 
+    # ==================== Control mode ====================
+
+    # Control mode selection (2002h:01h): 0 = CiA402; 1-4 = NiMotion modes
+    CONTROL_MODE = RegisterDef(
+        address=0x00B1,
+        name="ControlMode",
+        description="Control mode selection (0 = CiA402)",
+        object_index=0x2002,
+        object_subindex=0x01,
+    )
+
     # ==================== CiA402 control registers ====================
 
     # Control word (6040h)

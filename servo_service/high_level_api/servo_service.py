@@ -397,6 +397,9 @@ class ServoService:
         if verbose:
             logger.info(f"Initializing motor parameters for axis {axis.value}...")
 
+        # 0. CiA402 control (2002h:01h); PP/HM do not work in the NiMotion modes
+        motor.set_control_mode_cia402()
+
         # 1. Set encoder resolution (608Fh)
         motor.set_encoder_resolution(
             config.encoder_resolution, config.encoder_resolution_denominator
@@ -412,6 +415,21 @@ class ServoService:
         if verbose:
             logger.info(
                 f"  Gear ratio: {config.gear_ratio_numerator}/" f"{config.gear_ratio_denominator}"
+            )
+
+        # 2b. Motion profile. Written so moves don't depend on whatever was last
+        # stored in the drive; Halt (Stop, jog release) decelerates with 6084h.
+        motor.set_profile_velocity(config.velocity_mm_to_pulses(config.default_velocity))
+        motor.set_profile_acceleration(config.velocity_mm_to_pulses(config.default_acceleration))
+        motor.set_profile_deceleration(config.velocity_mm_to_pulses(config.default_deceleration))
+        motor.set_quick_stop_deceleration(
+            config.velocity_mm_to_pulses(config.quick_stop_deceleration)
+        )
+        if verbose:
+            logger.info(
+                f"  Profile: {config.default_velocity} mm/s, "
+                f"accel {config.default_acceleration} / decel {config.default_deceleration} / "
+                f"quick stop {config.quick_stop_deceleration} mm/s²"
             )
 
         # 3. Set homing timeout
@@ -922,7 +940,10 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> None:
         """
-        Jog run (velocity mode)
+        Jog: move toward the end of the stroke until stop() is called
+
+        A positive velocity moves toward stroke_max, a negative one toward
+        stroke_min; the move ends there if it is never stopped. Returns at once.
 
         Args:
             velocity_mm_s: velocity (mm/s, positive=forward, negative=reverse)
@@ -931,20 +952,22 @@ class ServoService:
         if axis is None:
             axis = self._current_axis
 
+        if velocity_mm_s == 0:
+            self.stop(axis=axis, wait=False)
+            return
+
         config = self.get_axis_config(axis)
+        speed_mm_s = min(abs(velocity_mm_s), config.max_velocity)
+        target_mm = config.stroke_max if velocity_mm_s > 0 else config.stroke_min
 
-        # Limit the velocity
-        if abs(velocity_mm_s) > config.max_velocity:
-            velocity_mm_s = config.max_velocity * (1 if velocity_mm_s > 0 else -1)
-
-        # Apply velocity polarity correction
-        velocity_mm_s_corrected = velocity_mm_s * config.velocity_polarity
-        velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s_corrected)
-
-        logger.info(f"Axis {axis.value} jog: {velocity_mm_s}mm/s")
+        logger.info(f"Axis {axis.value} jog: {velocity_mm_s}mm/s toward {target_mm}mm")
 
         motor = self.get_motor(axis)
-        motor.run_velocity(velocity_pulses)
+        motor.move_absolute(
+            config.mm_to_pulses(target_mm),
+            config.velocity_mm_to_pulses(speed_mm_s),
+            wait=False,
+        )
 
     def stop(self, axis: Optional[AxisName] = None, wait: bool = True) -> None:
         """
@@ -996,7 +1019,8 @@ class ServoService:
         )
 
         logger.info(f"Axis {axis.value} performing homing (method: {method})")
-        motor.home(method=method, wait=wait)
+        # Wait as long as the drive's own homing timeout (2005h:1Ch), plus margin
+        motor.home(method=method, wait=wait, timeout=config.homing_timeout / 1000 + 5)
 
         if wait:
             self._homed_axes[axis] = True
