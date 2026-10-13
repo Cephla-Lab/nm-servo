@@ -72,6 +72,7 @@ class TiltController(QObject):
     connected_changed = pyqtSignal(bool)
     busy_changed = pyqtSignal(bool)
     motion_changed = pyqtSignal(bool)  # motion_active
+    draining_changed = pyqtSignal(bool)  # draining
     applied_changed = pyqtSignal(object)  # None, "open" or "final"
     identity_read = pyqtSignal(object)  # Identity
     reading_updated = pyqtSignal(object)  # Reading
@@ -95,7 +96,9 @@ class TiltController(QObject):
         self._applied_config: Optional[AxisConfig] = None
         self._rows: List[Dict[str, object]] = []
         self._closing = False  # shutdown() has begun: final
-        self._draining = False  # stop_and_drain() is running or holds the controller
+        self._draining = False  # a drain is running or holds the controller (public: draining)
+        self._drain_running = False  # stop_and_drain() / close_port() owns a drain right now
+        self._drain_halted: List[bool] = []  # the running drain's Halt result
         self._moving = False  # a jog started and not yet confirmed stopped
         self._motion_pending = 0  # urgent motion tasks submitted, not yet finished
         self._stop_confirmed: Optional[bool] = None  # result of the last stop_and_drain()
@@ -128,6 +131,15 @@ class TiltController(QObject):
     def motion_active(self) -> bool:
         """An urgent motion task is pending, or a jog has not been confirmed stopped"""
         return self._moving or self._motion_pending > 0
+
+    @property
+    def draining(self) -> bool:
+        """
+        A drain is running, or holds the controller until resume() or a
+        disconnect (the address change holds it until it disconnects): new
+        work, Apply and Disconnect are refused
+        """
+        return self._draining
 
     @property
     def stop_confirmed(self) -> Optional[bool]:
@@ -197,59 +209,62 @@ class TiltController(QObject):
         finished. Polling stays stopped and new work is refused until resume()
         or a disconnect. True only if the stop was confirmed (or there is no
         connection) and every task finished in time.
+
+        Not re-entrant: a call made while a drain is running (from an event
+        processed while it waits) takes nothing over; it waits for the same
+        tasks and reports that drain's halt.
         """
-        self._draining = True
-        self._poll_timer.stop()
-        halted: List[bool] = []
-        if self.is_connected:
-
-            def failed(error: Exception) -> None:
-                logger.warning(f"Stop not confirmed: {error}")
-                halted.append(False)
-
-            self._submit_motion(
-                self._halt_task(self._require_service()), lambda _: halted.append(True), failed
-            )
-        else:
-            halted.append(True)
-        drained = self._runner.wait_idle(self.DRAIN_TIMEOUT_S)
-        self._stop_confirmed = drained and halted == [True]
-        if self._stop_confirmed:
-            self._set_moving(False)
-        return self._stop_confirmed
+        if self._drain_running:
+            drained = self._runner.wait_idle(self.DRAIN_TIMEOUT_S)
+            return drained and self._drain_halted == [True]
+        self._drain_running = True
+        try:
+            return self._drain()
+        finally:
+            self._drain_running = False
 
     def resume(self) -> None:
-        """Undo stop_and_drain() when the caller decided not to disconnect"""
-        self._draining = False
-        if self.is_connected and not self._closing:
-            self._poll_timer.start(self.POLL_INTERVAL_MS)
+        """Undo stop_and_drain() when the caller decided not to disconnect (no-op while one runs)"""
+        if not self._drain_running:
+            self._release()
 
     def close_port(self, force: bool = False) -> bool:
         """
         Disconnect: stop_and_drain(), then close the port. If the stop is not
         confirmed the drive stays connected (unless force) and the user is told.
+        Refused (False, nothing changed) while draining: during a drain, or
+        while one holds the controller.
         """
-        self._stop_confirmed = None
-        if self._closing or not self.is_connected:
+        if self._closing or self._draining or self._drain_running or not self.is_connected:
             return False
-        if not self.stop_and_drain() and not force:
-            self.resume()
-            self.notice.emit("error", tr("tilt.stop_unconfirmed"))
-            return False
-        self._disconnect_now()
-        return True
+        self._drain_running = True  # owned until the port is closed or the drain given back
+        try:
+            self._stop_confirmed = None
+            confirmed = self._drain()
+            if self._closing or not self.is_connected:
+                return not self.is_connected  # shutdown() ran during the drain and closed it
+            if confirmed or force:
+                self._disconnect_now()
+                return True
+        finally:
+            self._drain_running = False
+        # Given back before the notice, so the window can offer close_port(force=True) from it
+        self._release()
+        self.notice.emit("error", tr("tilt.stop_unconfirmed"))
+        return False
 
     def shutdown(self, stop_motion: bool = True) -> bool:
         """
         Final: refuse new work, halt and drain (stop_motion) or only drain, close
         the port, end the worker threads. Returns whether that was confirmed; the
         window asks the user before calling it when stop_and_drain() failed. A
-        connection that completes after this point closes itself again.
+        connection that completes after this point closes itself again. Called
+        while a drain is running, it waits for that drain's tasks, then closes.
         """
         if self._closing:
             return bool(self._stop_confirmed)
         self._closing = True
-        if stop_motion:
+        if stop_motion or self._drain_running:
             ok = self.stop_and_drain()
         else:
             self._poll_timer.stop()
@@ -261,14 +276,47 @@ class TiltController(QObject):
         self._runner.shutdown()
         return ok
 
+    def _drain(self) -> bool:
+        """The work of stop_and_drain(), for the call that owns the drain"""
+        was_draining, self._draining = self._draining, True  # before any signal: refuse work
+        self._poll_timer.stop()
+        halted: List[bool] = []
+        self._drain_halted = halted
+        if self.is_connected:
+
+            def failed(error: Exception) -> None:
+                logger.warning(f"Stop not confirmed: {error}")
+                halted.append(False)
+
+            self._submit_motion(
+                self._halt_task(self._require_service()), lambda _: halted.append(True), failed
+            )
+        else:
+            halted.append(True)
+        if not was_draining and self._draining:  # (a shutdown inside may have closed already)
+            self.draining_changed.emit(True)
+        drained = self._runner.wait_idle(self.DRAIN_TIMEOUT_S)
+        self._stop_confirmed = drained and halted == [True]
+        if self._stop_confirmed:
+            self._set_moving(False)
+        return self._stop_confirmed
+
+    def _release(self) -> None:
+        """End the hold of a drain: accept work and poll again"""
+        self._set_draining(False)
+        if self.is_connected and not self._closing:
+            self._poll_timer.start(self.POLL_INTERVAL_MS)
+
     def _disconnect_now(self) -> None:
-        self._set_applied(None)
-        self._set_moving(False)
+        """Close the port, then publish that (closed first, so no slot finds it open)"""
+        self._poll_timer.stop()
         try:
             self._require_service().disconnect()
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Disconnect failed: {e}")
-        self._draining = False
+        self._set_applied(None)
+        self._set_moving(False)
+        self._set_draining(False)
         self.connected_changed.emit(False)
 
     # ------------------------------------------------------------ Apply and commissioning
@@ -289,6 +337,8 @@ class TiltController(QObject):
             refusal = apply_refusal(read_reading(motor), read_identity(motor), config)
             if refusal:
                 raise ApplyRefused(refusal)
+            if not is_stationary(motor):  # by position: 606Ch = 0 below 1 rpm (rule 5)
+                raise ApplyRefused(tr("tilt.refuse_moving"))
             service.initialize_motor_parameters(T5, verbose=False, config=config)
             return read_identity(motor), readback_mismatches(motor, apply_checks(config))
 
@@ -321,13 +371,18 @@ class TiltController(QObject):
             return False
         service = self._require_service()
         self._set_applied(None)
-        if not self.stop_and_drain():  # polling stays stopped, new work refused
+        confirmed = self.stop_and_drain()  # polling stays stopped, new work refused
+        if self._closing or not self.is_connected:
+            return False  # shutdown() ran during the drain
+        if not confirmed:
             self.resume()
             self.notice.emit("error", tr("tilt.config_while_moving"))
             return False
 
         def change() -> None:
             motor = service.get_motor(T5)
+            if not is_stationary(motor):  # by position, before any write (rule 5)
+                raise ApplyRefused(tr("tilt.refuse_moving"))
             if motor.get_state() == DriveState.OPERATION_ENABLED:
                 motor.disable()
             motor.set_slave_address(T5_ADDRESS)
@@ -604,7 +659,6 @@ class TiltController(QObject):
     ) -> None:
         """An urgent-lane task that counts as motion until it has finished"""
         self._motion_pending += 1
-        self.motion_changed.emit(True)
 
         def done(result: Any) -> None:
             self._motion_pending -= 1
@@ -617,11 +671,17 @@ class TiltController(QObject):
             self.motion_changed.emit(self.motion_active)
 
         self._runner.run_urgent(task, done, failed)
+        self.motion_changed.emit(True)  # after queueing: a slot run by it finds the task queued
 
     def _set_moving(self, moving: bool) -> None:
         if moving != self._moving:
             self._moving = moving
             self.motion_changed.emit(self.motion_active)
+
+    def _set_draining(self, draining: bool) -> None:
+        if draining != self._draining:
+            self._draining = draining
+            self.draining_changed.emit(draining)
 
     def _set_applied(self, applied: Optional[str]) -> None:
         if applied is None:

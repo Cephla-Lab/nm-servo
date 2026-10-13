@@ -136,6 +136,16 @@ def test_apply_is_refused_while_enabled_or_moving(bench) -> None:
     assert tr("tilt.refuse_moving") in "\n".join(bench.errors())
 
 
+def test_apply_refuses_a_drive_whose_position_still_changes(bench, monkeypatch) -> None:
+    # disabled and 606Ch = 0, yet coasting or back-driven below 1 rpm (rule 5)
+    bench.connect()
+    monkeypatch.setattr(module, "is_stationary", lambda motor, *args, **kwargs: False)
+    bench.apply()
+    assert bench.c.applied is None
+    assert tr("tilt.refuse_moving") in "\n".join(bench.errors())
+    assert bench.writes() == []
+
+
 def test_failed_write_leaves_motion_locked(bench) -> None:
     bench.connect()
     bench.drive().rejected_writes.add(R.POLARITY.address)
@@ -313,6 +323,16 @@ def test_address_change_stores_5_saves_and_disconnects(bench) -> None:
     assert any("5" in text for level, text in bench.notices if level == "info")
 
 
+def test_address_change_refuses_a_drive_whose_position_still_changes(bench, monkeypatch) -> None:
+    bench.connect(NEW_MOTOR)
+    monkeypatch.setattr(module, "is_stationary", lambda motor, *args, **kwargs: False)
+    assert bench.c.change_address()
+    bench.idle()
+    assert tr("tilt.refuse_moving") in "\n".join(bench.errors())
+    assert bench.writes() == []
+    assert bench.c.is_connected and not bench.c.draining  # resumed
+
+
 # ------------------------------------------------------------ disconnect and shutdown
 
 
@@ -338,6 +358,22 @@ def test_disconnect_stays_connected_when_the_stop_is_not_confirmed(bench) -> Non
     assert not bench.c.is_connected
 
 
+def test_disconnect_anyway_works_from_the_stop_notice(bench) -> None:
+    # the window may ask "disconnect anyway?" from the notice itself
+    bench.connect()
+    bench.bus.set_online(T5_ADDRESS, False)
+    forced = []
+
+    def on_notice(level: str, text: str) -> None:
+        if text == tr("tilt.stop_unconfirmed"):
+            forced.append(bench.c.close_port(force=True))
+
+    bench.c.notice.connect(on_notice)
+    assert not bench.c.close_port()
+    assert forced == [True]
+    assert not bench.c.is_connected
+
+
 def test_shutdown_while_jogging_stops_first(bench) -> None:
     zeroed_and_enabled(bench)
     jog_until_moving(bench)
@@ -351,6 +387,49 @@ def test_shutdown_reports_an_unconfirmed_stop(bench) -> None:
     bench.bus.set_online(T5_ADDRESS, False)
     assert bench.c.shutdown() is False
     assert not bench.c.is_connected
+
+
+def test_disconnect_during_a_drain_is_refused(bench) -> None:
+    bench.connect()
+    nested, connected, draining = [], [], []
+    bench.c.connected_changed.connect(connected.append)
+    bench.c.draining_changed.connect(draining.append)
+    # motion_changed fires inside the drain (the Halt is queued, then finishes)
+    bench.c.motion_changed.connect(
+        lambda _: nested.append((bench.c.draining, bench.c.close_port()))
+    )
+    assert bench.c.close_port()
+    assert nested and all(during for during, _ in nested)
+    assert not any(result for _, result in nested)
+    assert connected == [False]
+    assert draining == [True, False]
+    assert not bench.c.is_connected
+
+
+def test_resume_during_a_drain_changes_nothing(bench) -> None:
+    bench.connect()
+    bench.apply()
+    seen = []
+
+    def interfere(_: bool) -> None:
+        bench.c.resume()
+        seen.append((bench.c.draining, bench.c.jog_start(1.0)))
+
+    bench.c.motion_changed.connect(interfere)
+    assert bench.c.close_port()
+    assert seen and all(draining and not jogged for draining, jogged in seen)
+    assert not bench.c.is_connected
+
+
+def test_shutdown_during_a_drain_still_closes(bench) -> None:
+    bench.connect()
+    connected = []
+    bench.c.connected_changed.connect(connected.append)
+    bench.c.motion_changed.connect(lambda _: bench.c.shutdown())
+    assert bench.c.close_port()
+    assert not bench.c.is_connected
+    assert connected == [False]
+    assert not bench.c.open_port(bench.url, T5_ADDRESS)  # shut down for good
 
 
 # ------------------------------------------------------------ log
