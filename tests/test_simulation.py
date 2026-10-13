@@ -16,6 +16,7 @@ from servo_service.simulation.drive import FAULT_HOMING_TIMEOUT, WARNING_LIMIT_S
 
 Y2 = DEFAULT_AXIS_CONFIGS[AxisName.Y2]  # no brake, so enable() does not sleep
 PPM = Y2.pulses_per_mm
+T5 = DEFAULT_AXIS_CONFIGS[AxisName.T5]
 
 _urls = itertools.count()
 
@@ -300,6 +301,57 @@ def test_homing_without_limit_inputs_runs_into_the_end_stop():
     home(d, 17)
     d.run_until(lambda: d.sw & 0x08)
     assert d.d.error_code() == 0x8611  # following error
+
+
+# ------------------------------------------------------------ the T5 tilt
+
+
+def r32(drive, address, signed=True):
+    high, low = drive.read(address, 2)
+    value = (high << 16) | low
+    return value - (1 << 32) if signed and value & 0x80000000 else value
+
+
+def test_axis_without_limit_inputs_has_no_end_stops():
+    d = Drive(T5)
+    d.enable()
+    target = round(400.0 * T5.pulses_per_mm)  # far past any stroke
+    d.w(R.MODES_OF_OPERATION.address, 1)
+    d.w32(R.PROFILE_VELOCITY.address, round(90 * T5.pulses_per_mm))
+    d.w32(R.TARGET_POSITION.address, target)
+    d.cw(0x0F, 0x1F)
+    d.run_until(lambda: d.d.position() == target)
+    assert d.d.error_code() == 0
+    assert d.d.read(R.DI_PHYSICAL_STATE.address, 1) == [0b111]  # nothing pressed
+
+
+def test_internal_position_ignores_the_home_offset():
+    d = Drive(T5)
+    d.enable()
+    before = r32(d.d, R.POSITION_ACTUAL_INTERNAL.address)
+    home(d, 35)
+    assert d.d.position() == 0
+    assert r32(d.d, R.POSITION_ACTUAL_INTERNAL.address) == before != 0
+
+
+def test_bring_up_registers_start_at_factory_values():
+    d = SimulatedDrive(T5)
+    assert r32(d, R.ENCODER_BITS.address, signed=False) == 17
+    assert r32(d, R.SOFTWARE_LIMIT_MIN.address) == -65535
+    assert r32(d, R.SOFTWARE_LIMIT_MAX.address) == 65535
+    assert d.read(R.POSITION_RESTORE_MODE.address, 1) == [0]
+    assert d.read(R.UNDER_VOLTAGE_POINT.address, 1) == [24]
+
+
+def test_hooks_refuse_writes_and_override_reads():
+    bus = SimulatedBus([T5])
+    drive = bus.drive(T5.slave_id)
+    drive.rejected_writes.add(R.POLARITY.address)
+    response = bus.handle_frame(frame(5, 0x06, 0x03, 0xF3, 0x00, 0x80))
+    assert response[1:3] == bytes([0x86, 0x03])  # illegal data value
+    drive.read_overrides[R.POLARITY.address] = 0x40
+    response = bus.handle_frame(frame(5, 0x03, 0x03, 0xF3, 0x00, 0x01))
+    assert struct.unpack(">H", response[3:5])[0] == 0x40
 
 
 # ------------------------------------------------------------ library on the simulator
