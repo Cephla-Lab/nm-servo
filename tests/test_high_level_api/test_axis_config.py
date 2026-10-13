@@ -216,3 +216,5 @@ class TestDefaultConfigs:
         assert config.slave_id == 3
         assert config.model == "CFG4"
         assert config.has_brake is False  # held by lead-screw friction
+        # inside the switches: upper at -0.018..0.000 mm, lower at +59.7 mm
+        assert (config.stroke_min, config.stroke_max) == (0.5, 58.5)

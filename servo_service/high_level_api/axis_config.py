@@ -345,7 +345,10 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         has_brake=False,  # vertical, held by lead-screw friction when unpowered
         ball_screw_lead=10.0,
         max_velocity=500.0,
-        stroke_min=0.0,
+        # The upper switch stops the axis at -0.018 to 0.000 mm after homing
+        # (measured 2026-10-12): 0 is its edge, as on X1 and Y2. Homing leaves the
+        # axis at +0.01 to +0.24 mm, below this.
+        stroke_min=0.5,
         stroke_max=58.5,  # lower switch closes at +59.7 mm after homing; stay clear of it
         positioning_accuracy=0.01,
         repeat_accuracy=0.005,
