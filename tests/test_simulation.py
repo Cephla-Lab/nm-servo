@@ -521,3 +521,46 @@ def test_custom_axis_config_gets_a_simulated_drive():
         assert service.get_axis_status().connected
     finally:
         service.disconnect()
+
+
+def test_connect_without_initialize_writes_nothing(monkeypatch):
+    url = f"sim://test{next(_urls)}"
+    bus = install_bus(url, SimulatedBus([T5], time_scale=20.0))
+    functions = []
+    real = bus.handle_frame
+
+    def record(frame_bytes):
+        functions.append(frame_bytes[1])
+        return real(frame_bytes)
+
+    monkeypatch.setattr(bus, "handle_frame", record)
+    service = ServoService(port=url, axis_configs={AxisName.T5: T5})
+    service.current_axis = AxisName.T5
+    service.connect(initialize=False)
+    try:
+        assert functions and set(functions) <= {0x03, 0x04}
+    finally:
+        service.disconnect()
+
+
+def test_t5_zeroes_and_tilts():
+    url = f"sim://test{next(_urls)}"
+    install_bus(url, SimulatedBus([T5], time_scale=20.0))
+    service = ServoService(port=url, axis_configs={AxisName.T5: T5})
+    service.current_axis = AxisName.T5
+    service.connect()
+    try:
+        assert service.get_motor().read_software_limits() == (-2548, 11650)
+        service.enable()
+        service.set_home_position()
+        assert service.get_position() == 0
+        service.move_to(30.0, velocity_mm_s=90.0)
+        assert service.get_position() == pytest.approx(30.0, abs=0.01)
+        service.move_to(-5.0, velocity_mm_s=90.0)
+        assert service.get_position() == pytest.approx(-5.0, abs=0.01)
+        with pytest.raises(ValueError):
+            service.move_to(31.0)
+        with pytest.raises(ValueError):
+            service.home()
+    finally:
+        service.disconnect()
