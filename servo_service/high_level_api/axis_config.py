@@ -305,8 +305,11 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         has_brake=False,
         ball_screw_lead=10.0,
         max_velocity=500.0,
-        stroke_min=0,
-        stroke_max=102,
+        # Measured 2026-10-12: the origin switch closes at -0.012 mm (0 is its edge,
+        # as on X1) and the far switch at +110.20 mm after homing. Homing leaves
+        # the axis at about +0.18 mm, below stroke_min.
+        stroke_min=0.5,
+        stroke_max=109.0,
         positioning_accuracy=0.015,
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
