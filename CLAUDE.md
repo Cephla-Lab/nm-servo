@@ -72,13 +72,13 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 | Axis | Slave ID | Model | Encoder | Lead | Stroke | Brake | Homing | Polarity |
 |------|----------|-------|---------|------|--------|-------|--------|----------|
 | **Z4** | **4** | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10mm | 0-65mm | Yes (DO1) | Method 18 | **0x80** |
-| Y2 | 2 | CFG5 | 131072 (17-bit) | 10mm | 0-102mm | No | Method 18 | **0x80** |
+| Y2 | 2 | CFG5 | 131072 (17-bit) | 10mm | 0.5-109mm | No | Method 18 | **0x80** |
 | Z3 | 3 | CFG4 | 131072 (17-bit) | 10mm | 0-58.5mm | No | Method 18 | **0x80** |
 | X1 | 1 | PSMP (48 V, 200 W) | 262144 | 20mm | 0.5-200mm | No | Method 18 | **0x80** |
 
 **Polarity (607Eh):** All four axes use 0x80 (position inverted) with homing method 18 onto the origin-end switch (the positive limit; DI3 on Z4/Y2/Z3, DI2 on X1), so the origin reads 0 and positions increase toward the far end. Homing is not affected by polarity (B06 §4.3), and neither is the actual-velocity reading 606Ch: with 0x80 it reads in the motor's direction, so `AxisConfig.rpm_to_mm_s` flips its sign. Y2 previously used method 17 with 0xC0, which per B06 homes onto the far switch with this wiring.
 
-**Y stage (measured 2026-10-11 on the bench, drive then at slave 1):** origin switch DI3 at 0, far switch DI2 at +110.2 mm, both active low; 10 mm lead, 17-bit motor. The drive's saved 608Fh is 131072: connecting with a different value makes the drive rescale the position reading, which corrupted it, and changing it back raised encoder fault 0x7306 (cleared only by a power cycle).
+**Y stage (measured 2026-10-11 on the bench, drive then at slave 1):** origin switch DI3 at 0, far switch DI2 at +110.2 mm, both active low; 10 mm lead, 17-bit motor. The drive's saved 608Fh is 131072: connecting with a different value makes the drive rescale the position reading, which corrupted it, and changing it back raised encoder fault 0x7306 (cleared only by a power cycle). Re-measured 2026-10-12 at slave 2: after homing the origin switch closes at -0.012 mm and the far switch at +110.20 mm (within 10 µm over 2-3 slow approaches), so the stroke is 0.5-109 mm, kept clear of both switches as on X1. Before that homing the axis read +115.25 mm while resting on the far switch: an unhomed position is not a measurement.
 
 **Z3 (measured 2026-10-12, drive then at slave 1):** vertical, no brake; the lead screw holds the load when unpowered (holding torque about 0). Upper switch DI3, lower switch DI2, 60.18 mm apart, both active low. 17-bit motor, 131072 saved in 608Fh. Configured like Z4: home on the upper switch, 0 at the top, positive downward; after homing the lower switch closes at +59.7 mm, so the stroke is 0-58.5 mm.
 

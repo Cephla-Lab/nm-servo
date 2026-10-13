@@ -191,6 +191,8 @@ class TestDefaultConfigs:
         assert config.slave_id == 2
         assert config.model == "CFG5"
         assert config.motor_power == 100
+        # inside the switches: origin at -0.012 mm, far at +110.20 mm
+        assert (config.stroke_min, config.stroke_max) == (0.5, 109.0)
 
     def test_x_axis_config(self) -> None:
         """X1: limit switches on DI1 (far) / DI2 (origin), 0 at the origin"""
