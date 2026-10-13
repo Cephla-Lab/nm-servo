@@ -17,13 +17,15 @@ Beyond the lanes:
   stationary when the write happens.
 - Disconnect and shutdown share one procedure (stop_and_drain): Halt, confirm
   standstill, wait for every lane; only then is the port closed.
-- Standstill is judged by position: 606Ch is whole rpm, and every tilt speed
-  is below 1 rpm (1 °/s = 0.17 rpm).
+- Standstill is judged by position: 606Ch is whole rpm (1 rpm = 6 °/s), so
+  it reads 0 through slow motion and the end of every deceleration (20 °/s is
+  3.3 rpm, 90 °/s 15 rpm). A drive that is braking (Quick Stop Active, Fault
+  Reaction Active) is not at rest until its position says so.
 - Stop, Disable and Reset alarm stay available while connected, including
   while a drain holds the controller (Stop then only says the drain halts).
-- Moves to a target and jogs start only from an angle inside the stroke
-  widened by MOTION_MARGIN, so a reading far outside it (no zero yet) cannot
-  sweep the holder across the unused arc.
+- Moves (to a target or by an amount) and jogs start only from an angle inside
+  the stroke widened by MOTION_MARGIN, so a reading far outside it (no zero
+  yet) cannot sweep the holder across the unused arc.
 """
 
 import logging
@@ -76,9 +78,19 @@ MOTION_REGISTERS = frozenset(
     for address in range(register.address, register.address + register.size)
 )
 
-# Moves to a target and jogs start only within the stroke widened by this (degrees),
+# Moves and jogs start only within the stroke widened by this (degrees),
 # whatever the drive limits are (open limits are ±inf)
 MOTION_MARGIN = 2.0
+
+# States in which the drive still drives the motor: a stop is confirmed only by
+# position there. Quick Stop Active and Fault Reaction Active brake on 6085h.
+DRIVEN_STATES = frozenset(
+    (
+        DriveState.OPERATION_ENABLED,
+        DriveState.QUICK_STOP_ACTIVE,
+        DriveState.FAULT_REACTION_ACTIVE,
+    )
+)
 
 DoneCallback = Callable[[Any], None]
 ErrorCallback = Callable[[Exception], None]
@@ -559,12 +571,16 @@ class TiltController(QObject):
         return self._command(move, tr("msg.move_failed"))
 
     def move_by(self, degrees: float, speed: float) -> bool:
+        """Refused (in the worker) unless the axis reads inside the stroke ± MOTION_MARGIN"""
         if not self._motion_allowed():
             return False
         service = self._require_service()
-        return self._command(
-            lambda: service.move_by(degrees, speed, axis=T5), tr("msg.move_failed")
-        )
+
+        def move() -> None:
+            refuse_outside_stroke(service)
+            service.move_by(degrees, speed, axis=T5)
+
+        return self._command(move, tr("msg.move_failed"))
 
     def jog_start(self, speed: float) -> bool:
         """
@@ -651,12 +667,16 @@ class TiltController(QObject):
         self._submit_motion(reset, done, lambda e: self._report(tr("tilt.reset_failed"), e))
 
     def _halt_task(self, service: ServoService) -> Callable[[], None]:
-        """Halt, then wait until the position stops changing (a disabled drive is not driven)"""
+        """
+        Halt, then wait until the position stops changing. A drive in Quick Stop
+        Active or Fault Reaction Active is still braking, so it waits too; one
+        that is disabled is not driven.
+        """
 
         def halt() -> None:
             service.stop(axis=T5, wait=False)
             motor = service.get_motor(T5)
-            if motor.get_state() != DriveState.OPERATION_ENABLED:
+            if motor.get_state() not in DRIVEN_STATES:
                 return
             if not wait_for_standstill(motor, self.STOP_CONFIRM_S):
                 raise MotorError(tr("tilt.stop_timeout", seconds=self.STOP_CONFIRM_S))

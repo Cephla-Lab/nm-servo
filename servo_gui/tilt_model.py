@@ -167,7 +167,8 @@ def read_reading(motor: Motor) -> Reading:
 def is_stationary(motor: Motor, interval: float = STANDSTILL_INTERVAL_S) -> bool:
     """
     Whether 6064h stays within STANDSTILL_COUNTS over `interval` (and 606Ch is
-    0). 606Ch alone cannot tell: it is whole rpm, and 1 °/s of tilt is 0.17 rpm.
+    0). 606Ch alone cannot tell: it is whole rpm (1 rpm = 6 °/s), so slow motion
+    and the end of every deceleration read 0.
     """
     before = motor.read_position()
     time.sleep(interval)

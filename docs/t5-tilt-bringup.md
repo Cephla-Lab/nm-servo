@@ -26,13 +26,15 @@ over. Design: AI-docs `nm-servo/in-progress/2026-10-12-t5-tilt-axis-design.md`.
   the status bar, because that procedure halts the axis itself. Reset alarm =
   Disable, then control word 0x0000 → 0x0080 → 0x0000 (B03 8.3); it clears
   0x8613/0x8614, which pause and lock the axis without the Fault state.
-- **Move to and jog** start only from an angle inside −7…+32° (the stroke ±2°,
-  whatever the drive limits): before the zero is set the angle can read anything,
-  and a move from there would sweep the holder across the unused arc. Set zero
-  stays available; Move by is limited by its target only.
+- **Move to, Move by and jog** start only from an angle inside −7…+32° (the
+  stroke ±2°, whatever the drive limits): before the zero is set the angle can
+  read anything, and a move from there would sweep the holder across the unused
+  arc. Set zero stays available.
 - **Disconnect and closing** halt the axis, confirm it is at rest (6064h steady:
-  606Ch is whole rpm and reads 0 at tilt speeds) and wait for every request to
-  finish before the port closes. If the stop cannot be confirmed, they ask. While
+  606Ch is whole rpm, 1 rpm = 6 °/s, so it reads 0 through slow motion and the
+  end of every deceleration; 20 °/s is 3.3 rpm) and wait for every request to
+  finish before the port closes. A drive in Quick Stop Active is still braking:
+  the stop is confirmed only once its position holds. If the stop cannot be confirmed, they ask. While
   this runs the window greys out Disconnect, Export and the command and setting
   buttons.
 - **Settings wait for a confirmed stop**: Apply, raw writes, Save and the address

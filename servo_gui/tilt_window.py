@@ -502,7 +502,7 @@ class TiltWindow(QMainWindow):
                 else tr("tilt.angle_value", angle=f"{angle:+.2f}", scale=identity.scale.describe())
             )
             v["angle"].setText(text + (" ⚠" if mismatch else ""))
-            # 606Ch is whole rpm (1 °/s reads 0), so the speed comes from 6064h between polls
+            # 606Ch is whole rpm (1 rpm = 6 °/s), so the speed comes from 6064h between polls
             speed = None
             if self._last_position is not None:
                 then, position = self._last_position

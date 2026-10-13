@@ -313,11 +313,13 @@ def test_moves_and_jogs_from_outside_the_stroke_are_refused(bench) -> None:
     start = drive.position()
     assert bench.c.move_to(10.0, 90.0)  # the target is inside the stroke, the start is not
     bench.idle()
+    assert bench.c.move_by(-190.0, 90.0)  # the same sweep, as a relative move
+    bench.idle()
     assert bench.c.jog_start(-90.0)  # toward -5 degrees
     bench.qtbot.waitUntil(lambda: not bench.c.motion_active, timeout=5000)  # no jog_stop needed
     assert stays_put(bench) and drive.position() == start
     refusal = tr("tilt.refuse_outside_motion", angle="200.00", low="-7", high="32")
-    assert len([e for e in bench.errors() if refusal in e]) == 2
+    assert len([e for e in bench.errors() if refusal in e]) == 3
     bench.notices.clear()
     assert bench.c.set_zero()  # still available: it is how the angle gets inside
     bench.idle()
@@ -508,6 +510,33 @@ def test_disconnect_anyway_works_from_the_stop_notice(bench) -> None:
     assert not bench.c.close_port()
     assert forced == [True]
     assert not bench.c.is_connected
+
+
+def quick_stop_while_jogging(bench, deceleration: int) -> None:
+    """Jog at 1 degree/s (364 counts/s), then quick stop at `deceleration` counts/s²"""
+    zeroed_and_enabled(bench)
+    jog_until_moving(bench)
+    assert bench.c._runner.wait_idle(2)  # the jog request has finished
+    drive = bench.drive()
+    drive.write(R.QUICK_STOP_DECELERATION.address, [deceleration >> 16, deceleration & 0xFFFF])
+    drive.write(R.CONTROL_WORD.address, [0x000B])  # quick stop: the drive brakes on 6085h
+    assert bench.state() == QUICK_STOP_ACTIVE
+
+
+def test_stop_in_quick_stop_active_waits_until_the_axis_is_at_rest(bench) -> None:
+    # Quick Stop Active is not rest: the drive is still braking (here for 1.8 s)
+    quick_stop_while_jogging(bench, deceleration=200)
+    assert bench.c.stop_and_drain()
+    assert bench.drive()._velocity == 0
+    assert stays_put(bench)
+
+
+def test_stop_in_quick_stop_active_is_unconfirmed_while_still_moving(bench, monkeypatch) -> None:
+    monkeypatch.setattr(module.TiltController, "STOP_CONFIRM_S", 0.5)
+    quick_stop_while_jogging(bench, deceleration=1)  # minutes to stop
+    assert not bench.c.stop_and_drain()
+    assert bench.c.stop_confirmed is False
+    assert bench.drive()._velocity != 0
 
 
 def test_shutdown_while_jogging_stops_first(bench) -> None:
