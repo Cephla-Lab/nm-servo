@@ -13,6 +13,7 @@ SWITCHED_ON = 0x0023
 OPERATION_ENABLED = 0x0027
 QUICK_STOP_ACTIVE = 0x0007
 SWITCH_ON_DISABLED = 0x0040
+FAULT = 0x0008
 CONTROL = Registers.CONTROL_WORD.address
 
 
@@ -38,6 +39,15 @@ class TestResetAlarm:
     def test_sends_the_edge_outside_the_fault_state(self) -> None:
         client = _client(SWITCHED_ON, 0x8613)
         assert Motor(client, slave_id=5).reset_alarm() == (SWITCHED_ON, 0x8613)
+        assert client.write_register.call_args_list == [
+            call(5, CONTROL, 0x0000),
+            call(5, CONTROL, 0x0080),
+            call(5, CONTROL, 0x0000),
+        ]
+
+    def test_sends_the_edge_in_the_fault_state(self) -> None:
+        client = _client(FAULT, 0x8611)
+        assert Motor(client, slave_id=5).reset_alarm() == (FAULT, 0x8611)
         assert client.write_register.call_args_list == [
             call(5, CONTROL, 0x0000),
             call(5, CONTROL, 0x0080),

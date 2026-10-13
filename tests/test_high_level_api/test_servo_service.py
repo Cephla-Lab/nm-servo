@@ -213,3 +213,15 @@ class TestHomingAndZero:
         motor.read_home_offset.return_value = 0
         self._run(AxisName.Y2, lambda s: s.set_home_position(AxisName.Y2), motor)
         motor.read_di_physical_state.assert_not_called()
+
+    def test_servo_axes_clear_the_home_offset_too(self) -> None:
+        motor = MagicMock()
+        motor.read_home_offset.return_value = 0
+        self._run(AxisName.Y2, lambda s: s.set_home_position(AxisName.Y2), motor)
+        motor.set_home_offset.assert_called_once_with(0)
+        names = [c[0] for c in motor.mock_calls]
+        assert (
+            names.index("set_home_offset")
+            < names.index("read_home_offset")
+            < names.index("set_homing_method")
+        )
