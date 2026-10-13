@@ -49,6 +49,7 @@ dev = [
 # Needs the "gui" extra
 servo-motor-control = "servo_gui.main:main"
 servo-stage = "servo_gui.stage:main"
+servo-tilt = "servo_gui.tilt:main"
 
 [project.urls]
 Repository = "https://github.com/Cephla-Lab/nm-servo"

@@ -91,6 +91,13 @@ Jog and Stop. Home all homes the Z axis first, then X and Y together. Space stop
 axis (except while typing in a field), Esc E-stops every axis. Axes that do not answer
 on the bus are greyed out.
 
+T5 plate-tilter bring-up window (STM2851 stepper, degrees; connects read-only, motion
+unlocks only after Apply reads back; see `docs/t5-tilt-bringup.md`):
+
+```bash
+python -m servo_gui.tilt   # or `servo-tilt`; add --simulate for sim://
+```
+
 ## Simulation
 
 The port name `sim://` connects to simulated drives instead of hardware, for the

@@ -169,7 +169,8 @@ class MotionView(QWidget):
         self._home_method = QLabel()
         self._home_method.setWordWrap(True)
         layout.addWidget(self._home_method)
-        layout.addWidget(self._command_button(tr("motion.home"), self._home))
+        self._home_btn = self._command_button(tr("motion.home"), self._home)
+        layout.addWidget(self._home_btn)
         layout.addWidget(self._command_button(tr("motion.set_home"), self._set_home_here))
         layout.addWidget(self._command_button(tr("motion.fault_reset"), self._c.fault_reset))
         layout.addStretch()
@@ -220,7 +221,10 @@ class MotionView(QWidget):
             self._c.home()
 
     def _set_home_here(self) -> None:
-        if self._confirm(tr("motion.set_home_confirm", axis=self._c.current_axis.value)):
+        # An axis without a homing method (the T5 tilt) is zeroed this way, once
+        no_method = self._c.axis_config().homing_method is None
+        key = "motion.set_zero_confirm" if no_method else "motion.set_home_confirm"
+        if self._confirm(tr(key, axis=self._c.current_axis.value)):
             self._c.set_home_here()
 
     def _confirm(self, text: str) -> bool:
@@ -237,6 +241,8 @@ class MotionView(QWidget):
             button.setEnabled(connected and not busy)
         self._stop_btn.setEnabled(connected)
         self._estop_btn.setEnabled(connected)
+        if self._c.axis_config().homing_method is None:
+            self._home_btn.setEnabled(False)  # no switch to home on: set the zero instead
 
     def _load_axis(self, axis: AxisName) -> None:
         config = self._c.axis_config(axis)
@@ -246,6 +252,13 @@ class MotionView(QWidget):
         for box in (self._profile_accel, self._profile_decel):
             box.setMaximum(config.max_acceleration)  # the drive caps 6083h / 6084h there
         self._step.setMaximum(config.stroke_max - config.stroke_min)
+        unit = config.unit
+        for box in (self._target, self._step):
+            box.setSuffix(f" {unit}")
+        for box in (self._jog_speed, self._move_speed, self._profile_velocity):
+            box.setSuffix(f" {unit}/s")
+        for box in (self._profile_accel, self._profile_decel):
+            box.setSuffix(f" {unit}/s²")
         method = "-"
         if config.homing_method is not None:
             try:
@@ -254,6 +267,7 @@ class MotionView(QWidget):
                 pass
         self._home_method.setText(tr("motion.home_method", method=method, n=config.homing_method))
         self._load_profile_defaults()
+        self._sync()
 
     def _load_profile_defaults(self) -> None:
         config = self._c.axis_config()

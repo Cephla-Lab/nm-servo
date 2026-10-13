@@ -146,6 +146,7 @@ class ConnectionPanel(QGroupBox):
                 model=config.model,
                 lo=f"{config.stroke_min:g}",
                 hi=f"{config.stroke_max:g}",
+                unit=config.unit,
             )
             + brake
         )

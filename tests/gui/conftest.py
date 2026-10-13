@@ -37,3 +37,15 @@ def dialogs(monkeypatch):  # type: ignore[no-untyped-def]
         )
     monkeypatch.setattr(QMessageBox, "question", lambda *args, **kw: QMessageBox.Yes)
     return shown
+
+
+@pytest.fixture
+def bench(qtbot, monkeypatch):
+    from servo_service.simulation import reset_buses
+
+    from .tilt_bench import Bench
+
+    b = Bench(qtbot, monkeypatch)
+    yield b
+    b.c.shutdown(stop_motion=False)
+    reset_buses()

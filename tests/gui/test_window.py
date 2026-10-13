@@ -5,12 +5,14 @@ Main window and views, with a fake ServoService
 import pytest
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QKeySequence
+from PyQt5.QtWidgets import QMessageBox
 
 from servo_gui import i18n
 from servo_gui.controller import DriveController
 from servo_gui.main_window import MainWindow
 from servo_gui.register_catalog import BY_NAME
 from servo_gui.views.console import build_request, parse_values
+from servo_service import AxisName
 from servo_service.modbus_rtu.crc import append_crc
 
 from .fakes import FakeService, connect
@@ -86,3 +88,30 @@ def test_close_while_homing_stops_it(qtbot, window: MainWindow, service: FakeSer
     window.close()
     assert service.called("stop")
     assert service.called("disconnect")
+
+
+def test_t5_shows_degrees_and_has_no_home(qtbot, window: MainWindow, monkeypatch) -> None:
+    connect(qtbot, window.controller)
+    c = window.controller
+    assert c.select_axis(AxisName.T5)
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.T5 and not c.busy, timeout=3000)
+    motion = window.motion_view
+    assert motion._target.suffix() == " °"
+    assert motion._jog_speed.suffix() == " °/s"
+    assert motion._profile_accel.suffix() == " °/s²"
+    assert not motion._home_btn.isEnabled()
+    assert window.status_panel._units["position"].text() == "°"
+    assert window.status_panel._units["velocity"].text() == "°/s"
+    assert "°" in window.connection_panel._axis_info.text()
+
+    asked = []
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: (asked.append(a[2]), QMessageBox.No)[1]
+    )
+    motion._set_home_here()
+    assert asked == [i18n.tr("motion.set_zero_confirm", axis="T5")]
+
+    assert c.select_axis(AxisName.Z4)
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.Z4 and not c.busy, timeout=3000)
+    assert motion._target.suffix() == " mm"
+    assert motion._home_btn.isEnabled()

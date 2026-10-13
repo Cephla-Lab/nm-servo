@@ -52,6 +52,40 @@ def test_address_matches_manual(reg: RegisterDef, address: int, index: int, subi
     assert (reg.address, reg.object_index, reg.object_subindex) == (address, index, subindex)
 
 
+# Objects the T5 tilt work adds, per the PMM60L/STM-M/BLM/TSM Modbus manual B03
+# (chapter 10; 2005h:18h and 1Dh from section 6.7, which the dictionary omits)
+STEPPER_ADDRESSES = [
+    (Registers.POSITION_ACTUAL_INTERNAL, 0x03C6, 0x6063, 0x00),
+    (Registers.POSITION_RANGE_MIN, 0x03E9, 0x607B, 0x01),
+    (Registers.POSITION_RANGE_MAX, 0x03EB, 0x607B, 0x02),
+    (Registers.HOME_OFFSET, 0x03ED, 0x607C, 0x00),
+    (Registers.SOFTWARE_LIMIT_MIN, 0x03EF, 0x607D, 0x01),
+    (Registers.SOFTWARE_LIMIT_MAX, 0x03F1, 0x607D, 0x02),
+    (Registers.POSITION_RESTORE_MODE, 0x012A, 0x2005, 0x18),
+    (Registers.RESTORE_BLOCKING_POSITION, 0x012F, 0x2005, 0x1D),
+    (Registers.ENCODER_BITS, 0x0075, 0x2000, 0x19),
+    (Registers.UNDER_VOLTAGE_POINT, 0x0094, 0x2001, 0x10),
+    (Registers.OVER_VOLTAGE_POINT, 0x0092, 0x2001, 0x0E),
+    (Registers.FIRMWARE_VERSION, 0x0053, 0x1018, 0x03),
+]
+
+
+@pytest.mark.parametrize(
+    "reg, address, index, subindex",
+    STEPPER_ADDRESSES,
+    ids=[r[0].name for r in STEPPER_ADDRESSES],
+)
+def test_stepper_address_matches_manual(
+    reg: RegisterDef, address: int, index: int, subindex: int
+) -> None:
+    assert (reg.address, reg.object_index, reg.object_subindex) == (address, index, subindex)
+
+
+def test_addresses_are_unique() -> None:
+    defs = [reg for reg in vars(Registers).values() if isinstance(reg, RegisterDef)]
+    assert len({reg.address for reg in defs}) == len(defs)
+
+
 def test_gui_register_table_agrees_with_library() -> None:
     """The GUI's register catalog must not drift from Registers"""
     pytest.importorskip("PyQt5")
