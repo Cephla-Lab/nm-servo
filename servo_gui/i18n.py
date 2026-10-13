@@ -202,6 +202,14 @@ STRINGS: Dict[str, str] = {
     "console.save_log": "Save log…",
     "console.reset_stats": "Reset counters",
     "console.stats": "TX {tx} · RX {rx} · errors {err} · success {rate}",
+    # T5 tilt bring-up: readings and checks
+    "tilt.warn_scale": "608Fh is {actual}; the T5 config writes {expected}. Angles use the drive's own scale until Apply.",
+    "tilt.warn_save_voltage": "Bus {bus} V < 0.8 × rated {rated} V: the drive will refuse Save (spec Q7).",
+    "tilt.warn_under_voltage": "Under-voltage point {point} V is within 1 V of the bus {bus} V (spec Q9).",
+    "tilt.refuse_enabled": "Disable the drive before Apply.",
+    "tilt.refuse_moving": "The motor is moving; Apply needs it stationary.",
+    "tilt.refuse_outside": "The angle reads {angle}° at the drive's scale, outside {low}…{high}°. Apply with open limits and set the zero first.",
+    "tilt.mismatch": "{name} ({address}): reads {actual}, expected {expected}",
     # Messages
     "msg.busy": "A drive command is still running.",
     "msg.not_connected": "Not connected",
