@@ -15,21 +15,41 @@ over. Design: AI-docs `nm-servo/in-progress/2026-10-12-t5-tilt-axis-design.md`.
 - **Angle** is computed from the drive's own 608Fh/6091h, labelled with that
   scale. Raw 6064h and 6063h are always shown.
 - **Apply** (open or final limits) needs address 5 and a disabled, stationary
-  drive. Motion unlocks only after every write reads back. Reconnecting locks
-  motion again; so does a raw write that breaks the read-back (607Dh and 6081h excepted:
-  moves rewrite 6081h).
-- **Stop, Disable, Reset alarm** work whenever connected. Reset alarm = Disable,
-  then control word 0x0000 → 0x0080 → 0x0000 (B03 8.3); it clears 0x8613/0x8614,
-  which pause and lock the axis without the Fault state.
+  drive. Motion unlocks only after every write reads back. A failed Apply shows
+  the drive's error and lists the registers that now differ, and the identity
+  panel is re-read (608Fh may already have changed). Reconnecting locks motion
+  again; so does a raw write that breaks the read-back (607Dh and 6081h excepted:
+  moves rewrite 6081h). A 607Dh that differs from what Apply wrote is flagged ⚠
+  on the identity panel instead; Apply writes it again.
+- **Stop, Disable, Reset alarm** work whenever connected, also while Disconnect,
+  closing or the address change is stopping the axis; Stop then only says so in
+  the status bar, because that procedure halts the axis itself. Reset alarm =
+  Disable, then control word 0x0000 → 0x0080 → 0x0000 (B03 8.3); it clears
+  0x8613/0x8614, which pause and lock the axis without the Fault state.
+- **Move to and jog** start only from an angle inside −7…+32° (the stroke ±2°,
+  whatever the drive limits): before the zero is set the angle can read anything,
+  and a move from there would sweep the holder across the unused arc. Set zero
+  stays available; Move by is limited by its target only.
 - **Disconnect and closing** halt the axis, confirm it is at rest (6064h steady:
   606Ch is whole rpm and reads 0 at tilt speeds) and wait for every request to
   finish before the port closes. If the stop cannot be confirmed, they ask. While
-  this runs the window greys out Disconnect and the command and setting buttons.
+  this runs the window greys out Disconnect, Export and the command and setting
+  buttons.
 - **Settings wait for a confirmed stop**: Apply, raw writes, Save and the address
   change are refused while a jog or stop is pending; a raw write needs the axis
   at rest (it may stay enabled). Motion permission is revoked during every
-  settings change and when the drive stops answering.
+  settings change and when the drive stops answering. Polling pauses while Save
+  runs, so a drive that is silent while it writes its flash does not count as
+  lost.
+- **Raw writes** are checked against the register size in the window first
+  (16-bit −32768…65535, 32-bit −2147483648…4294967295; decimal, leading zeros
+  allowed, or hex with 0x), so a typo does not touch the lock. Writes to 6040h
+  (0x0380), 6060h (0x03C2), 607Ah (0x03E7/8) and 60FFh (0x0448/9) are refused:
+  they could start motion past the lock.
 - **Record** logs raw values and the scale used; **Export CSV** saves the log.
+- **The T5 config** (`servo_service/high_level_api/axis_config.py`,
+  `DEFAULT_AXIS_CONFIGS`) is read once when the window starts: after editing it
+  (steps 4, 6 and 10), close the window and start it again before Apply.
 
 ## Wiring
 
@@ -51,12 +71,14 @@ enabling or re-zeroing), then **Apply again** before any motion. Record each ste
    high (inactive) in the inputs line.
 3. **Address.** Change address → 5; power-cycle; connect at 5.
 4. **Scale.** If 2000h:19h is not 17, set `encoder_resolution` in the T5 config
-   first. Apply, open limits; power-cycle; repeat step 2: the 6064h change must
-   match the measured angle.
+   (`servo_service/high_level_api/axis_config.py`) and restart the window first.
+   Apply, open limits; power-cycle; repeat step 2: the 6064h change must match the
+   measured angle.
 5. **Zero, before any attached motion.** Level the plate. Set zero here. Record:
    which of 6063h/6064h became 0? Disable, Save, power-cycle; read before enabling.
 6. **Direction, slowly.** Enable; Move by +2° at 2 °/s. Wrong way: Disable, set
-   `driver_polarity` = 0x80 in the config, Apply (open limits), set the zero again.
+   `driver_polarity` = 0x80 in the T5 config (`axis_config.py`), restart the
+   window, reconnect, Apply (open limits), set the zero again.
 7. **Final limits.** With the angle inside −7…+32°: Apply, final limits;
    power-cycle; Apply again; move to −5° and +30°.
    7b. **Supply margin.** Read 2001h:10h. If within 1 V of 22.8 V (the tilter's
@@ -77,8 +99,9 @@ enabling or re-zeroing), then **Apply again** before any motion. Record each ste
     still enabled. Record status word and 603Fh after each attempt: (a) move to +5°
     with no reset; (b) Disable, Reset alarm, Enable, move to +5°; (c) does the
     alarm return while past +10°? Then Apply, final limits restores 607Dh. If none
-    recovers cleanly: set the T5 config's drive limits to ±math.inf, Apply, read
-    back, Disable, Save, power-cycle, read again.
+    recovers cleanly: set the T5 config's drive limits to ±math.inf
+    (`axis_config.py`), restart the window, Apply, read back, Disable, Save,
+    power-cycle, read again.
 11. **Settle.** Export the CSV. Encoder resolution, polarity, restore mode 1 with
     its cut, and the drive limits (if step 10 fell back) go into the T5 config;
     the commissioning writes go into the tables below.
@@ -87,6 +110,9 @@ enabling or re-zeroing), then **Apply again** before any motion. Record each ste
 
 Values for 131072 counts per turn. 32-bit values high word first. Rows 4-9 are
 read back after writing (the drive caps the profile at the limits silently).
+These writes change RAM only, and the drive keeps them until power-off. Saving
+them to flash is a separate step: 1010h:01h = 0x65766173 ("save") at 0x0026,
+with the drive disabled; it reads 1 once the save succeeded.
 
 | # | Object | Address | Value |
 |---|--------|---------|-------|
@@ -114,6 +140,17 @@ read back after writing (the drive caps the profile at the limits silently).
 | 200Ch:02h address | 0x0230 | 5 | 3 |
 | 2000h:07h rated voltage | 0x0063 | 24 if needed | 1 |
 | 2001h:10h under-voltage point | 0x0094 | from 7b | 7b |
+
+## Checks on the tool itself
+
+- **Dither at rest.** Enabled and at rest, does 6064h change by more than 1 count
+  between polls? Standstill (Disconnect, Apply, raw writes) allows 1 count in
+  0.2 s (`STANDSTILL_COUNTS` in `servo_gui/tilt_model.py`). If it dithers more,
+  Disconnect reports "not confirmed" on an enabled drive at rest: raise it to
+  about 3 (0.1 °/s still moves 7 counts in 0.2 s).
+- **Save and the poll.** During Save, does the drive stop answering? The window
+  pauses polling while Save runs; if "No response" or a lost-contact message
+  still appears around Save, note how long the drive was silent.
 
 ## Results
 
