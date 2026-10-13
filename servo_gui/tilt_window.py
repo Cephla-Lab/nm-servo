@@ -38,6 +38,7 @@ from .tilt_controller import TiltController
 from .tilt_model import T5_ADDRESS, Identity, Reading, identity_warnings, tilt_config
 
 LOG_COLUMNS = ("time", "note", "6063h", "6064h", "angle_deg", "state", "603Fh")
+RAW_RANGES = {1: (-0x8000, 0xFFFF), 2: (-(2**31), 0xFFFFFFFF)}  # by size in registers
 VALUE_KEYS = ("position", "internal", "angle", "speed", "state", "error", "bus")
 IDENTITY_KEYS = (
     "encoder_bits",
@@ -52,6 +53,16 @@ IDENTITY_KEYS = (
     "inputs",
     "voltages",
 )
+
+
+def parse_raw_value(text: str) -> int:
+    """Decimal (leading zeros allowed: "0080" is 80) or hex with 0x, optionally signed"""
+    text = text.strip()
+    sign = -1 if text.startswith("-") else 1
+    body = text[1:] if text[:1] in ("+", "-") else text
+    if body[:1] in ("+", "-"):
+        raise ValueError(text)
+    return sign * int(body, 16 if body[:2].lower() == "0x" else 10)
 
 
 def _spin(value: float, minimum: float, maximum: float, suffix: str) -> QDoubleSpinBox:
@@ -97,13 +108,13 @@ class TiltWindow(QMainWindow):
         c.busy_changed.connect(lambda _busy: self._sync())
         c.motion_changed.connect(lambda _active: self._sync())
         c.draining_changed.connect(lambda _draining: self._sync())
-        c.applied_changed.connect(lambda _applied: self._sync())
+        c.applied_changed.connect(self._on_applied)
         c.identity_read.connect(self._show_identity)
         c.reading_updated.connect(self._show_reading)
         c.reading_failed.connect(self._show_reading_failed)
         c.register_read.connect(self._show_register)
         c.recorded.connect(self._add_log_row)
-        c.zero_set.connect(self._offer_save_after_zero)
+        c.zero_set.connect(self._on_zero_set)
 
         self._refresh_ports()
         self._sync()
@@ -334,7 +345,8 @@ class TiltWindow(QMainWindow):
         if self._confirm(tr("tilt.set_zero_confirm")):
             self._c.set_zero()
 
-    def _offer_save_after_zero(self) -> None:
+    def _on_zero_set(self) -> None:
+        self._last_position = None  # 6064h jumped to 0: no speed across the jump
         if self._c.draining:  # no modal question inside a drain; Save is refused there anyway
             return
         if self._confirm(tr("tilt.save_after_zero")):
@@ -355,15 +367,20 @@ class TiltWindow(QMainWindow):
             self._c.read_register(address, size, signed=size == 2)
 
     def _raw_write(self) -> None:
+        """Checked here first, so a typo does not reach the controller (which revokes the lock)"""
         target = self._raw_target()
         if target is None:
             return
         try:
-            value = int(self.raw_value.text().strip(), 0)
+            value = parse_raw_value(self.raw_value.text())
         except ValueError:
             QMessageBox.warning(self, tr("app.error"), tr("regs.bad_value"))
             return
         address, size = target
+        low, high = RAW_RANGES[size]
+        if not low <= value <= high:
+            QMessageBox.warning(self, tr("app.error"), tr("regs.out_of_range"))
+            return
         if self._confirm(tr("tilt.raw_write_confirm", address=f"0x{address:04X}", value=value)):
             self._c.write_register(address, size, value)
 
@@ -384,13 +401,19 @@ class TiltWindow(QMainWindow):
         self._last_position = None
         if not connected:
             self._enabled = False
+            self._identity = None
             for label in (*self.values.values(), *self.identity.values()):
                 label.setText("—")
             self.warnings.setText("")
         self._sync()
 
+    def _on_applied(self, _applied: object) -> None:
+        self._show_limits()  # the lock (re)opened or closed: compare 607Dh with what applies now
+        self._sync()
+
     def _show_identity(self, identity: Identity) -> None:
         self._identity = identity
+        self._last_position = None  # maybe another scale: no speed across the change
         scale = identity.scale
         mismatch = scale.resolution != (
             self._config.encoder_resolution,
@@ -410,7 +433,6 @@ class TiltWindow(QMainWindow):
         i["polarity"].setText(f"0x{scale.polarity:02X}")
         i["range"].setText(f"{identity.position_range[0]} … {identity.position_range[1]}")
         i["home_offset"].setText(str(identity.home_offset))
-        i["limits"].setText(f"{identity.software_limits[0]} … {identity.software_limits[1]}")
         inputs = " · ".join(
             f"DI{n} {function}/{logic}"
             for n, (function, logic) in enumerate(identity.inputs, start=1)
@@ -425,7 +447,41 @@ class TiltWindow(QMainWindow):
                 bus=f"{identity.bus_voltage:.1f}",
             )
         )
-        self.warnings.setText("\n".join(identity_warnings(identity, self._config)))
+        self._show_limits()
+
+    def _show_limits(self) -> None:
+        """
+        607Dh and the warnings. A raw write may change 607Dh without closing the
+        lock (spec 10, rule 7: the overrun test narrows it), so it is flagged
+        when it differs from what the Apply behind the open lock wrote.
+        """
+        identity = self._identity
+        if identity is None:
+            return
+        low, high = identity.software_limits
+        warnings = identity_warnings(identity, self._config)
+        applied = self._c.applied_config
+        changed = False
+        if (
+            applied is not None
+            and applied.drive_limit_min is not None
+            and applied.drive_limit_max is not None
+        ):
+            expected = (
+                applied.limit_to_counts(applied.drive_limit_min),
+                applied.limit_to_counts(applied.drive_limit_max),
+            )
+            changed = (low, high) != expected
+            if changed:
+                warnings.append(
+                    tr(
+                        "tilt.warn_limits",
+                        actual=f"{low} … {high}",
+                        expected=f"{expected[0]} … {expected[1]}",
+                    )
+                )
+        self.identity["limits"].setText(f"{low} … {high}" + (" ⚠" if changed else ""))
+        self.warnings.setText("\n".join(warnings))
 
     def _show_reading(self, reading: Reading) -> None:
         self._enabled = reading.enabled
@@ -504,7 +560,8 @@ class TiltWindow(QMainWindow):
         for widget in (self.port, self.refresh_btn, self.address, self.connect_btn):
             widget.setEnabled(not connected and not busy)
         # A drain (Disconnect, close, the address change) holds the controller: of the
-        # drive controls only Stop, Disable and Reset alarm stay (it refuses those too)
+        # drive controls only Stop, Disable and Reset alarm stay (spec 10, rule 8; Stop
+        # then only says that the drain halts the axis)
         held = c.draining
         self.disconnect_btn.setEnabled(connected and not held)  # it stops and drains first
         setup = connected and not busy and not held
@@ -524,7 +581,7 @@ class TiltWindow(QMainWindow):
             widget.setEnabled(motion)
         for widget in (self.jog_minus, self.jog_plus):
             widget.setEnabled(motion and self._enabled)
-        self.export_btn.setEnabled(bool(c.rows))
+        self.export_btn.setEnabled(bool(c.rows) and not held)  # a modal file dialog stalls a drain
         if connected:
             self.connection.setText(
                 tr(

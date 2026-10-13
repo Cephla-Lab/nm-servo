@@ -19,6 +19,11 @@ Beyond the lanes:
   standstill, wait for every lane; only then is the port closed.
 - Standstill is judged by position: 606Ch is whole rpm, and every tilt speed
   is below 1 rpm (1 °/s = 0.17 rpm).
+- Stop, Disable and Reset alarm stay available while connected, including
+  while a drain holds the controller (Stop then only says the drain halts).
+- Moves to a target and jogs start only from an angle inside the stroke
+  widened by MOTION_MARGIN, so a reading far outside it (no zero yet) cannot
+  sweep the holder across the unused arc.
 """
 
 import logging
@@ -28,7 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 
 from servo_service import AxisConfig, DriveState, PortInfo, ServoService
-from servo_service.motor_control import MotionInterruptedError, MotorError
+from servo_service.motor_control import MotionInterruptedError, MotorError, Registers
 from servo_service.serial_comm import PortScanner
 from servo_service.simulation import SIMULATOR_PORT
 
@@ -58,12 +63,57 @@ logger = logging.getLogger(__name__)
 # 6081h, so the check after a raw write leaves it out (as it does the drive limits)
 CHANGED_BY_MOTION = ("PROFILE_VELOCITY",)
 
+# Registers a raw write could start motion with (control word, mode, targets),
+# even with the motion lock closed: refused
+MOTION_REGISTERS = frozenset(
+    address
+    for register in (
+        Registers.CONTROL_WORD,
+        Registers.MODES_OF_OPERATION,
+        Registers.TARGET_POSITION,
+        Registers.TARGET_VELOCITY,
+    )
+    for address in range(register.address, register.address + register.size)
+)
+
+# Moves to a target and jogs start only within the stroke widened by this (degrees),
+# whatever the drive limits are (open limits are ±inf)
+MOTION_MARGIN = 2.0
+
 DoneCallback = Callable[[Any], None]
 ErrorCallback = Callable[[Exception], None]
 
 
 class ConnectCancelled(Exception):
     """A connection finished after shutdown began; its port was closed again"""
+
+
+class MotionRefused(Exception):
+    """A move or jog did not start: nothing was sent to the drive"""
+
+
+class ApplyFailed(Exception):
+    """Apply's writes failed part-way; carries what the drive holds afterwards"""
+
+    def __init__(
+        self, error: Exception, identity: Optional[Identity], mismatches: List[str]
+    ) -> None:
+        text = str(error)
+        if mismatches:
+            text = tr("tilt.apply_partial", error=text, registers="\n".join(mismatches))
+        super().__init__(text)
+        self.identity = identity
+
+
+def refuse_outside_stroke(service: ServoService) -> None:
+    """Raise MotionRefused unless T5 reads inside its stroke ± MOTION_MARGIN (worker lanes only)"""
+    config = service.get_axis_config(T5)
+    low, high = config.stroke_min - MOTION_MARGIN, config.stroke_max + MOTION_MARGIN
+    angle = service.get_position(T5)  # the scale moves use; Apply made the drive's match it
+    if not low <= angle <= high:
+        raise MotionRefused(
+            tr("tilt.refuse_outside_motion", angle=f"{angle:.2f}", low=f"{low:g}", high=f"{high:g}")
+        )
 
 
 class TiltController(QObject):
@@ -102,6 +152,7 @@ class TiltController(QObject):
         self._moving = False  # a jog started and not yet confirmed stopped
         self._motion_pending = 0  # urgent motion tasks submitted, not yet finished
         self._stop_confirmed: Optional[bool] = None  # result of the last stop_and_drain()
+        self._disconnect_pending = False  # address changed: close once urgent tasks have finished
         self._scanner = PortScanner()
         self._runner = DriveRunner(self)
         self._runner.busy_changed.connect(self.busy_changed.emit)
@@ -153,6 +204,11 @@ class TiltController(QObject):
     @property
     def applied(self) -> Optional[str]:
         return self._applied
+
+    @property
+    def applied_config(self) -> Optional[AxisConfig]:
+        """What the Apply behind the open motion lock wrote (None while motion is locked)"""
+        return self._applied_config
 
     @property
     def identity(self) -> Optional[Identity]:
@@ -304,11 +360,25 @@ class TiltController(QObject):
     def _release(self) -> None:
         """End the hold of a drain: accept work and poll again"""
         self._set_draining(False)
-        if self.is_connected and not self._closing:
+        self._resume_polling()
+
+    def _resume_polling(self) -> None:
+        if self.is_connected and not self._closing and not self._draining:
             self._poll_timer.start(self.POLL_INTERVAL_MS)
+
+    def _disconnect_after_motion(self) -> None:
+        """
+        Close the port now, or once the urgent tasks still running have finished
+        (Disable and Reset alarm stay available while a drain holds the controller)
+        """
+        if self._motion_pending:
+            self._disconnect_pending = True
+        elif self.is_connected:
+            self._disconnect_now()
 
     def _disconnect_now(self) -> None:
         """Close the port, then publish that (closed first, so no slot finds it open)"""
+        self._disconnect_pending = False
         self._poll_timer.stop()
         try:
             self._require_service().disconnect()
@@ -339,8 +409,20 @@ class TiltController(QObject):
                 raise ApplyRefused(refusal)
             if not is_stationary(motor):  # by position: 606Ch = 0 below 1 rpm (rule 5)
                 raise ApplyRefused(tr("tilt.refuse_moving"))
-            service.initialize_motor_parameters(T5, verbose=False, config=config)
-            return read_identity(motor), readback_mismatches(motor, apply_checks(config))
+            try:
+                service.initialize_motor_parameters(T5, verbose=False, config=config)
+                return read_identity(motor), readback_mismatches(motor, apply_checks(config))
+            except Exception as error:
+                # Part of it may have been written (608Fh first): name what differs now
+                # and re-read the scale, as far as the drive still answers (rule 6)
+                identity: Optional[Identity] = None
+                mismatches: List[str] = []
+                try:
+                    identity = read_identity(motor)
+                    mismatches = readback_mismatches(motor, apply_checks(config))
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"Read-back after the failed Apply failed too: {e}")
+                raise ApplyFailed(error, identity, mismatches) from error
 
         def applied(result: Tuple[Identity, List[str]]) -> None:
             identity, mismatches = result
@@ -354,7 +436,12 @@ class TiltController(QObject):
             self._set_applied("final" if final else "open")
             self.notice.emit("info", tr("tilt.applied_final" if final else "tilt.applied_open"))
 
-        return self._runner.run(apply, applied, lambda e: self._report(tr("tilt.apply_failed"), e))
+        def failed(error: Exception) -> None:
+            if isinstance(error, ApplyFailed) and error.identity is not None:
+                self._set_identity(error.identity)  # the scale the drive holds now
+            self._report(tr("tilt.apply_failed"), error)
+
+        return self._runner.run(apply, applied, failed)
 
     def change_address(self) -> bool:
         """
@@ -393,8 +480,9 @@ class TiltController(QObject):
 
         def changed(_: object) -> None:
             self.notice.emit("info", tr("tilt.address_changed", address=T5_ADDRESS))
-            if self.is_connected:  # every lane was drained before, and nothing queued since
-                self._disconnect_now()
+            # Every lane was drained before; since then only Disable and Reset alarm
+            # (urgent lane) may have been queued, and the port stays open for them
+            self._disconnect_after_motion()
 
         def failed(error: Exception) -> None:
             self.resume()
@@ -406,7 +494,11 @@ class TiltController(QObject):
         return True
 
     def save(self) -> bool:
-        """Disable if enabled (the window asks first), then save to flash"""
+        """
+        Disable if enabled (the window asks first), then save to flash. Polling
+        pauses meanwhile: the drive may not answer while it writes its flash,
+        which is not a lost connection.
+        """
         if not self._config_allowed():
             return False
         service = self._require_service()
@@ -417,11 +509,19 @@ class TiltController(QObject):
                 motor.disable()
             motor.save_parameters()
 
-        return self._runner.run(
-            save,
-            lambda _: self.notice.emit("info", tr("msg.saved")),
-            lambda e: self._report(tr("msg.save_failed"), e),
-        )
+        def saved(_: object) -> None:
+            self._resume_polling()
+            self.notice.emit("info", tr("msg.saved"))
+
+        def failed(error: Exception) -> None:
+            self._resume_polling()
+            self._report(tr("msg.save_failed"), error)
+
+        self._poll_timer.stop()
+        if not self._runner.run(save, saved, failed):
+            self._resume_polling()
+            return False
+        return True
 
     def set_zero(self) -> bool:
         """Method 35 after the library's checks; the drive stays enabled (spec 10, rule 9)"""
@@ -447,12 +547,16 @@ class TiltController(QObject):
         return self._command(lambda: service.enable(T5), tr("msg.enable_failed"))
 
     def move_to(self, degrees: float, speed: float) -> bool:
+        """Refused (in the worker) unless the axis reads inside the stroke ± MOTION_MARGIN"""
         if not self._motion_allowed():
             return False
         service = self._require_service()
-        return self._command(
-            lambda: service.move_to(degrees, speed, axis=T5), tr("msg.move_failed")
-        )
+
+        def move() -> None:
+            refuse_outside_stroke(service)
+            service.move_to(degrees, speed, axis=T5)
+
+        return self._command(move, tr("msg.move_failed"))
 
     def move_by(self, degrees: float, speed: float) -> bool:
         if not self._motion_allowed():
@@ -463,24 +567,40 @@ class TiltController(QObject):
         )
 
     def jog_start(self, speed: float) -> bool:
-        """Jog toward a stroke end; motion stays active until a stop is confirmed"""
+        """
+        Jog toward a stroke end; motion stays active until a stop is confirmed.
+        Refused (in the worker) unless the axis reads inside the stroke ± MOTION_MARGIN.
+        """
         if not self._motion_allowed():
             return False
         service = self._require_service()
+        was_moving = self._moving
         self._set_moving(True)
-        self._submit_motion(
-            lambda: service.jog(speed, axis=T5),
-            lambda _: None,
-            lambda e: self._report(tr("msg.jog_failed"), e),
-        )
+
+        def jog() -> None:
+            refuse_outside_stroke(service)
+            service.jog(speed, axis=T5)
+
+        def failed(error: Exception) -> None:
+            if isinstance(error, MotionRefused) and not was_moving:
+                self._set_moving(False)  # nothing was sent, and no earlier jog is unconfirmed
+            self._report(tr("msg.jog_failed"), error)
+
+        self._submit_motion(jog, lambda _: None, failed)
         return True
 
     def jog_stop(self) -> None:
         self.stop()
 
     def stop(self) -> None:
-        """Halt and confirm standstill; always available while connected"""
-        if not self.is_connected or self._closing or self._draining:
+        """
+        Halt and confirm standstill; always available while connected. While a
+        drain holds the controller the drain itself halts the axis: Stop says so.
+        """
+        if not self.is_connected or self._closing:
+            return
+        if self._draining:
+            self.notice.emit("info", tr("tilt.stop_draining"))
             return
         self._submit_motion(
             self._halt_task(self._require_service()),
@@ -489,8 +609,11 @@ class TiltController(QObject):
         )
 
     def disable(self) -> None:
-        """Always available while connected; urgent lane, so never behind a command"""
-        if not self.is_connected or self._closing or self._draining:
+        """
+        Always available while connected, also while a drain holds the controller
+        (spec 10, rule 8); urgent lane, so never behind a command
+        """
+        if not self.is_connected or self._closing:
             return
         service = self._require_service()
         self._submit_motion(
@@ -500,8 +623,12 @@ class TiltController(QObject):
         )
 
     def reset_alarm(self) -> None:
-        """Bring the drive to a disabled state, then reset_alarm(); the result goes to the log"""
-        if not self.is_connected or self._closing or self._draining:
+        """
+        Bring the drive to a disabled state, then reset_alarm(); the result goes to
+        the log (to the status bar while a drain holds the controller and Record
+        is refused). Always available while connected, like disable().
+        """
+        if not self.is_connected or self._closing:
             return
         service = self._require_service()
 
@@ -517,7 +644,9 @@ class TiltController(QObject):
         def done(result: Tuple[int, int]) -> None:
             self._set_moving(False)
             status_word, code = result
-            self.record(tr("tilt.reset_note", status=f"0x{status_word:04X}", code=f"0x{code:04X}"))
+            note = tr("tilt.reset_note", status=f"0x{status_word:04X}", code=f"0x{code:04X}")
+            if not self.record(note):
+                self.notice.emit("info", note)
 
         self._submit_motion(reset, done, lambda e: self._report(tr("tilt.reset_failed"), e))
 
@@ -551,8 +680,12 @@ class TiltController(QObject):
         Write one register while the axis is at rest, read it back, re-run the
         Apply check (drive limits and CHANGED_BY_MOTION excluded). Motion
         permission is revoked first and restored only if all of that succeeds.
+        Refused for MOTION_REGISTERS, which could start motion past the lock.
         """
         if not self._config_allowed():
+            return False
+        if MOTION_REGISTERS.intersection(range(address, address + size)):
+            self.notice.emit("error", tr("tilt.raw_motion_refused", address=f"0x{address:04X}"))
             return False
         service = self._require_service()
         prior, prior_config = self._applied, self._applied_config
@@ -664,14 +797,23 @@ class TiltController(QObject):
             self._motion_pending -= 1
             on_done(result)
             self.motion_changed.emit(self.motion_active)
+            self._finish_pending_disconnect()
 
         def failed(error: Exception) -> None:
             self._motion_pending -= 1
             on_error(error)
             self.motion_changed.emit(self.motion_active)
+            self._finish_pending_disconnect()
 
         self._runner.run_urgent(task, done, failed)
         self.motion_changed.emit(True)  # after queueing: a slot run by it finds the task queued
+
+    def _finish_pending_disconnect(self) -> None:
+        """The disconnect _disconnect_after_motion() put off, once no urgent task is left"""
+        if self._disconnect_pending and not self._motion_pending:
+            self._disconnect_pending = False
+            if self.is_connected:
+                self._disconnect_now()
 
     def _set_moving(self, moving: bool) -> None:
         if moving != self._moving:

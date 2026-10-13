@@ -9,13 +9,20 @@ from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
 from servo_gui import i18n
 from servo_gui.i18n import tr
-from servo_gui.tilt_model import T5_ADDRESS
+from servo_gui.tilt_model import T5_ADDRESS, Reading
 from servo_gui.tilt_window import TiltWindow
+from servo_service import DriveState
 from servo_service.motor_control.registers import Registers as R
 
 from .tilt_bench import NEW_MOTOR
 
 pytestmark = pytest.mark.usefixtures("qapp")
+
+INT32_MIN, INT32_MAX = -(2**31), 2**31 - 1
+
+
+def reading(position: int) -> Reading:
+    return Reading(0x0040, DriveState.SWITCH_ON_DISABLED, 0, position, position, 0, 24.0)
 
 
 def make_window(qtbot, bench) -> TiltWindow:
@@ -78,7 +85,85 @@ def test_bad_raw_input_is_reported_without_writing(qtbot, bench, dialogs) -> Non
     w.raw_value.setText("70000")
     w.raw_write_btn.click()
     qtbot.waitUntil(lambda: len([d for d in dialogs if d[0] == "warning"]) >= 2, timeout=5000)
+    assert dialogs[-1] == ("warning", tr("regs.out_of_range"))  # the window's own check
     assert R.POLARITY.address not in bench.writes()
+
+
+def test_raw_value_is_checked_before_the_lock_is_touched(
+    qtbot, bench, dialogs, monkeypatch
+) -> None:
+    w = make_window(qtbot, bench)
+    bench.connect()
+    bench.apply()
+    sent = []
+    monkeypatch.setattr(bench.c, "write_register", lambda *args: sent.append(args) or True)
+    w.raw_address.setText("012F")
+    out_of_range = (
+        (0, "65536"),
+        (0, "-32769"),
+        (0, "0x10000"),
+        (1, "4294967296"),
+        (1, "-2147483649"),
+    )
+    for index, text in out_of_range:
+        w.raw_size.setCurrentIndex(index)  # 0: 16-bit, 1: 32-bit
+        w.raw_value.setText(text)
+        w.raw_write_btn.click()
+        assert dialogs[-1] == ("warning", tr("regs.out_of_range")), text
+    assert sent == []
+    assert bench.c.applied == "open"  # a typo does not revoke motion permission
+    accepted = (
+        (0, "0080", 80),  # leading zeros: still decimal
+        (0, "0x0080", 0x80),
+        (0, "-32768", -32768),
+        (0, "0xFFFF", 0xFFFF),
+        (1, "-2147483648", INT32_MIN),
+        (1, "0xFFFFFFFF", 0xFFFFFFFF),
+    )
+    for index, text, value in accepted:
+        w.raw_size.setCurrentIndex(index)
+        w.raw_value.setText(text)
+        w.raw_write_btn.click()
+        assert sent[-1] == (0x012F, index + 1, value), text
+    assert len(sent) == len(accepted)
+
+
+def test_a_changed_607d_is_flagged(qtbot, bench, dialogs) -> None:
+    # spec 10, rule 7: 607Dh is left out of the re-check after a raw write, and flagged instead
+    w = make_window(qtbot, bench)
+    bench.connect()
+    bench.apply()  # open limits: 607Dh holds the INT32 extremes
+    assert "⚠" not in w.identity["limits"].text()
+    assert bench.c.write_register(R.SOFTWARE_LIMIT_MAX.address, 2, 3641)  # +10 degrees
+    bench.idle()
+    assert bench.c.applied == "open"
+    assert w.identity["limits"].text() == f"{INT32_MIN} … 3641 ⚠"
+    warning = tr(
+        "tilt.warn_limits",
+        actual=f"{INT32_MIN} … 3641",
+        expected=f"{INT32_MIN} … {INT32_MAX}",
+    )
+    assert warning in w.warnings.text().split("\n")
+    bench.apply()  # Apply writes 607Dh again
+    assert w.identity["limits"].text() == f"{INT32_MIN} … {INT32_MAX}"
+    assert warning not in w.warnings.text()
+
+
+def test_speed_restarts_after_a_new_scale_or_zero(qtbot, bench, monkeypatch) -> None:
+    w = make_window(qtbot, bench)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)  # no Save
+    bench.connect()
+    c = bench.c
+    c.reading_updated.emit(reading(72818))
+    c.zero_set.emit()  # 6064h jumps to 0: not motion
+    c.reading_updated.emit(reading(0))
+    assert w.values["speed"].text() == "—"
+    c.reading_updated.emit(reading(1000))
+    c.identity_read.emit(c.identity)  # after Apply or a raw write: maybe another scale
+    c.reading_updated.emit(reading(0))
+    assert w.values["speed"].text() == "—"
+    c.reading_updated.emit(reading(0))
+    assert w.values["speed"].text() == "+0.00 °/s"
 
 
 def test_export_failure_is_reported(qtbot, bench, dialogs, monkeypatch, tmp_path) -> None:
@@ -189,9 +274,12 @@ def test_draining_disables_disconnect_and_the_commands(qtbot, bench, dialogs) ->
     bench.connect()
     bench.apply()
     qtbot.waitUntil(lambda: w.enable_btn.isEnabled(), timeout=3000)
+    assert bench.c.record("before")
+    qtbot.waitUntil(lambda: w.export_btn.isEnabled(), timeout=5000)
     assert bench.c.stop_and_drain()  # holds the controller until resume()
     assert bench.c.draining
     held = (
+        w.export_btn,  # its modal file dialog would stall a drain
         w.disconnect_btn,
         w.apply_open_btn,
         w.apply_final_btn,
@@ -208,10 +296,10 @@ def test_draining_disables_disconnect_and_the_commands(qtbot, bench, dialogs) ->
         w.record_btn,
     )
     assert [b.text() for b in held if b.isEnabled()] == []
-    assert w.stop_btn.isEnabled()
+    assert w.stop_btn.isEnabled() and w.disable_btn.isEnabled() and w.reset_btn.isEnabled()
     bench.c.resume()  # draining_changed alone re-enables them, before any poll
     assert w.disconnect_btn.isEnabled() and w.apply_open_btn.isEnabled()
-    assert w.enable_btn.isEnabled() and w.record_btn.isEnabled()
+    assert w.enable_btn.isEnabled() and w.record_btn.isEnabled() and w.export_btn.isEnabled()
 
 
 def test_errors_while_draining_go_to_the_status_bar(qtbot, bench, dialogs, monkeypatch) -> None:
