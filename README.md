@@ -32,7 +32,7 @@ on every connect and axis switch.
 | Z4 (ISS instrument) | 4 | PMMP4010D-485-OHEB-D04 | 131072 (17-bit) | 10 mm | 0–65 mm | DO1 | 18 (positive limit, homes up) | 0x80 |
 | Y2 (XYG321-A) | 2 | CFG5 | 131072 (17-bit) | 10 mm | 0.5–109 mm | — | 18 (origin switch) | 0x80 |
 | Z3 (XYG321-A) | 3 | CFG4 | 131072 (17-bit) | 10 mm | 0–58.5 mm | — | 18 (top switch) | 0x80 |
-| X1 (XYG321-A) | 1 | PSMP (48 V, 200 W) | 262144 | 20 mm | 0–200 mm | — | 18 (origin switch) | 0x80 |
+| X1 (XYG321-A) | 1 | PSMP (48 V, 200 W) | 131072 (17-bit) | 20 mm | 0.5–200 mm | — | 18 (origin switch) | 0x80 |
 
 Every axis reads 0 at its origin switch, with positions increasing away from it
 (Z axes: 0 at the top, positive downward). Default bus settings:

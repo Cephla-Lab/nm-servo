@@ -199,7 +199,7 @@ class TestDefaultConfigs:
         config = get_axis_config(AxisName.X1)
 
         assert config.slave_id == 1
-        assert config.encoder_resolution == 262144  # as saved in the drive
+        assert config.encoder_resolution == 131072  # as saved in the drive
         assert config.ball_screw_lead == 20.0
         assert config.stroke_max == 200.0
         assert (config.di1_function, config.di1_logic) == (15, 0)
