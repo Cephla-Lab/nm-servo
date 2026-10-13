@@ -18,7 +18,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from servo_service import AxisStatus, DriveState, OperationMode
+from servo_service import AxisName, AxisStatus, DriveState, OperationMode
 
 from ..controller import DriveController
 from ..fault_codes import describe_fault
@@ -100,6 +100,7 @@ class StatusPanel(QGroupBox):
             ("error", tr("status.error"), ""),
             ("status_word", tr("status.status_word"), ""),
         ]
+        self._units: Dict[str, QLabel] = {}
         for row, (key, title, unit) in enumerate(rows):
             grid.addWidget(QLabel(title), row, 0)
             value = QLabel("--")
@@ -107,7 +108,9 @@ class StatusPanel(QGroupBox):
             value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
             grid.addWidget(value, row, 1)
-            grid.addWidget(QLabel(unit), row, 2)
+            unit_label = QLabel(unit)
+            grid.addWidget(unit_label, row, 2)
+            self._units[key] = unit_label
             self._values[key] = value
         self._values["error"].setWordWrap(True)
         layout.addLayout(grid)
@@ -137,7 +140,14 @@ class StatusPanel(QGroupBox):
         self._c.connected_changed.connect(self._on_connection)
         self._c.busy_changed.connect(self._on_connection)
         self._c.axis_changed.connect(self._clear)
+        self._c.axis_changed.connect(self._show_units)
+        self._show_units()
         self._on_connection()
+
+    def _show_units(self, axis: Optional[AxisName] = None) -> None:
+        unit = self._c.axis_config(axis).unit
+        self._units["position"].setText(unit)
+        self._units["velocity"].setText(f"{unit}/s")
 
     def _on_connection(self, *_args: object) -> None:
         self._clear_fault_btn.setEnabled(self._c.is_connected and not self._c.busy)

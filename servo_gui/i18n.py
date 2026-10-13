@@ -81,7 +81,7 @@ STRINGS: Dict[str, str] = {
     "sim.offline": "Current axis stops responding",
     "conn.select_port": "Select or type a serial port.",
     "conn.axis": "Axis",
-    "conn.axis_info": "Slave {slave} · {model} · stroke {lo}-{hi} mm",
+    "conn.axis_info": "Slave {slave} · {model} · stroke {lo}-{hi} {unit}",
     "conn.brake": "brake",
     # Status
     "status.title": "Status",
@@ -128,6 +128,10 @@ STRINGS: Dict[str, str] = {
     "motion.home_confirm": "Home axis {axis}? It will move.",
     "motion.set_home": "Current position as home",
     "motion.set_home_confirm": "Make the current position of axis {axis} the origin?",
+    "motion.set_zero_confirm": (
+        "Set the current angle of axis {axis} as 0°?\n"
+        "Level the plate first, then save the parameters (Registers › Save to flash)."
+    ),
     "motion.fault_reset": "Fault reset",
     "motion.profile": "Motion profile",
     "motion.velocity": "Velocity",
