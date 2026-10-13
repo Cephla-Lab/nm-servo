@@ -272,7 +272,7 @@ STRINGS: Dict[str, str] = {
     "tilt.change_address_confirm": (
         "Change the address of the drive at {address} to {new}?\n\n"
         "It reads 608Fh = {resolution} and a {bits}-bit encoder. A new STM28 reads 10000; "
-        "X1 on the stage bus reads 262144.\n"
+        "X1 and the other stage axes read 131072.\n"
         "The drive saves the new address; power-cycle it, then connect at {new}."
     ),
     "tilt.apply_open": "Apply, open limits",

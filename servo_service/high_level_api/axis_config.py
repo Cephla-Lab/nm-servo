@@ -343,8 +343,11 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         has_brake=False,
         ball_screw_lead=10.0,
         max_velocity=500.0,
-        stroke_min=0,
-        stroke_max=102,
+        # Measured 2026-10-12: the origin switch closes at -0.012 mm (0 is its edge,
+        # as on X1) and the far switch at +110.20 mm after homing. Homing leaves
+        # the axis at about +0.18 mm, below stroke_min.
+        stroke_min=0.5,
+        stroke_max=109.0,
         positioning_accuracy=0.015,
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
@@ -380,7 +383,10 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         has_brake=False,  # vertical, held by lead-screw friction when unpowered
         ball_screw_lead=10.0,
         max_velocity=500.0,
-        stroke_min=0.0,
+        # The upper switch stops the axis at -0.018 to 0.000 mm after homing
+        # (measured 2026-10-12): 0 is its edge, as on X1 and Y2. Homing leaves the
+        # axis at +0.01 to +0.24 mm, below this.
+        stroke_min=0.5,
         stroke_max=58.5,  # lower switch closes at +59.7 mm after homing; stay clear of it
         positioning_accuracy=0.01,
         repeat_accuracy=0.005,
@@ -425,12 +431,14 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
         max_payload_vertical=15.0,
-        # Saved in the drive (2026-10-12). 17-bit encoder (the drive's 2000h:19h
-        # reads 18); with the 20 mm lead this is 13107.2 units/mm, as on Y2/Z3.
-        # At the factory 10000 the drive ran slow moves at the wrong speed
-        # (1 mm/s as 2 mm/s) and unevenly. Matches the drive, so connecting never
-        # changes 608Fh (a change rescales and corrupts the position reading).
-        encoder_resolution=262144,
+        # Saved in the drive (2026-10-12): the 17-bit encoder's 2^17, as the PSMP
+        # manual and NiMotion's guide give (the drive's 2000h:19h reads 18; 262144
+        # was used first). With the 20 mm lead this is 6553.6 units/mm. Whatever
+        # 608Fh is, this drive tracks 10000 counts/rev inside (2 µm steps). At the
+        # factory 10000 it ran slow moves at the wrong speed (1 mm/s as 2 mm/s) and
+        # unevenly. Matches the drive, so connecting never changes 608Fh (a change
+        # rescales and corrupts the position reading).
+        encoder_resolution=131072,
         driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
         default_velocity=100.0,
         default_acceleration=500.0,

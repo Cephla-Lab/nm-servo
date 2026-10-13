@@ -196,13 +196,15 @@ class TestDefaultConfigs:
         assert config.slave_id == 2
         assert config.model == "CFG5"
         assert config.motor_power == 100
+        # inside the switches: origin at -0.012 mm, far at +110.20 mm
+        assert (config.stroke_min, config.stroke_max) == (0.5, 109.0)
 
     def test_x_axis_config(self) -> None:
         """X1: limit switches on DI1 (far) / DI2 (origin), 0 at the origin"""
         config = get_axis_config(AxisName.X1)
 
         assert config.slave_id == 1
-        assert config.encoder_resolution == 262144  # as saved in the drive
+        assert config.encoder_resolution == 131072  # as saved in the drive
         assert config.ball_screw_lead == 20.0
         assert config.stroke_max == 200.0
         assert (config.di1_function, config.di1_logic) == (15, 0)
@@ -219,6 +221,8 @@ class TestDefaultConfigs:
         assert config.slave_id == 3
         assert config.model == "CFG4"
         assert config.has_brake is False  # held by lead-screw friction
+        # inside the switches: upper at -0.018..0.000 mm, lower at +59.7 mm
+        assert (config.stroke_min, config.stroke_max) == (0.5, 58.5)
 
 
 class TestT5:
