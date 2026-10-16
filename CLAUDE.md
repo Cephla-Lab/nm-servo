@@ -81,7 +81,7 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 | Y2 | 2 | CFG5 | 131072 (17-bit) | 10mm | 0.5-109mm | No | Method 18 | **0x80** |
 | Z3 | 3 | CFG4 | 131072 (17-bit) | 10mm | 0.5-58.5mm | No | Method 18 | **0x80** |
 | X1 | 1 | PSMP (48 V, 200 W) | 131072 (motor: 10000/rev) | 20mm | 0.5-200mm | No | Method 18 | **0x80** |
-| T5 | 5 | STM2851 stepper | 131072 (17-bit, provisional) | direct drive, 360°/rev | −5…+30° | No | none (zero: method 35) | 0x80 (bench 2026-10) |
+| T5 | 5 | STM2851 stepper | 131072 (17-bit, provisional) | direct drive, 360°/rev | −80…+5° | No | none (zero: method 35) | 0x00 (bench 2026-10-16) |
 
 **Polarity (607Eh):** All four axes use 0x80 (position inverted) with homing method 18 onto the origin-end switch (the positive limit; DI3 on Z4/Y2/Z3, DI2 on X1), so the origin reads 0 and positions increase toward the far end. Homing is not affected by polarity (B06 §4.3), and neither is the actual-velocity reading 606Ch: with 0x80 it reads in the motor's direction, so `AxisConfig.rpm_to_mm_s` flips its sign. Y2 previously used method 17 with 0xC0, which per B06 homes onto the far switch with this wiring.
 
@@ -103,7 +103,10 @@ refused while the DI1 home-switch function reads active). DI1 = 31 only so the
 drive accepts homing mode. Ships at address 1 like X1; commissioned to 5 with
 `python -m servo_gui.tilt`, which connects read-only and locks motion until
 Apply reads back. Alarms 0x8613/0x8614 pause and lock without Fault:
-`Motor.reset_alarm()`. Open bench questions and the RP2040 register sequence:
+`Motor.reset_alarm()`. Tilting reads negative, and 607Eh 0x80 does not mirror
+the angle on this drive (it shifted it by about 4.5°; bench 2026-10-16), so T5
+keeps 0x00 with stroke −80…+5° and drive limits −82…+7°; the plate-tilter app
+shows the negative (−5…+80°). Open bench questions and the RP2040 register sequence:
 `docs/t5-tilt-bringup.md`.
 
 **Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch. The motion limits (607Fh from `max_velocity`, 60C5h / 60C6h from `max_acceleration`) and the profile (6081h, 6083h-6085h) are read back after writing; a drive that keeps a different value fails connect / the axis switch with a MotorError.

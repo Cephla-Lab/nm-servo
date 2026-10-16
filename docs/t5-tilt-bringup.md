@@ -26,7 +26,7 @@ over. Design: AI-docs `nm-servo/in-progress/2026-10-12-t5-tilt-axis-design.md`.
   the status bar, because that procedure halts the axis itself. Reset alarm =
   Disable, then control word 0x0000 → 0x0080 → 0x0000 (B03 8.3); it clears
   0x8613/0x8614, which pause and lock the axis without the Fault state.
-- **Move to, Move by and jog** start only from an angle inside −7…+32° (the
+- **Move to, Move by and jog** start only from an angle inside −82…+7° (the
   stroke ±2°, whatever the drive limits): before the zero is set the angle can
   read anything, and a move from there would sweep the holder across the unused
   arc. Set zero stays available.
@@ -78,12 +78,16 @@ enabling or re-zeroing), then **Apply again** before any motion. Record each ste
    measured angle.
 5. **Zero, before any attached motion.** Level the plate. Set zero here. Record:
    which of 6063h/6064h became 0? Disable, Save, power-cycle; read before enabling.
-6. **Direction, slowly.** Enable; Move by +2° at 2 °/s. Wrong way: Disable, flip
-   `driver_polarity` (0x00 ↔ 0x80) in the T5 config (`axis_config.py`), restart the
-   window, reconnect, Apply (open limits), set the zero again. (The first bench,
-   2026-10, found 0x00 reversed; the config now holds 0x80.)
-7. **Final limits.** With the angle inside −7…+32°: Apply, final limits;
-   power-cycle; Apply again; move to −5° and +30°.
+6. **Direction, slowly.** Enable; Move by −2° at 2 °/s: the holder tilts toward
+   the tilt side (the tilt reads negative on this drive; the plate-tilter app
+   shows the negative). Do not reverse it with `driver_polarity`: on the STM2851,
+   0x80 shifted the angle by about 4.5° instead of mirroring it, and a move under
+   it ended in 0x8613 (bench 2026-10-16). T5 keeps 0x00.
+7. **Final limits.** With the angle inside −82…+7°: Apply, final limits;
+   power-cycle; Apply again; move to +5° and −80°.
+
+   Steps 8-10 were written for the first range (−5…+30°, tilt positive): take the
+   negative of each angle, and in step 10 use the lower limit 607Dh:01h (0x03EF).
    7b. **Supply margin.** Read 2001h:10h. If within 1 V of 22.8 V (the tilter's
    worst case), choose a model-appropriate threshold with protection kept on;
    Disable, write it, read back, Save, power-cycle, read again. Verify under load
@@ -129,12 +133,12 @@ with the drive disabled; it reads 1 once the save succeeded.
 | 9 | 6085h quick stop | 0x0400 | 145635 (400 °/s²) |
 | 10 | 2005h:1Ch homing timeout | 0x012E | 60000 |
 | 11 | 2007h:13h / :15h | 0x0170 / 0x0172 | 300 / 500 |
-| 12 | 607Eh polarity | 0x03F3 | 0x80 |
+| 12 | 607Eh polarity | 0x03F3 | 0x00 |
 | 13 | DI1 function / logic | 0x00D5 / 0x00D6 | 31 / 0 |
 | 14 | DI2, DI3 function / logic | 0x00D7–0x00DA | 0 / 0 |
 | 15 | 2005h:18h restore | 0x012A | 1 (after step 9) |
 | 16 | 2005h:1Dh cut | 0x012F | (from step 9) |
-| 17 | 607Dh:01h / :02h | 0x03EF / 0x03F1 | −2548 / 11650 |
+| 17 | 607Dh:01h / :02h | 0x03EF / 0x03F1 | −29855 / 2548 |
 
 ## Commissioning writes (once per motor, saved in the drive)
 

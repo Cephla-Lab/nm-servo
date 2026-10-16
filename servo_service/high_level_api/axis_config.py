@@ -467,18 +467,22 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         unit="°",
         ball_screw_lead=360.0,  # direct drive: one motor turn is 360° of tilt
         max_velocity=90.0,  # 15 rpm
-        stroke_min=-5.0,
-        stroke_max=30.0,
+        # Tilting toward the tilt side reads negative on this drive (bench
+        # 2026-10-16): the plate tilter's -5 ... +80 deg is -80 ... +5 here
+        stroke_min=-80.0,
+        stroke_max=5.0,
         positioning_accuracy=0.05,  # placeholders, unmeasured
         repeat_accuracy=0.02,
         max_payload_horizontal=0.0,  # not a load-rated stage
         max_payload_vertical=0.0,
         # Provisional: 17-bit per the STM28 manual; read 2000h:19h on the motor first.
         # encoder_resolution and driver_polarity are written on every connect, so
-        # changing either after the zero is set rescales or mirrors the angle:
+        # changing either after the zero is set rescales or shifts the angle:
         # set the zero again after changing them.
         encoder_resolution=131072,
-        driver_polarity=0x80,  # bench 2026-10: 0x00 tilted the wrong way
+        # 0x80 does not reverse the angle on the STM2851: it shifted the reading
+        # by about 4.5 deg, and a move under it ended in 0x8613 (bench 2026-10-16)
+        driver_polarity=0x00,
         default_velocity=20.0,
         default_acceleration=100.0,
         default_deceleration=100.0,
@@ -504,8 +508,8 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         # settled the cut point's units (spec Q4); until then the drive keeps its own.
         position_restore_mode=None,
         restore_blocking_position=None,
-        drive_limit_min=-7.0,  # 2° outside the stroke; subject to spec Q5
-        drive_limit_max=32.0,
+        drive_limit_min=-82.0,  # 2° outside the stroke; subject to spec Q5
+        drive_limit_max=7.0,
     ),
 }
 
