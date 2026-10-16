@@ -78,9 +78,10 @@ enabling or re-zeroing), then **Apply again** before any motion. Record each ste
    measured angle.
 5. **Zero, before any attached motion.** Level the plate. Set zero here. Record:
    which of 6063h/6064h became 0? Disable, Save, power-cycle; read before enabling.
-6. **Direction, slowly.** Enable; Move by +2° at 2 °/s. Wrong way: Disable, set
-   `driver_polarity` = 0x80 in the T5 config (`axis_config.py`), restart the
-   window, reconnect, Apply (open limits), set the zero again.
+6. **Direction, slowly.** Enable; Move by +2° at 2 °/s. Wrong way: Disable, flip
+   `driver_polarity` (0x00 ↔ 0x80) in the T5 config (`axis_config.py`), restart the
+   window, reconnect, Apply (open limits), set the zero again. (The first bench,
+   2026-10, found 0x00 reversed; the config now holds 0x80.)
 7. **Final limits.** With the angle inside −7…+32°: Apply, final limits;
    power-cycle; Apply again; move to −5° and +30°.
    7b. **Supply margin.** Read 2001h:10h. If within 1 V of 22.8 V (the tilter's
@@ -128,7 +129,7 @@ with the drive disabled; it reads 1 once the save succeeded.
 | 9 | 6085h quick stop | 0x0400 | 145635 (400 °/s²) |
 | 10 | 2005h:1Ch homing timeout | 0x012E | 60000 |
 | 11 | 2007h:13h / :15h | 0x0170 / 0x0172 | 300 / 500 |
-| 12 | 607Eh polarity | 0x03F3 | 0x00 |
+| 12 | 607Eh polarity | 0x03F3 | 0x80 |
 | 13 | DI1 function / logic | 0x00D5 / 0x00D6 | 31 / 0 |
 | 14 | DI2, DI3 function / logic | 0x00D7–0x00DA | 0 / 0 |
 | 15 | 2005h:18h restore | 0x012A | 1 (after step 9) |
