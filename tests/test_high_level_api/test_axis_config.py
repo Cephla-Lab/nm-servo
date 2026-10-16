@@ -236,7 +236,8 @@ class TestT5:
         assert self.config.pulses_to_mm(131072) == pytest.approx(360.0)
         assert self.config.mm_to_pulses(1.0) == 364
         assert self.config.velocity_mm_to_pulses(20.0) == 7281
-        assert self.config.rpm_to_mm_s(10.0) == pytest.approx(60.0)
+        # polarity 0x80: 606Ch reads in the motor's direction, opposite to the angle
+        assert self.config.rpm_to_mm_s(10.0) == pytest.approx(-60.0)
 
     def test_address_stroke_and_inputs(self) -> None:
         c = self.config
@@ -244,6 +245,7 @@ class TestT5:
         assert (c.stroke_min, c.stroke_max) == (-5.0, 30.0)
         assert c.homing_method is None
         assert c.has_brake is False
+        assert c.driver_polarity == 0x80  # bench 2026-10: 0x00 tilted the wrong way
         assert (c.di1_function, c.di1_logic) == (31, 0)
         assert (c.di2_function, c.di3_function) == (0, 0)
 

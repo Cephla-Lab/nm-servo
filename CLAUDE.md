@@ -81,7 +81,7 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 | Y2 | 2 | CFG5 | 131072 (17-bit) | 10mm | 0.5-109mm | No | Method 18 | **0x80** |
 | Z3 | 3 | CFG4 | 131072 (17-bit) | 10mm | 0.5-58.5mm | No | Method 18 | **0x80** |
 | X1 | 1 | PSMP (48 V, 200 W) | 131072 (17-bit) | 20mm | 0.5-200mm | No | Method 18 | **0x80** |
-| T5 | 5 | STM2851 stepper | 131072 (17-bit, provisional) | direct drive, 360°/rev | −5…+30° | No | none (zero: method 35) | 0x00 (provisional) |
+| T5 | 5 | STM2851 stepper | 131072 (17-bit, provisional) | direct drive, 360°/rev | −5…+30° | No | none (zero: method 35) | 0x80 (bench 2026-10) |
 
 **Polarity (607Eh):** All four axes use 0x80 (position inverted) with homing method 18 onto the origin-end switch (the positive limit; DI3 on Z4/Y2/Z3, DI2 on X1), so the origin reads 0 and positions increase toward the far end. Homing is not affected by polarity (B06 §4.3), and neither is the actual-velocity reading 606Ch: with 0x80 it reads in the motor's direction, so `AxisConfig.rpm_to_mm_s` flips its sign. Y2 previously used method 17 with 0xC0, which per B06 homes onto the far switch with this wiring.
 
