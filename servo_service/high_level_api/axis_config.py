@@ -479,7 +479,7 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         # changing either after the zero is set rescales or mirrors the angle:
         # set the zero again after changing them.
         encoder_resolution=131072,
-        driver_polarity=0x00,  # provisional: decides which way is +tilt
+        driver_polarity=0x80,  # bench 2026-10: 0x00 tilted the wrong way
         default_velocity=20.0,
         default_acceleration=100.0,
         default_deceleration=100.0,

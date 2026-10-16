@@ -10,6 +10,7 @@ import pytest
 from servo_gui import tilt_controller as module
 from servo_gui.i18n import tr
 from servo_gui.tilt_model import T5, T5_ADDRESS
+from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control.registers import Registers as R
 
 from .tilt_bench import NEW_MOTOR
@@ -18,6 +19,7 @@ pytestmark = pytest.mark.usefixtures("qapp")
 
 ENABLED, SWITCHED_ON, SWITCH_ON_DISABLED, QUICK_STOP_ACTIVE = 0x27, 0x23, 0x40, 0x07
 COUNTS_PER_DEGREE = 131072 / 360  # the T5 config's scale, which Apply writes to 608Fh
+OTHER_POLARITY = DEFAULT_AXIS_CONFIGS[T5].driver_polarity ^ 0x80  # not the T5 config's 607Eh
 
 
 def zeroed_and_enabled(bench) -> None:
@@ -151,7 +153,9 @@ def test_apply_refuses_a_drive_whose_position_still_changes(bench, monkeypatch) 
 def test_failed_write_leaves_motion_locked(bench) -> None:
     bench.connect()
     drive = bench.drive()
-    drive.write(R.POLARITY.address, [0x80])  # the drive holds another polarity and refuses 0x00
+    drive.write(
+        R.POLARITY.address, [OTHER_POLARITY]
+    )  # holds another polarity, refuses the config's
     drive.rejected_writes.add(R.POLARITY.address)
     events = []
     bench.c.identity_read.connect(lambda _identity: events.append("identity"))
@@ -195,7 +199,7 @@ def test_raw_write_rechecks_the_lock_except_the_drive_limits(bench) -> None:
     assert bench.c.write_register(R.SOFTWARE_LIMIT_MAX.address, 2, 3641)
     bench.idle()
     assert bench.c.applied == "open"  # revoked during the write, restored after the check
-    assert bench.c.write_register(R.POLARITY.address, 1, 0x80)
+    assert bench.c.write_register(R.POLARITY.address, 1, OTHER_POLARITY)
     bench.idle()
     assert bench.c.applied is None
     assert any("POLARITY" in e for e in bench.errors())
@@ -227,10 +231,10 @@ def test_failed_check_after_a_raw_write_revokes_motion(bench, monkeypatch) -> No
         raise RuntimeError("lost reply after write")
 
     monkeypatch.setattr(module, "read_identity", fail)
-    assert bench.c.write_register(R.POLARITY.address, 1, 0x80)
+    assert bench.c.write_register(R.POLARITY.address, 1, OTHER_POLARITY)
     bench.qtbot.waitUntil(lambda: bool(bench.errors()), timeout=3000)
     bench.idle()
-    assert bench.drive().read(R.POLARITY.address, 1) == [0x80]
+    assert bench.drive().read(R.POLARITY.address, 1) == [OTHER_POLARITY]
     assert bench.c.applied is None
 
 
