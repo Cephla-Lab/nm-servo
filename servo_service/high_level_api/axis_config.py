@@ -431,12 +431,11 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {
         repeat_accuracy=0.005,
         max_payload_horizontal=30.0,
         max_payload_vertical=15.0,
-        # Saved in the drive (2026-10-12): the 17-bit encoder's 2^17, as the PSMP
-        # manual and NiMotion's guide give (the drive's 2000h:19h reads 18; 262144
-        # was used first). With the 20 mm lead this is 6553.6 units/mm. Whatever
-        # 608Fh is, this drive tracks 10000 counts/rev inside (2 µm steps). At the
-        # factory 10000 it ran slow moves at the wrong speed (1 mm/s as 2 mm/s) and
-        # unevenly. Matches the drive, so connecting never changes 608Fh (a change
+        # Saved in the drive (2026-10-12). Not the motor's resolution: the motor has
+        # 10000 pulses/rev (2 µm with the 20 mm lead), and 608Fh only scales the
+        # units. The drive appears to round speeds to 1000 units/s, so the factory
+        # 10000 ran 1 mm/s as 2 mm/s; 131072 (6553.6 units/mm) gives 0.15 mm/s
+        # steps. Matches the drive, so connecting never changes 608Fh (a change
         # rescales and corrupts the position reading).
         encoder_resolution=131072,
         driver_polarity=0x80,  # position reversed: 0 at the origin, positive toward the far end
