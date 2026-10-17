@@ -145,9 +145,9 @@ def test_apply_refusal():
         identity = read_identity(motor)
         reading = read_reading(motor)
         assert apply_refusal(reading, identity, tilt_config(open_limits=True)) is None
-        # At the factory scale (10000/turn) the mid-stroke start reads 163.84 degrees
+        # At the factory scale (10000/turn) the mid-stroke start reads -491.51 degrees
         refusal = apply_refusal(reading, identity, tilt_config())
-        assert refusal is not None and "163.84" in refusal
+        assert refusal is not None and "-491.51" in refusal
         moving = dataclasses.replace(reading, rpm=3)
         assert apply_refusal(moving, identity, tilt_config(open_limits=True)) == tr(
             "tilt.refuse_moving"
@@ -169,8 +169,8 @@ def test_record_row_and_csv():
         row = record_row(
             "12:00:00", "step 1", T5_ADDRESS, read_identity(motor), read_reading(motor), None
         )
-        assert row["6064h"] == 4551 and row["608Fh:01"] == 10000
-        assert row["angle_deg"] == "163.8360"
+        assert row["6064h"] == -13653 and row["608Fh:01"] == 10000  # -37.5 degrees
+        assert row["angle_deg"] == "-491.5080"
         assert row["applied"] == "no"
         stream = io.StringIO()
         write_csv([row], stream)

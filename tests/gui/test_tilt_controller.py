@@ -29,7 +29,8 @@ def zeroed_and_enabled(bench) -> None:
     bench.idle()
 
 
-def jog_until_moving(bench, speed=1.0) -> None:
+def jog_until_moving(bench, speed=-1.0) -> None:
+    # Negative: toward the tilt, 80 degrees of stroke from the zero (+5 the other way)
     start = bench.drive().position()
     assert bench.c.jog_start(speed)
     bench.qtbot.waitUntil(lambda: bench.drive().position() != start, timeout=3000)
@@ -105,16 +106,16 @@ def test_apply_open_then_final_unlocks_motion(bench) -> None:
     bench.apply(final=False)
     assert bench.c.applied == "open"
     assert bench.drive().read(R.SOFTWARE_LIMIT_MAX.address, 2) == [0x7FFF, 0xFFFF]
-    bench.apply(final=True)  # 608Fh is now 131072: the start reads 12.5 degrees
+    bench.apply(final=True)  # 608Fh is now 131072: the start reads -37.5 degrees
     assert bench.c.applied == "final"
     assert not bench.errors()
 
 
 def test_final_limits_are_refused_outside_the_range(bench) -> None:
     bench.connect()
-    bench.apply(final=True)  # factory scale: the start reads 163.84 degrees
+    bench.apply(final=True)  # factory scale: the start reads -491.51 degrees
     assert bench.c.applied is None
-    assert any("163.84" in e for e in bench.errors())
+    assert any("-491.51" in e for e in bench.errors())
     assert bench.writes() == []
 
 
@@ -278,7 +279,7 @@ def test_raw_write_cannot_overlap_an_urgent_jog(bench, monkeypatch) -> None:
         return real_jog(*args, **kwargs)
 
     monkeypatch.setattr(bench.c.service, "jog", slow_jog)
-    assert bench.c.jog_start(1.0)
+    assert bench.c.jog_start(-1.0)
     bench.qtbot.waitUntil(started.is_set, timeout=3000)
     try:
         assert bench.c.motion_active
@@ -307,7 +308,7 @@ def test_configuration_waits_for_a_confirmed_stop(bench) -> None:
 
 def test_moves_and_jogs_from_outside_the_stroke_are_refused(bench) -> None:
     # Open limits skip Apply's angle check; with no zero yet the angle can read anything,
-    # and a move to +10 degrees from +200 would sweep the holder through 190 degrees
+    # and a move to -10 degrees from +200 would sweep the holder through 210 degrees
     bench.connect()
     bench.apply(final=False)
     drive = bench.drive()
@@ -315,14 +316,14 @@ def test_moves_and_jogs_from_outside_the_stroke_are_refused(bench) -> None:
     assert bench.c.enable()
     bench.idle()
     start = drive.position()
-    assert bench.c.move_to(10.0, 90.0)  # the target is inside the stroke, the start is not
+    assert bench.c.move_to(-10.0, 90.0)  # the target is inside the stroke, the start is not
     bench.idle()
-    assert bench.c.move_by(-190.0, 90.0)  # the same sweep, as a relative move
+    assert bench.c.move_by(-210.0, 90.0)  # the same sweep, as a relative move
     bench.idle()
-    assert bench.c.jog_start(-90.0)  # toward -5 degrees
+    assert bench.c.jog_start(-90.0)  # toward -80 degrees
     bench.qtbot.waitUntil(lambda: not bench.c.motion_active, timeout=5000)  # no jog_stop needed
     assert stays_put(bench) and drive.position() == start
-    refusal = tr("tilt.refuse_outside_motion", angle="200.00", low="-7", high="32")
+    refusal = tr("tilt.refuse_outside_motion", angle="200.00", low="-82", high="7")
     assert len([e for e in bench.errors() if refusal in e]) == 3
     bench.notices.clear()
     assert bench.c.set_zero()  # still available: it is how the angle gets inside

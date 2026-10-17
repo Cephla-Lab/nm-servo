@@ -199,7 +199,7 @@ def test_closing_while_jogging_stops_the_axis_before_disconnecting(
         return bench.drive().position()
 
     start = position()
-    assert bench.c.jog_start(1.0)  # slow: about 1.5 s to +30 degrees (time runs 20x)
+    assert bench.c.jog_start(-1.0)  # slow: about 4 s to -80 degrees (time runs 20x)
     qtbot.wait(300)
     assert position() != start
     w.close()
@@ -215,10 +215,10 @@ def test_closing_while_jogging_stops_the_axis_before_disconnecting(
 def test_closing_during_a_move_stops_it(qtbot, bench, dialogs) -> None:
     w = make_window(qtbot, bench)
     bench.connect()
-    bench.apply()  # 608Fh 131072: the start reads 12.5 degrees
+    bench.apply()  # 608Fh 131072: the start reads -37.5 degrees
     assert bench.c.enable()
     bench.idle()
-    assert bench.c.move_to(29.0, 0.5)  # 16.5 degrees at 0.5 deg/s: seconds of real time
+    assert bench.c.move_to(-54.0, 0.5)  # 16.5 degrees at 0.5 deg/s: seconds of real time
     qtbot.wait(300)
     assert bench.c.busy
     w.close()  # asks (dialogs answers Yes), then stops before disconnecting
@@ -227,7 +227,7 @@ def test_closing_during_a_move_stops_it(qtbot, bench, dialogs) -> None:
     stopped_at = bench.drive().position()
     qtbot.wait(300)
     assert bench.drive().position() == stopped_at
-    assert stopped_at < round(28.0 * 131072 / 360)
+    assert stopped_at > round(-53.0 * 131072 / 360)
 
 
 def test_close_asks_when_the_stop_is_not_confirmed(qtbot, bench, monkeypatch) -> None:
@@ -253,7 +253,7 @@ def test_settings_wait_while_jogging(qtbot, bench, monkeypatch) -> None:
     bench.apply()
     assert bench.c.set_zero()
     bench.idle()
-    assert bench.c.jog_start(1.0)
+    assert bench.c.jog_start(-1.0)
     assert not w.raw_write_btn.isEnabled() and not w.apply_open_btn.isEnabled()
     bench.c.jog_stop()
     qtbot.waitUntil(lambda: w.raw_write_btn.isEnabled(), timeout=5000)

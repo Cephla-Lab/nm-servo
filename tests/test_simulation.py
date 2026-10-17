@@ -550,16 +550,16 @@ def test_t5_zeroes_and_tilts():
     service.current_axis = AxisName.T5
     service.connect()
     try:
-        assert service.get_motor().read_software_limits() == (-2548, 11650)
+        assert service.get_motor().read_software_limits() == (-29855, 2548)
         service.enable()
         service.set_home_position()
         assert service.get_position() == 0
-        service.move_to(30.0, velocity_mm_s=90.0)
-        assert service.get_position() == pytest.approx(30.0, abs=0.01)
-        service.move_to(-5.0, velocity_mm_s=90.0)
-        assert service.get_position() == pytest.approx(-5.0, abs=0.01)
+        service.move_to(-80.0, velocity_mm_s=90.0)  # the tilt reads negative
+        assert service.get_position() == pytest.approx(-80.0, abs=0.01)
+        service.move_to(5.0, velocity_mm_s=90.0)
+        assert service.get_position() == pytest.approx(5.0, abs=0.01)
         with pytest.raises(ValueError):
-            service.move_to(31.0)
+            service.move_to(6.0)
         with pytest.raises(ValueError):
             service.home()
     finally:
