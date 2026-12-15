@@ -185,3 +185,18 @@ both: `servo_service.__version__`.
   10 rpm" and "below 1 rpm twice". On the tilt motor, which never reaches
   10 rpm, `stop(wait=True)` used to return while the axis was still moving.
   A `stop(wait=True)` therefore takes about 0.3 s longer than before.
+
+### The serial port
+
+- A port that fails under a read or a write (the USB adapter unplugged)
+  raises `PortDisconnectedError` at once and is closed. A failed read used to
+  be returned as no data, so the caller saw `NoResponseError` after every
+  retry had timed out, and the port still counted as open. A write that fails
+  for another reason than a timeout is treated the same way; a write timeout
+  is still a `WriteError`.
+- On Linux and macOS the port is opened exclusively: a second program on the
+  same adapter is refused (`PortAccessError`) instead of corrupting frames.
+  Windows already did this.
+- `SerialPort.read_until` no longer reassigns the port's timeout on every
+  pass. It can overrun its deadline by at most the timeout the port was
+  opened with.
