@@ -110,6 +110,9 @@ class ServoService:
         # Homing state
         self._homed_axes: Dict[AxisName, bool] = {axis: False for axis in AxisName}
 
+        # What set_velocity() last set; an axis not in here uses its configured default
+        self._default_speeds: Dict[AxisName, float] = {}
+
         # Port scanner
         self._port_scanner = PortScanner()
 
@@ -939,6 +942,40 @@ class ServoService:
 
     # ==================== Motion Control ====================
 
+    def _speed_counts(self, axis: AxisName, velocity: Optional[float]) -> int:
+        """
+        A speed as the drive takes it, checked first
+
+        Args:
+            axis: axis name
+            velocity: speed (axis units/s). None is the axis' default: what
+                set_velocity() last set, or the configuration's default_velocity.
+
+        Returns:
+            speed (pulse/s), at least 1
+
+        Raises:
+            ValueError: the speed is not positive, is above the axis'
+                max_velocity, or is less than one pulse per second
+        """
+        config = self.get_axis_config(axis)
+        if velocity is None:
+            velocity = self._default_speeds.get(axis, config.default_velocity)
+
+        unit = f"{config.unit}/s"
+        if not 0 < velocity <= config.max_velocity:
+            raise ValueError(
+                f"Axis {axis.value}: a speed of {velocity} {unit} is not allowed; "
+                f"it must be above 0 and at most {config.max_velocity} {unit}"
+            )
+        counts = config.velocity_mm_to_pulses(velocity)
+        if counts < 1:
+            raise ValueError(
+                f"Axis {axis.value}: a speed of {velocity} {unit} is less than one count "
+                f"per second ({config.mm_per_pulse:.3g} {unit})"
+            )
+        return counts
+
     def move_to(
         self,
         position_mm: float,
@@ -952,7 +989,8 @@ class ServoService:
 
         Args:
             position_mm: target position (axis units)
-            velocity_mm_s: movement velocity (axis units/s)
+            velocity_mm_s: movement velocity (axis units/s); None is the axis'
+                default speed, not the speed of the move before
             axis: axis name
             wait: whether to wait for completion
             timeout: how long to wait (seconds). Default: 1.5 times what the
@@ -976,10 +1014,7 @@ class ServoService:
 
         # Convert units
         position_pulses = config.mm_to_pulses(position_mm)
-
-        velocity_pulses = None
-        if velocity_mm_s is not None:
-            velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s)
+        velocity_pulses = self._speed_counts(axis, velocity_mm_s)
 
         logger.info(f"Axis {axis.value} moving to {position_mm}mm")
 
@@ -1000,7 +1035,8 @@ class ServoService:
 
         Args:
             distance_mm: movement distance (axis units)
-            velocity_mm_s: movement velocity (axis units/s)
+            velocity_mm_s: movement velocity (axis units/s); None is the axis'
+                default speed, not the speed of the move before
             axis: axis name
             wait: whether to wait for completion
             timeout: how long to wait (seconds); see move_to
@@ -1013,22 +1049,18 @@ class ServoService:
 
         config = self.get_axis_config(axis)
 
-        # Check target position validity
-        current_pos = self.get_position(axis)
-        target_pos = current_pos + distance_mm
+        velocity_pulses = self._speed_counts(axis, velocity_mm_s)
 
-        if not config.is_position_valid(target_pos):
-            raise ValueError(
-                f"Target position {target_pos}mm is outside the stroke range "
-                f"[{config.stroke_min}, {config.stroke_max}]"
-            )
-
-        # Convert units
+        # Check the target in pulses, where the drive adds the distance: a
+        # position read back at the end of the stroke is still inside it
         distance_pulses = config.mm_to_pulses(distance_mm)
+        target_pulses = motor.read_position() + distance_pulses
 
-        velocity_pulses = None
-        if velocity_mm_s is not None:
-            velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s)
+        if not config.is_pulses_valid(target_pulses):
+            raise ValueError(
+                f"Target position {config.pulses_to_mm(target_pulses):.4f}mm is outside "
+                f"the stroke range [{config.stroke_min}, {config.stroke_max}]"
+            )
 
         logger.info(f"Axis {axis.value} relative move {distance_mm}mm")
 
@@ -1064,7 +1096,8 @@ class ServoService:
             return
 
         config = self.get_axis_config(axis)
-        speed_mm_s = min(abs(velocity_mm_s), config.max_velocity)
+        # A jog faster than the axis allows runs at the limit
+        speed_pulses = self._speed_counts(axis, min(abs(velocity_mm_s), config.max_velocity))
         target_mm = config.stroke_max if velocity_mm_s > 0 else config.stroke_min
 
         if (target_mm - self.get_position(axis)) * velocity_mm_s <= 0:
@@ -1076,7 +1109,7 @@ class ServoService:
 
         motor.move_absolute(
             config.mm_to_pulses(target_mm),
-            config.velocity_mm_to_pulses(speed_mm_s),
+            speed_pulses,
             wait=False,
             token=token,
         )
@@ -1239,20 +1272,24 @@ class ServoService:
         axis: Optional[AxisName] = None,
     ) -> None:
         """
-        Set the default velocity
+        Set the default velocity: the speed of a move that names none
 
         Args:
-            velocity_mm_s: velocity (mm/s)
+            velocity_mm_s: velocity (axis units/s)
             axis: axis name
+
+        Raises:
+            ValueError: the speed is not positive, is above the axis'
+                max_velocity, or is less than one pulse per second
         """
         if axis is None:
             axis = self._current_axis
 
-        config = self.get_axis_config(axis)
-        velocity_pulses = config.velocity_mm_to_pulses(velocity_mm_s)
+        velocity_pulses = self._speed_counts(axis, velocity_mm_s)
 
         motor = self.get_motor(axis)
         motor.set_profile_velocity(velocity_pulses)
+        self._default_speeds[axis] = velocity_mm_s
 
     def set_acceleration(
         self,

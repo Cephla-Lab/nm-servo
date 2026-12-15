@@ -559,8 +559,18 @@ class ModbusClient:
             address: Start register address
             value: 32-bit value
             signed: Whether the value is a signed integer
+
+        Raises:
+            ValueError: the value does not fit: 0 to 2**32 - 1 unsigned,
+                -2**31 to 2**31 - 1 signed
         """
-        if signed and value < 0:
+        low_end, high_end = (-(2**31), 2**31 - 1) if signed else (0, 2**32 - 1)
+        if not low_end <= value <= high_end:
+            kind = "signed" if signed else "unsigned"
+            raise ValueError(
+                f"{value} does not fit a {kind} 32-bit register (address 0x{address:04X})"
+            )
+        if value < 0:
             value += 0x100000000
 
         high = (value >> 16) & 0xFFFF

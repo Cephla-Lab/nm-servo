@@ -205,7 +205,7 @@ class AxisConfig:
 
     def mm_to_pulses(self, mm: float) -> int:
         """
-        Convert millimeters to pulses
+        Convert millimeters to pulses, rounded to the nearest pulse
 
         Args:
             mm: value in millimeters
@@ -213,7 +213,7 @@ class AxisConfig:
         Returns:
             value in pulses
         """
-        return int(mm * self.pulses_per_mm)
+        return round(mm * self.pulses_per_mm)
 
     def pulses_to_mm(self, pulses: int) -> float:
         """
@@ -238,7 +238,7 @@ class AxisConfig:
 
     def velocity_mm_to_pulses(self, velocity_mm_s: float) -> int:
         """
-        Velocity: convert mm/s to pulse/s
+        Velocity: convert mm/s to pulse/s, rounded to the nearest pulse/s
 
         Args:
             velocity_mm_s: velocity (mm/s)
@@ -246,7 +246,7 @@ class AxisConfig:
         Returns:
             velocity (pulse/s)
         """
-        return int(velocity_mm_s * self.pulses_per_mm)
+        return round(velocity_mm_s * self.pulses_per_mm)
 
     def velocity_pulses_to_mm(self, velocity_pulses_s: int) -> float:
         """
@@ -284,13 +284,28 @@ class AxisConfig:
         """
         Check whether the position is within the valid stroke
 
+        Compared in pulses, as the drive holds it: the two ends of the stroke
+        are inside it, and so is a position read back from the drive there.
+
         Args:
             position_mm: position (mm)
 
         Returns:
             whether the position is valid
         """
-        return self.stroke_min <= position_mm <= self.stroke_max
+        return self.is_pulses_valid(self.mm_to_pulses(position_mm))
+
+    def is_pulses_valid(self, pulses: int) -> bool:
+        """
+        Check whether a position in pulses is within the valid stroke
+
+        Args:
+            pulses: position (pulses)
+
+        Returns:
+            whether the position is valid
+        """
+        return self.mm_to_pulses(self.stroke_min) <= pulses <= self.mm_to_pulses(self.stroke_max)
 
 
 # Platform predefined configurations

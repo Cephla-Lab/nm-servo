@@ -96,7 +96,7 @@ class TestInitializeMotorParameters:
     def test_t5_writes_its_limits_after_the_inputs(self) -> None:
         motor = self._initialize(AxisName.T5)
         motor.set_di_config.assert_any_call(1, 31, 0)
-        motor.set_software_limits.assert_called_once_with(-29855, 2548)
+        motor.set_software_limits.assert_called_once_with(-29855, 2549)
         motor.set_position_restore_mode.assert_not_called()  # waits for the bench
         names = [c[0] for c in motor.mock_calls]
         last_input = max(i for i, n in enumerate(names) if n == "set_di_config")

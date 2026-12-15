@@ -235,7 +235,7 @@ class TestT5:
         assert self.config.ball_screw_lead == 360.0
         assert self.config.pulses_to_mm(131072) == pytest.approx(360.0)
         assert self.config.mm_to_pulses(1.0) == 364
-        assert self.config.velocity_mm_to_pulses(20.0) == 7281
+        assert self.config.velocity_mm_to_pulses(20.0) == 7282  # 7281.8, rounded
         assert self.config.rpm_to_mm_s(10.0) == pytest.approx(60.0)  # polarity 0x00
 
     def test_address_stroke_and_inputs(self) -> None:
@@ -253,7 +253,7 @@ class TestT5:
         assert (c.drive_limit_min, c.drive_limit_max) == (-82.0, 7.0)
         assert c.max_acceleration == 1000.0  # 60C5h / 60C6h, read back on connect
         assert c.limit_to_counts(-82.0) == -29855
-        assert c.limit_to_counts(7.0) == 2548
+        assert c.limit_to_counts(7.0) == 2549  # 2548.6, rounded
         assert c.limit_to_counts(math.inf) == 2**31 - 1
         assert c.limit_to_counts(-math.inf) == -(2**31)
         assert c.limit_to_counts(1e12) == 2**31 - 1

@@ -550,7 +550,7 @@ def test_t5_zeroes_and_tilts():
     service.current_axis = AxisName.T5
     service.connect()
     try:
-        assert service.get_motor().read_software_limits() == (-29855, 2548)
+        assert service.get_motor().read_software_limits() == (-29855, 2549)
         service.enable()
         service.set_home_position()
         assert service.get_position() == 0
