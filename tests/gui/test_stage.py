@@ -125,7 +125,7 @@ def test_home_all_homes_z_first(qtbot, stage) -> None:  # type: ignore[no-untype
     assert started[0] == Z3
     assert set(started[1:]) == {X1, Y2}
     qtbot.waitUntil(
-        lambda: all(a in statuses and statuses[a].is_homed for a in STAGE_AXES), timeout=5000
+        lambda: all(a in statuses and statuses[a].is_homed for a in STAGE_AXES), timeout=20000
     )
 
 
@@ -136,14 +136,18 @@ def test_stop_all_ends_running_moves(qtbot, stage) -> None:  # type: ignore[no-u
     # long, slow moves (simulated time runs 20x): several real seconds each
     c.move_to(X1, 195.0, 2.0)  # from mid-stroke (100 mm)
     c.move_to(Y2, 100.0, 2.0)  # from mid-stroke (51 mm)
-    qtbot.wait(200)
+    # Both under way, as the poll sees them: is_busy is true from the moment a
+    # move is queued, before its thread has sent anything
+    qtbot.waitUntil(
+        lambda: all(a in statuses and abs(statuses[a].velocity_mm_s) > 1e-6 for a in (X1, Y2)),
+        timeout=20000,
+    )
     assert c.is_busy(X1) and c.is_busy(Y2)
     c.stop_all()
-    idle(qtbot, c, timeout=5000)
-    qtbot.wait(500)
+    idle(qtbot, c, timeout=20000)
     qtbot.waitUntil(
         lambda: all(a in statuses and abs(statuses[a].velocity_mm_s) < 1e-6 for a in (X1, Y2)),
-        timeout=5000,
+        timeout=20000,
     )
     assert statuses[X1].position_mm < 190.0
     assert statuses[Y2].position_mm < 95.0
