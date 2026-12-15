@@ -50,6 +50,14 @@ and `--axis`.
 | Close the GUI during a jog | the axis halts before the window goes |
 | E-stop (Esc) with an error box on screen | every axis leaves Operation Enabled; the box stays up |
 
+## What "homed" cannot see
+
+The library drops an axis' homed flag when its drive reports a fault, stops
+answering, or is found no longer enabled without having been disabled through
+the library. It cannot see a drive that is switched off and on **while it is
+disabled** and nobody is talking to it: after that the axis still counts as
+homed, on a position that restarted. Home again after any power cycle.
+
 ## Still to be answered on a drive
 
 - Does a block read of three registers at 0x037F (error code, control word,
