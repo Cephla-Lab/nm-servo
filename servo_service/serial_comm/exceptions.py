@@ -6,8 +6,10 @@ Defines the various exceptions that can occur during serial communication.
 
 from typing import Optional
 
+from ..errors import ServoError
 
-class SerialCommError(Exception):
+
+class SerialCommError(ServoError):
     """Base exception class for serial communication"""
 
     def __init__(self, message: str, details: Optional[dict] = None):

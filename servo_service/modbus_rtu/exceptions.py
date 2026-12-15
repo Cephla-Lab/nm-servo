@@ -6,8 +6,10 @@ Defines the various exceptions that can occur during Modbus communication.
 
 from typing import Optional
 
+from ..errors import ServoError
 
-class ModbusError(Exception):
+
+class ModbusError(ServoError):
     """Base exception class for Modbus communication"""
 
     def __init__(self, message: str, slave_id: Optional[int] = None):
@@ -212,7 +214,7 @@ class FunctionCodeMismatchError(ResponseError):
         )
 
 
-class TimeoutError(ModbusError):
+class ModbusTimeoutError(ModbusError):
     """Modbus communication timeout"""
 
     def __init__(
@@ -274,3 +276,8 @@ class BroadcastError(ModbusError):
             message: Error message
         """
         super().__init__(message, slave_id=0)
+
+
+# The name this class had. It shadowed the builtin TimeoutError in every module
+# that imported it; kept so that such an import still works.
+TimeoutError = ModbusTimeoutError

@@ -148,3 +148,15 @@ both: `servo_service.__version__`.
   `home_order`: it cannot hold the later ones back.
 - Stage window: Home all follows `home_order` instead of the axis' name, and
   is refused when an axis that homes earlier does not answer.
+
+### Errors
+
+- New: `ServoError`, the base of everything the library raises on purpose.
+  `MotorError`, `ModbusError` and `SerialCommError` derive from it, so one
+  `except ServoError` covers a call.
+- Where the library raised a plain `ValueError` it raises `ServoValueError`,
+  and a connect that finds an axis silent raises `ConnectError`. They are a
+  `ValueError` and a `RuntimeError` as well, so older `except` clauses still
+  catch them.
+- `modbus_rtu.TimeoutError`, which shadowed the builtin, is now
+  `ModbusTimeoutError`. The old name still resolves but is no longer exported.

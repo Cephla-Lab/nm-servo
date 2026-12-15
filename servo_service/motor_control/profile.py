@@ -4,6 +4,8 @@ Motion profile arithmetic
 
 import math
 
+from ..errors import ServoValueError
+
 
 def profile_duration(
     distance: float, velocity: float, acceleration: float, deceleration: float
@@ -33,7 +35,7 @@ def profile_duration(
     if distance == 0:
         return 0.0
     if velocity <= 0 or acceleration <= 0 or deceleration <= 0:
-        raise ValueError(
+        raise ServoValueError(
             f"No profile: velocity {velocity}, acceleration {acceleration}, "
             f"deceleration {deceleration}"
         )

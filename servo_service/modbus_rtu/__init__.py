@@ -13,6 +13,7 @@ from .exceptions import (
     FunctionCodeMismatchError,
     ModbusError,
     ModbusExceptionResponse,
+    ModbusTimeoutError,
     NoResponseError,
     ResponseError,
     SlaveIdMismatchError,
@@ -51,7 +52,7 @@ __all__ = [
     "ResponseError",
     "SlaveIdMismatchError",
     "FunctionCodeMismatchError",
-    "TimeoutError",
+    "ModbusTimeoutError",
     "NoResponseError",
     "BroadcastError",
 ]

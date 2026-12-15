@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import List, Tuple
 
+from ..errors import ServoValueError
 from .crc import append_crc, calculate_crc, verify_crc
 from .exceptions import CRCError, FrameError, ModbusExceptionResponse
 
@@ -233,7 +234,7 @@ class FrameBuilder:
             ModbusRequest
         """
         if not 1 <= quantity <= 125:
-            raise ValueError(f"Read quantity must be between 1 and 125: {quantity}")
+            raise ServoValueError(f"Read quantity must be between 1 and 125: {quantity}")
 
         data = struct.pack(">HH", start_address, quantity)
         return ModbusRequest(
@@ -260,7 +261,7 @@ class FrameBuilder:
             ModbusRequest
         """
         if not 1 <= quantity <= 125:
-            raise ValueError(f"Read quantity must be between 1 and 125: {quantity}")
+            raise ServoValueError(f"Read quantity must be between 1 and 125: {quantity}")
 
         data = struct.pack(">HH", start_address, quantity)
         return ModbusRequest(
@@ -287,7 +288,7 @@ class FrameBuilder:
             ModbusRequest
         """
         if not 0 <= value <= 0xFFFF:
-            raise ValueError(f"Register value must be between 0 and 65535: {value}")
+            raise ServoValueError(f"Register value must be between 0 and 65535: {value}")
 
         data = struct.pack(">HH", address, value)
         return ModbusRequest(
@@ -315,7 +316,7 @@ class FrameBuilder:
         """
         quantity = len(values)
         if not 1 <= quantity <= 123:
-            raise ValueError(f"Write quantity must be between 1 and 123: {quantity}")
+            raise ServoValueError(f"Write quantity must be between 1 and 123: {quantity}")
 
         byte_count = quantity * 2
 
@@ -323,7 +324,7 @@ class FrameBuilder:
         data = struct.pack(">HHB", start_address, quantity, byte_count)
         for value in values:
             if not 0 <= value <= 0xFFFF:
-                raise ValueError(f"Register value must be between 0 and 65535: {value}")
+                raise ServoValueError(f"Register value must be between 0 and 65535: {value}")
             data += struct.pack(">H", value)
 
         return ModbusRequest(

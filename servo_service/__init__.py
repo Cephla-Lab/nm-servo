@@ -27,6 +27,7 @@ Usage example:
     service.disconnect()
 """
 
+from .errors import ConnectError, ServoError, ServoValueError
 from .high_level_api import AxisConfig, AxisName, AxisStatus, ServoService, get_axis_config
 from .modbus_rtu import ModbusClient, ModbusError
 from .motor_control import DriveState, HomingMethod, Motor, MotorError, MotorStatus, OperationMode
@@ -39,6 +40,10 @@ __version__ = "0.3.0"
 __all__ = [
     # Version
     "__version__",
+    # Errors: everything the library raises on purpose is a ServoError
+    "ServoError",
+    "ServoValueError",
+    "ConnectError",
     # High-level API
     "ServoService",
     "AxisStatus",

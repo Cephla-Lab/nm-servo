@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from ..errors import ServoError, ServoValueError
 from ..modbus_rtu import ModbusClient, ModbusError, NoResponseError
 from ..timing import Timing
 from .profile import profile_duration
@@ -31,7 +32,7 @@ def _to_signed16(value: int) -> int:
     return value - 0x10000 if value & 0x8000 else value
 
 
-class MotorError(Exception):
+class MotorError(ServoError):
     """Motor control error"""
 
 
@@ -1699,7 +1700,7 @@ class Motor:
             func_reg = Registers.DI3_FUNCTION.address
             logic_reg = Registers.DI3_LOGIC.address
         else:
-            raise ValueError(f"Invalid DI number: {di_number}, must be 1, 2, or 3")
+            raise ServoValueError(f"Invalid DI number: {di_number}, must be 1, 2, or 3")
 
         self._client.write_register(self._slave_id, func_reg, function)
         self._client.write_register(self._slave_id, logic_reg, logic)
@@ -1784,7 +1785,7 @@ class Motor:
         if size == 2:
             return self._client.read_register_32bit(self._slave_id, address, signed=signed)
         if size != 1:
-            raise ValueError(f"Register size must be 1 or 2, not {size}")
+            raise ServoValueError(f"Register size must be 1 or 2, not {size}")
         value = self._client.read_register(self._slave_id, address)
         return _to_signed16(value) if signed else value
 
@@ -1792,14 +1793,14 @@ class Motor:
         """Write one 16-bit or 32-bit register; negative values as two's complement"""
         if size == 2:
             if not -(2**31) <= value <= 0xFFFFFFFF:
-                raise ValueError(f"{value} does not fit a 32-bit register")
+                raise ServoValueError(f"{value} does not fit a 32-bit register")
             self._client.write_register_32bit(self._slave_id, address, value, signed=value < 0)
         elif size == 1:
             if not -0x8000 <= value <= 0xFFFF:
-                raise ValueError(f"{value} does not fit a 16-bit register")
+                raise ServoValueError(f"{value} does not fit a 16-bit register")
             self._client.write_register(self._slave_id, address, value & 0xFFFF)
         else:
-            raise ValueError(f"Register size must be 1 or 2, not {size}")
+            raise ServoValueError(f"Register size must be 1 or 2, not {size}")
 
     def read_position_internal(self) -> int:
         """6063h: absolute position in encoder units"""
@@ -1823,7 +1824,9 @@ class Motor:
     def set_software_limits(self, minimum: int, maximum: int) -> None:
         """607Dh:01h, :02h (user units, INT32)"""
         if minimum > maximum:
-            raise ValueError(f"Software limit minimum {minimum} is above the maximum {maximum}")
+            raise ServoValueError(
+                f"Software limit minimum {minimum} is above the maximum {maximum}"
+            )
         self.write_raw(Registers.SOFTWARE_LIMIT_MIN.address, minimum, 2)
         self.write_raw(Registers.SOFTWARE_LIMIT_MAX.address, maximum, 2)
 
@@ -1841,7 +1844,7 @@ class Motor:
     def set_position_restore_mode(self, mode: int) -> None:
         """2005h:18h: 0 multi-turn, 1 single turn"""
         if mode not in (0, 1):
-            raise ValueError(f"Position restore mode must be 0 or 1, not {mode}")
+            raise ServoValueError(f"Position restore mode must be 0 or 1, not {mode}")
         self.write_raw(Registers.POSITION_RESTORE_MODE.address, mode)
 
     def read_restore_blocking_position(self) -> int:
@@ -1851,7 +1854,7 @@ class Motor:
     def set_restore_blocking_position(self, value: int) -> None:
         """2005h:1Dh, raw 16-bit value (units unconfirmed, spec Q4)"""
         if not 0 <= value <= 0xFFFF:
-            raise ValueError(f"Blocking position {value} does not fit 16 bits")
+            raise ServoValueError(f"Blocking position {value} does not fit 16 bits")
         self.write_raw(Registers.RESTORE_BLOCKING_POSITION.address, value)
 
     def read_encoder_bits(self) -> int:
@@ -1879,7 +1882,7 @@ class Motor:
     def read_di_config(self, di_number: int) -> Tuple[int, int]:
         """(function, logic) of DI1..DI3 (2003h)"""
         if di_number not in (1, 2, 3):
-            raise ValueError(f"Invalid DI number: {di_number}, must be 1, 2, or 3")
+            raise ServoValueError(f"Invalid DI number: {di_number}, must be 1, 2, or 3")
         function = Registers.DI1_FUNCTION.address + 2 * (di_number - 1)
         return self.read_raw(function), self.read_raw(function + 1)
 
@@ -1910,7 +1913,7 @@ class Motor:
     def set_slave_address(self, address: int) -> None:
         """200Ch:02h; save the parameters and power-cycle for it to take effect"""
         if not 1 <= address <= 247:
-            raise ValueError(f"Slave address must be 1-247, not {address}")
+            raise ServoValueError(f"Slave address must be 1-247, not {address}")
         self.write_raw(Registers.SLAVE_ADDRESS.address, address)
 
     # ==================== DO control ====================
@@ -1939,7 +1942,9 @@ class Motor:
             - 5: Brake output (controlled automatically by the drive)
         """
         if do_number != 1:
-            raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
+            raise ServoValueError(
+                f"Invalid DO number: {do_number}, only DO1 is currently supported"
+            )
 
         self._client.write_register(self._slave_id, Registers.DO1_FUNCTION.address, function)
         self._client.write_register(self._slave_id, Registers.DO1_LOGIC.address, logic)
@@ -1958,7 +1963,9 @@ class Motor:
             via this method.
         """
         if do_number != 1:
-            raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
+            raise ServoValueError(
+                f"Invalid DO number: {do_number}, only DO1 is currently supported"
+            )
 
         # Read the current state and modify only the specified bit
         current = self._client.read_register(self._slave_id, Registers.DO_CONTROL.address)
@@ -2020,7 +2027,9 @@ class Motor:
             when enabled and engages it automatically when disabled.
         """
         if do_number != 1:
-            raise ValueError(f"Invalid DO number: {do_number}, only DO1 is currently supported")
+            raise ServoValueError(
+                f"Invalid DO number: {do_number}, only DO1 is currently supported"
+            )
 
         self._client.write_register(
             self._slave_id, Registers.DO1_FUNCTION.address, 5  # 5=brake function

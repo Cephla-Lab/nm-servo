@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Dict, Optional
 
+from ..errors import ServoValueError
+
 if TYPE_CHECKING:
     pass
 
@@ -211,9 +213,9 @@ class AxisConfig:
 
     def __post_init__(self) -> None:
         if (self.drive_limit_min is None) != (self.drive_limit_max is None):
-            raise ValueError("drive_limit_min and drive_limit_max are set together")
+            raise ServoValueError("drive_limit_min and drive_limit_max are set together")
         if self.brake_do_number != 1:
-            raise ValueError(
+            raise ServoValueError(
                 f"brake_do_number is {self.brake_do_number}: only DO1 is supported for the brake"
             )
 

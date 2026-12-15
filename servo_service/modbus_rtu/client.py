@@ -11,15 +11,16 @@ from collections import deque
 from contextlib import contextmanager
 from typing import Deque, Dict, Iterator, List, Optional
 
+from ..errors import ServoValueError
 from ..serial_comm import ReadTimeoutError, SerialPort
 from .exceptions import (
     CRCError,
     FrameError,
     FunctionCodeMismatchError,
     ModbusError,
+    ModbusTimeoutError,
     NoResponseError,
     SlaveIdMismatchError,
-    TimeoutError,
 )
 from .frame import (
     FrameBuilder,
@@ -208,7 +209,7 @@ class ModbusClient:
         not be there without waiting for every retry.
         """
         if count < 1:
-            raise ValueError("attempts must be at least 1")
+            raise ServoValueError("attempts must be at least 1")
         previous = getattr(self._local, "attempts", None)
         self._local.attempts = count
         try:
@@ -353,7 +354,7 @@ class ModbusClient:
         # First read the header (slave_id + fc)
         header = self._serial.read_until(2, timeout=self._timeout)
         if len(header) < 2:
-            raise TimeoutError(self._timeout, expected_slave_id)
+            raise ModbusTimeoutError(self._timeout, expected_slave_id)
 
         slave_id = header[0]
         function_code = header[1]
@@ -403,7 +404,7 @@ class ModbusClient:
             # Read the byte count
             byte_count_data = self._serial.read_until(1, timeout=self._timeout)
             if len(byte_count_data) < 1:
-                raise TimeoutError(self._timeout)
+                raise ModbusTimeoutError(self._timeout)
 
             byte_count = byte_count_data[0]
             # Read the data + CRC
@@ -578,7 +579,7 @@ class ModbusClient:
         low_end, high_end = (-(2**31), 2**31 - 1) if signed else (0, 2**32 - 1)
         if not low_end <= value <= high_end:
             kind = "signed" if signed else "unsigned"
-            raise ValueError(
+            raise ServoValueError(
                 f"{value} does not fit a {kind} 32-bit register (address 0x{address:04X})"
             )
         if value < 0:

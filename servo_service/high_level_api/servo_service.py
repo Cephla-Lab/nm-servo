@@ -9,6 +9,7 @@ import warnings
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from ..errors import ConnectError, ServoValueError
 from ..modbus_rtu import ModbusClient
 from ..motor_control import (
     AxisConfigMismatchError,
@@ -174,7 +175,7 @@ class ServoService:
         by initialize_motor_parameters(axis) afterwards.
         """
         if axis not in self._axis_configs:
-            raise ValueError(f"Axis {axis.value} is not configured")
+            raise ServoValueError(f"Axis {axis.value} is not configured")
 
         self._current_axis = axis
         logger.info(f"Switched to axis {axis.value}")
@@ -295,7 +296,7 @@ class ServoService:
                 position; it is saved properly with tools/set_encoder_resolution.py.
 
         Raises:
-            RuntimeError: an axis does not answer
+            ConnectError: an axis does not answer (a RuntimeError, as before)
             AxisConfigMismatchError: a drive's 608Fh differs from the configuration
             MotorStateError: an enabled drive holds a value that differs
             MotorError: a drive refused or did not keep a value
@@ -306,13 +307,13 @@ class ServoService:
             self._baudrate = baudrate
 
         if not self._port:
-            raise ValueError("No serial port specified")
+            raise ServoValueError("No serial port specified")
 
         if axes is not None:
             touched = list(axes)
             for axis in touched:
                 if axis not in self._axis_configs:
-                    raise ValueError(f"Axis {axis.value} is not configured")
+                    raise ServoValueError(f"Axis {axis.value} is not configured")
         elif self._explicit_axes:
             touched = list(self._axis_configs)
         else:
@@ -384,13 +385,13 @@ class ServoService:
         Check that an axis' drive answers, by reading its status word
 
         Raises:
-            RuntimeError: naming the axis and its slave address
+            ConnectError: naming the axis and its slave address
         """
         config = self._axis_configs[axis]
         try:
             status_word = self._motors[axis].read_status_word()
         except Exception as e:
-            raise RuntimeError(
+            raise ConnectError(
                 f"Axis {axis.value} (slave {config.slave_id}) does not answer. Check its "
                 f"power, its wiring and its slave address. Original error: {e}"
             ) from e
@@ -524,7 +525,7 @@ class ServoService:
         # configured, so the servo axes keep what their drives hold.
         if config.position_restore_mode is not None:
             if config.position_restore_mode not in (0, 1):
-                raise ValueError(
+                raise ServoValueError(
                     f"Position restore mode must be 0 or 1, not {config.position_restore_mode}"
                 )
             planned.append((r.POSITION_RESTORE_MODE, config.position_restore_mode))
@@ -534,7 +535,7 @@ class ServoService:
             low = config.limit_to_counts(config.drive_limit_min)
             high = config.limit_to_counts(config.drive_limit_max)
             if low > high:
-                raise ValueError(f"Software limit minimum {low} is above the maximum {high}")
+                raise ServoValueError(f"Software limit minimum {low} is above the maximum {high}")
             planned += [(r.SOFTWARE_LIMIT_MIN, low), (r.SOFTWARE_LIMIT_MAX, high)]
 
         if config.has_brake:
@@ -660,7 +661,7 @@ class ServoService:
             axis = self._current_axis
 
         if axis not in self._motors:
-            raise ValueError(f"Axis {axis.value} is not configured")
+            raise ServoValueError(f"Axis {axis.value} is not configured")
 
         return self._motors[axis]
 
@@ -1035,19 +1036,19 @@ class ServoService:
 
         unit = f"{config.unit}/s"
         if not 0 < velocity <= config.max_velocity:
-            raise ValueError(
+            raise ServoValueError(
                 f"Axis {axis.value}: a speed of {velocity} {unit} is not allowed; "
                 f"it must be above 0 and at most {config.max_velocity} {unit}"
             )
         if unhomed and velocity > config.homing_velocity_high:
-            raise ValueError(
+            raise ServoValueError(
                 f"Axis {axis.value} is not homed: it may move no faster than its homing "
                 f"speed, {config.homing_velocity_high} {unit}, and {velocity} {unit} was "
                 f"asked. Home it first."
             )
         counts = config.velocity_mm_to_pulses(velocity)
         if counts < 1:
-            raise ValueError(
+            raise ServoValueError(
                 f"Axis {axis.value}: a speed of {velocity} {unit} is less than one count "
                 f"per second ({config.mm_per_pulse:.3g} {unit})"
             )
@@ -1100,7 +1101,7 @@ class ServoService:
 
         # Check position validity
         if not config.is_position_valid(position_mm):
-            raise ValueError(
+            raise ServoValueError(
                 f"Position {position_mm}mm is outside the stroke range "
                 f"[{config.stroke_min}, {config.stroke_max}]"
             )
@@ -1159,7 +1160,7 @@ class ServoService:
             # position read back at the end of the stroke is still inside it
             target_pulses = motor.read_position() + distance_pulses
             if not config.is_pulses_valid(target_pulses):
-                raise ValueError(
+                raise ServoValueError(
                     f"Target position {config.pulses_to_mm(target_pulses):.4f}mm is outside "
                     f"the stroke range [{config.stroke_min}, {config.stroke_max}]"
                 )
@@ -1272,7 +1273,7 @@ class ServoService:
         # (20 on a new STM28) would search for a switch that is not there.
         if method is None:
             if config.homing_method is None:
-                raise ValueError(
+                raise ServoValueError(
                     f"Axis {axis.value} has no homing method; set its zero with "
                     "set_home_position()"
                 )
@@ -1320,7 +1321,7 @@ class ServoService:
             orders = ", ".join(
                 f"{axis.value}: {self._axis_configs[axis].home_order}" for axis in axes
             )
-            raise ValueError(
+            raise ServoValueError(
                 f"home_all(wait=False) cannot keep the home_order ({orders}): it would "
                 f"start every axis at once. Use wait=True, or home the axes one by one."
             )

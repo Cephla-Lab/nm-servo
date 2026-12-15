@@ -76,6 +76,9 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
   run. Homed is lost on a fault, a fault reset, a request that got no reply, a
   set-up that changed the drive, and disconnect (`ServoService.is_homed`).
 - 32-bit registers are big-endian on this drive (high word at the lower address).
+- Every error raised on purpose is a `ServoError` (`servo_service/errors.py`): `MotorError`,
+  `ModbusError` and `SerialCommError` derive from it. Raise `ServoValueError` for a refused
+  argument, never a bare `ValueError` (it is still a `ValueError` for older callers).
 - The ISS instrument imports `servo_service.high_level_api.servo_service.ServoService`
   and `servo_service.high_level_api.axis_config.AxisName`, and calls
   `connect`, `enable`, `home`, `move_to(position_mm, velocity_mm_s=..., axis=...)`
