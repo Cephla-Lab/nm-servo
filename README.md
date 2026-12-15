@@ -66,8 +66,11 @@ A runnable version: `python examples/move_axis.py --port COM3 --axis Z4 --positi
 
 Positions are in mm, velocities in mm/s. `move_to` / `move_by` / `home` block
 until done unless `wait=False`. Each Modbus request/response is serialized, so
-status polling from another thread is safe; multi-step operations (a move,
-homing) are not atomic, so command a given axis from one thread only.
+status polling from another thread is safe. `stop` and `quick_stop` are safe
+from any thread at any moment: the move or homing run they interrupt raises
+`MotionInterruptedError` in its own thread. Other commands (a move, homing,
+enable) on one axis do not interleave their control-word writes, but command a
+given axis from one thread only: a second move replaces the first.
 
 GUI:
 
