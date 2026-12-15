@@ -5,7 +5,8 @@ Main window and views, with a fake ServoService
 import pytest
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QKeySequence
-from PyQt5.QtWidgets import QMessageBox
+from PyQt5.QtTest import QTest
+from PyQt5.QtWidgets import QApplication, QMessageBox
 
 from servo_gui import i18n
 from servo_gui.controller import DriveController
@@ -146,3 +147,58 @@ def test_go_is_disabled_until_homed(qtbot, window: MainWindow, service: FakeServ
     service.homed = True
     qtbot.waitUntil(lambda: all(b.isEnabled() for b in view._homed_buttons), timeout=3000)
     assert view._jog_speed.maximum() == window.controller.axis_config().max_velocity
+
+
+@pytest.fixture
+def plain_window(qtbot, controller: DriveController):  # type: ignore[no-untyped-def]
+    """The main window with its real error box (the `window` fixture records errors instead)"""
+    w = MainWindow(controller)
+    qtbot.addWidget(w)
+    w.show()
+    return w
+
+
+def open_error_box(qtbot, window, text="Move failed: no response"):  # type: ignore[no-untyped-def]
+    window.controller.notice.emit("error", text)
+    box = window.error_box.box
+    assert box is not None and box.isVisible()
+    box.activateWindow()
+    QApplication.setActiveWindow(box)
+    qtbot.waitUntil(lambda: QApplication.activeWindow() is box, timeout=3000)
+    return box
+
+
+def test_an_error_does_not_block_the_window(qtbot, plain_window: MainWindow) -> None:
+    box = open_error_box(qtbot, plain_window)
+
+    assert not box.isModal()  # was: QMessageBox.warning, which takes the keyboard
+    assert box.text() == "Move failed: no response"
+
+    plain_window.controller.notice.emit("error", "Stop failed: port lost")
+    assert plain_window.error_box.box is box  # one box: the new error replaces the text
+    assert box.text() == "Stop failed: port lost"
+
+
+def test_space_stops_while_an_error_box_is_open(
+    qtbot, plain_window: MainWindow, service: FakeService
+) -> None:
+    connect(qtbot, plain_window.controller)
+    box = open_error_box(qtbot, plain_window)
+
+    QTest.keyClick(box, Qt.Key_Space)
+
+    # was: Space pressed the box's OK button, and Stop was not called
+    qtbot.waitUntil(lambda: bool(service.called("stop")), timeout=3000)
+    assert box.isVisible()
+
+
+def test_escape_estops_while_an_error_box_is_open(
+    qtbot, plain_window: MainWindow, service: FakeService
+) -> None:
+    connect(qtbot, plain_window.controller)
+    box = open_error_box(qtbot, plain_window)
+
+    QTest.keyClick(box, Qt.Key_Escape)
+
+    qtbot.waitUntil(lambda: bool(service.called("quick_stop")), timeout=3000)
+    assert box.isVisible()  # Esc is E-stop here, not "close"

@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (
 
 from servo_service import AxisName, AxisStatus
 
+from .error_box import ErrorBox
 from .fault_codes import describe_fault
 from .i18n import tr
 from .stage_controller import StageController
@@ -214,6 +215,7 @@ class StageWindow(QMainWindow):
         if self._c.simulate:
             title += f" [{tr('sim.title')}]"
         self.setWindowTitle(title)
+        self.error_box = ErrorBox(self)
         self._c.notice.connect(self._on_notice)
         self._c.connected_changed.connect(lambda _c: self._sync())
         self._c.busy_changed.connect(lambda _a, _b: self._sync())
@@ -271,8 +273,7 @@ class StageWindow(QMainWindow):
         layout.addLayout(actions)
         self.setCentralWidget(central)
 
-        self._stop_shortcut = QShortcut(QKeySequence(Qt.Key_Space), self, self._c.stop_all)
-        QShortcut(QKeySequence(Qt.Key_Escape), self, self._c.quick_stop_all)
+        self._bind_shortcuts()
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.focusChanged.connect(self._on_focus_changed)
@@ -323,9 +324,23 @@ class StageWindow(QMainWindow):
         typing = isinstance(new, (QLineEdit, QAbstractSpinBox))
         self._stop_shortcut.setEnabled(not typing)
 
+    def _bind_shortcuts(self) -> None:
+        """
+        Space stops every axis and Esc E-stops them, for the whole application:
+        they must fire whichever window has the focus, the error box included
+        """
+        for old in getattr(self, "_shortcuts", ()):
+            old.setParent(None)
+        stop = QShortcut(QKeySequence(Qt.Key_Space), self, self._c.stop_all)
+        estop = QShortcut(QKeySequence(Qt.Key_Escape), self, self._c.quick_stop_all)
+        for shortcut in (stop, estop):
+            shortcut.setContext(Qt.ApplicationShortcut)
+        self._stop_shortcut = stop
+        self._shortcuts = (stop, estop)
+
     def _on_notice(self, level: str, text: str) -> None:
         if level == "error":
-            QMessageBox.warning(self, tr("app.error"), text)
+            self.error_box.show(text)  # never modal: Space must still stop the axes
         else:
             self.statusBar().showMessage(text, 8000)
 

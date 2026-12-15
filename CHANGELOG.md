@@ -229,3 +229,8 @@ both: `servo_service.__version__`.
 - Main and stage windows: a Stop pressed after Go, but before the command
   thread has begun the move, cancels the move. It used to halt an idle axis,
   after which the move started.
+- All three windows: an error is shown in a box that does not block the
+  window, one box per window (a new error replaces its text). Space (Stop)
+  and Esc (E-stop) are application-wide shortcuts in the main and stage
+  windows, so they work while the box has the focus. A modal box used to take
+  the keyboard: Space closed it and stopped nothing.

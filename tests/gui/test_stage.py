@@ -9,7 +9,9 @@ import time
 from typing import Dict, List, Tuple
 
 import pytest
-from PyQt5.QtWidgets import QDoubleSpinBox
+from PyQt5.QtCore import Qt
+from PyQt5.QtTest import QTest
+from PyQt5.QtWidgets import QApplication, QDoubleSpinBox
 
 from servo_gui.stage_controller import STAGE_AXES, StageController
 from servo_gui.stage_window import StageWindow
@@ -388,3 +390,28 @@ def test_a_stop_pressed_before_the_move_starts_cancels_it(  # type: ignore[no-un
     # was: the move started after the Stop
     assert c.service.get_position(Y2) == pytest.approx(before, abs=0.01)
     assert not [n for n in notices if n[0] == "error"]
+
+
+def test_space_and_escape_work_while_an_error_box_is_open(  # type: ignore[no-untyped-def]
+    qtbot, stage, monkeypatch
+) -> None:
+    c, _statuses, _notices = stage
+    w = StageWindow(c)
+    qtbot.addWidget(w)
+    w.show()
+    calls = []
+    monkeypatch.setattr(c, "stop_all", lambda: calls.append("stop"))
+    monkeypatch.setattr(c, "quick_stop_all", lambda: calls.append("estop"))
+    w._bind_shortcuts()  # to the patched methods
+    c.notice.emit("error", "Move failed: no response")
+    box = w.error_box.box
+    assert box is not None and box.isVisible() and not box.isModal()
+    box.activateWindow()
+    QApplication.setActiveWindow(box)
+    qtbot.waitUntil(lambda: QApplication.activeWindow() is box, timeout=3000)
+
+    QTest.keyClick(box, Qt.Key_Space)
+    QTest.keyClick(box, Qt.Key_Escape)
+
+    assert calls == ["stop", "estop"]  # was: Space closed the box
+    assert box.isVisible()

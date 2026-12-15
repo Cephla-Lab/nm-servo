@@ -8,6 +8,7 @@ import pytest
 from PyQt5.QtWidgets import QMessageBox
 
 from servo_gui.controller import DriveController
+from servo_gui.error_box import ErrorBox
 
 from .fakes import FakeService
 
@@ -40,6 +41,8 @@ def dialogs(monkeypatch):  # type: ignore[no-untyped-def]
             QMessageBox, kind, lambda *args, _k=kind, **kw: shown.append((_k, str(args[2])))
         )
     monkeypatch.setattr(QMessageBox, "question", lambda *args, **kw: QMessageBox.Yes)
+    # The windows' own error box (non-modal) is recorded as a warning
+    monkeypatch.setattr(ErrorBox, "show", lambda self, text: shown.append(("warning", str(text))))
     return shown
 
 

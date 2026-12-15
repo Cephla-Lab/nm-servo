@@ -32,6 +32,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from .error_box import ErrorBox
 from .fault_codes import describe_fault
 from .i18n import tr
 from .tilt_controller import TiltController
@@ -103,6 +104,7 @@ class TiltWindow(QMainWindow):
         self.setCentralWidget(central)
 
         c = self._c
+        self.error_box = ErrorBox(self)
         c.notice.connect(self._on_notice)
         c.connected_changed.connect(self._on_connected)
         c.busy_changed.connect(lambda _busy: self._sync())
@@ -548,10 +550,10 @@ class TiltWindow(QMainWindow):
     def _on_notice(self, level: str, text: str) -> None:
         if level != "error":
             self.statusBar().showMessage(text, 8000)
-        elif self._c.draining:  # a modal dialog inside the drain's event processing stalls it
+        elif self._c.draining:  # keep the drain's question the only box on screen
             self.statusBar().showMessage(text)
         else:
-            QMessageBox.warning(self, tr("app.error"), text)
+            self.error_box.show(text)  # never modal: the window stays usable
 
     def _sync(self) -> None:
         """Enable the controls that make sense now"""
