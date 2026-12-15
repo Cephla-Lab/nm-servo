@@ -30,3 +30,10 @@ def test_reply_time_needs_port_and_axis():
 
     assert result.returncode == 2
     assert "--port" in result.stderr and "--axis" in result.stderr
+
+
+def test_bench_scripts_disconnect_without_a_halt():
+    # ServoService.disconnect() halts the enabled axes by default: a write
+    for path in sorted(BENCH.glob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        assert source.count(".disconnect(") == source.count(".disconnect(halt=False)"), path.name

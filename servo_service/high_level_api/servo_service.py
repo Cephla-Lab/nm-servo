@@ -313,7 +313,7 @@ class ServoService:
         try:
             self.initialize_motor_parameters(verbose=True)
         except Exception:
-            self.disconnect()
+            self.disconnect(halt=False)  # this session has started nothing to halt
             raise
 
         logger.info("Servo system connected successfully")
@@ -357,9 +357,26 @@ class ServoService:
                 f"Original error: {e}"
             )
 
-    def disconnect(self) -> None:
-        """Disconnect"""
+    def disconnect(self, halt: bool = True) -> None:
+        """
+        Disconnect
+
+        Once the port is closed nothing can stop an axis, so by default every
+        enabled axis is halted first: a jog, or a move started with wait=False,
+        would otherwise run on to its target. Nothing is disabled: the axes are
+        left enabled, halted and holding position, which is what a vertical
+        axis without a brake needs.
+
+        Never raises because of the halt: an axis that does not answer, or a
+        port that is gone, is logged and the port is closed all the same.
+
+        Args:
+            halt: halt the enabled axes first. False sends nothing at all.
+        """
         logger.info("Disconnecting from the servo system")
+
+        if halt:
+            self._halt_enabled_axes()
 
         self._motors.clear()
 
@@ -373,6 +390,20 @@ class ServoService:
 
         # Reset homing state
         self._homed_axes = {axis: False for axis in AxisName}
+
+    def _halt_enabled_axes(self) -> None:
+        """Halt every axis that is enabled, one attempt per request. Never raises."""
+        client = self._modbus_client
+        if client is None or not client.is_connected:
+            return
+        for axis, motor in list(self._motors.items()):
+            try:
+                # One attempt: an axis that is not there costs one timeout, not
+                # every retry. stop() writes nothing unless the drive is enabled.
+                with client.attempts(1):
+                    motor.stop(wait=False)
+            except Exception as e:
+                logger.error(f"Axis {axis.value} could not be halted before disconnecting: {e}")
 
     # ==================== Motor Parameter Initialization ====================
 
@@ -1318,7 +1349,7 @@ class ServoService:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:  # type: ignore
-        """Context manager exit"""
+        """Context manager exit: halts the enabled axes and closes the port, also on an error"""
         self.disconnect()
 
     def __repr__(self) -> str:

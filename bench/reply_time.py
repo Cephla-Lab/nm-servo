@@ -79,7 +79,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         return measure(service, axis, args.count)
     finally:
-        service.disconnect()
+        service.disconnect(halt=False)  # read-only: not even a Halt
 
 
 if __name__ == "__main__":

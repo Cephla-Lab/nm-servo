@@ -53,6 +53,26 @@ def test_connect_only_reads(bench) -> None:
     assert bench.c.applied is None
 
 
+def test_a_connect_that_fails_writes_nothing(bench, monkeypatch) -> None:
+    # Left enabled by an earlier session. ServoService.disconnect() halts an
+    # enabled axis by default, and a Halt is a write.
+    for word in (0x06, 0x07, 0x0F):
+        bench.drive().write(R.CONTROL_WORD.address, [word])
+    assert bench.state() == ENABLED
+
+    def unreadable(motor):
+        raise RuntimeError("identity unreadable")
+
+    monkeypatch.setattr(module, "read_identity", unreadable)
+
+    assert bench.c.open_port(bench.url, T5_ADDRESS)
+    bench.idle(timeout=15000)
+
+    assert not bench.c.is_connected
+    assert bench.writes() == []
+    assert bench.state() == ENABLED
+
+
 def test_connecting_to_an_address_nobody_answers_fails_cleanly(bench) -> None:
     bench.bus.set_online(T5_ADDRESS, False)
     assert bench.c.open_port(bench.url, T5_ADDRESS)

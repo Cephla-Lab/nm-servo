@@ -247,19 +247,20 @@ class TiltController(QObject):
 
         def connect() -> Identity:
             service.connect(port, baudrate, initialize=False)
+            # Read-only so far: every disconnect below is halt=False, which sends nothing
             try:
                 identity = read_identity(service.get_motor(T5))
             except Exception:
-                service.disconnect()
+                service.disconnect(halt=False)
                 raise
             if self._closing:  # shutdown began while connecting: do not leave the port open
-                service.disconnect()
+                service.disconnect(halt=False)
                 raise ConnectCancelled(tr("tilt.connect_cancelled"))
             return identity
 
         def connected(identity: Identity) -> None:
             if self._closing:
-                service.disconnect()
+                service.disconnect(halt=False)
                 return
             self._service, self._address = service, address
             self._set_applied(None)

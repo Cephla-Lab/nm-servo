@@ -64,6 +64,13 @@ with ServoService(port="COM3") as svc:   # connects and writes the axis paramete
 
 A runnable version: `python examples/move_axis.py --port COM3 --axis Z4 --position 30`.
 
+Leaving the `with` block, or calling `disconnect()`, halts every enabled axis
+before the port closes, also when an error is passing through: once the port
+is closed nothing can stop a jog or a `wait=False` move. The axes are left
+enabled and holding position, never disabled (a vertical axis without a brake
+would drop); call `disable()` first to power one down. `disconnect(halt=False)`
+closes the port without sending anything.
+
 Positions are in mm, velocities in mm/s. `move_to` / `move_by` / `home` block
 until done unless `wait=False`. A blocking move waits 1.5 times as long as the
 move takes at its speed and acceleration, plus 5 s, or as long as `timeout=`
