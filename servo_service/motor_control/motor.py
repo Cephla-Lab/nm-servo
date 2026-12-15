@@ -38,6 +38,14 @@ class MotorStateError(MotorError):
     """Motor state error"""
 
 
+class MotorFaultError(MotorStateError):
+    """The drive is in Fault and was asked to enable; error_code is its 603Fh"""
+
+    def __init__(self, message: str, error_code: int) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
+
 class MotorTimeoutError(MotorError):
     """Motor operation timeout"""
 
@@ -301,16 +309,19 @@ class Motor:
 
     # ==================== State control ====================
 
-    def enable(self, timeout: Optional[float] = None) -> None:
+    def enable(self, timeout: Optional[float] = None, reset_fault: bool = False) -> None:
         """
         Enable the motor
 
-        Transitions the motor from any state to the Operation Enabled state.
+        Transitions the motor to the Operation Enabled state. A drive in Fault
+        is refused: the fault is the caller's to look at and reset.
 
         Args:
             timeout: Timeout (seconds)
+            reset_fault: Reset a drive that is in Fault, then enable it
 
         Raises:
+            MotorFaultError: The drive is in Fault (and reset_fault is False)
             MotorStateError: State transition failed
             MotorTimeoutError: Timed out
         """
@@ -328,6 +339,14 @@ class Motor:
             if current_state == DriveState.OPERATION_ENABLED:
                 logger.info("Motor is already enabled")
                 return
+
+            if current_state == DriveState.FAULT and not reset_fault:
+                error_code = self.read_error_code()
+                raise MotorFaultError(
+                    f"The drive is in Fault (error 0x{error_code:04X}) and was not enabled. "
+                    f"Reset the fault first: fault_reset(), or enable(reset_fault=True)",
+                    error_code,
+                )
 
             # Get the transition path
             path = get_transition_path(current_state, DriveState.OPERATION_ENABLED)
@@ -358,12 +377,18 @@ class Motor:
 
     def disable(self, timeout: Optional[float] = None) -> None:
         """
-        Disable the motor
+        Disable the motor: the power stage is off when this returns
 
-        Transitions the motor to the Switched On state.
+        From Operation Enabled the drive goes to Switched On. From Quick Stop
+        Active, where it holds the axis with torque, it goes to Switch On
+        Disabled. In any state that already has the power stage off (Switch On
+        Disabled, Ready To Switch On, Switched On, Fault) nothing is written.
 
         Args:
             timeout: Timeout (seconds)
+
+        Raises:
+            MotorStateError: The drive is in a state disable() cannot leave
         """
         if timeout is None:
             timeout = self._state_timeout
@@ -375,15 +400,26 @@ class Motor:
             current_state = self.get_state()
             logger.info(f"Disabling motor (current state: {current_state.value})")
 
-            if current_state in (DriveState.SWITCHED_ON, DriveState.READY_TO_SWITCH_ON):
+            if current_state in (
+                DriveState.SWITCH_ON_DISABLED,
+                DriveState.READY_TO_SWITCH_ON,
+                DriveState.SWITCHED_ON,
+                DriveState.FAULT,
+            ):
                 logger.info("Motor is already disabled")
                 return
 
-            if current_state != DriveState.OPERATION_ENABLED:
-                return
-            self.write_control_word(ControlWordBits.CMD_DISABLE_OPERATION)
+            if current_state == DriveState.OPERATION_ENABLED:
+                self.write_control_word(ControlWordBits.CMD_DISABLE_OPERATION)
+                target = DriveState.SWITCHED_ON
+            elif current_state == DriveState.QUICK_STOP_ACTIVE:
+                # CiA402 transition 12; Disable Operation is not accepted here
+                self.write_control_word(ControlWordBits.CMD_DISABLE_VOLTAGE)
+                target = DriveState.SWITCH_ON_DISABLED
+            else:
+                raise MotorStateError(f"Cannot disable from the state {current_state.value}")
 
-        self._wait_for_state(DriveState.SWITCHED_ON, timeout)
+        self._wait_for_state(target, timeout)
         logger.info("Motor disabled successfully")
 
     def quick_stop(self) -> None:

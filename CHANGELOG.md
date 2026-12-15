@@ -72,3 +72,15 @@ both: `servo_service.__version__`.
 - `AxisConfig.encoder_resolution` has no default (it was 10000).
 - New: `Motor.ensure(register, value)`, `Motor.read_register(register)`,
   `ServoService.connected_axes`.
+
+### Faults and disabling
+
+- `enable()` on a drive in Fault raises `MotorFaultError` (a
+  `MotorStateError`; `error_code` is the drive's 603Fh). It used to reset the
+  fault and enable. `enable(reset_fault=True)` restores the old behaviour.
+  `home()` and `set_home_position()` enable through the same call, so they
+  no longer clear a fault either.
+- `disable()` ends with the power stage off from every state. From Quick Stop
+  Active, where it used to return with the drive still holding torque, it
+  writes Disable Voltage and waits for Switch On Disabled. In Fault it returns
+  without writing.

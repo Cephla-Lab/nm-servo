@@ -611,7 +611,7 @@ class SimulatedDrive:
         quick = self._rate(r.QUICK_STOP_DECELERATION.address)
         if self._state == State.QUICK_STOP_ACTIVE:
             option = self._words.get(QUICK_STOP_OPTION, 2)
-            return 0.0, quick, decel if option == 1 else quick
+            return 0.0, quick, decel if option in (1, 5) else quick
         if self._state != State.OPERATION_ENABLED:
             return 0.0, accel, decel
         if self._control_word & 0x0100:  # halt
@@ -714,7 +714,10 @@ class SimulatedDrive:
         if self._velocity != 0.0:
             return
         self._accel = 0.0
-        if self._state == State.QUICK_STOP_ACTIVE:
+        # 605Ah: 5 to 8 stay in Quick Stop Active at rest, holding the axis; the
+        # others (2 is the factory value) drop to Switch On Disabled
+        stays = self._words.get(QUICK_STOP_OPTION, 2) in (5, 6, 7, 8)
+        if self._state == State.QUICK_STOP_ACTIVE and not stays:
             self._state = State.SWITCH_ON_DISABLED
         if (
             self._mode == MODE_PP

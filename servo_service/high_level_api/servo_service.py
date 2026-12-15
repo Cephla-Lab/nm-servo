@@ -757,19 +757,25 @@ class ServoService:
 
     # ==================== Enable Control ====================
 
-    def enable(self, axis: Optional[AxisName] = None) -> None:
+    def enable(self, axis: Optional[AxisName] = None, reset_fault: bool = False) -> None:
         """
         Enable an axis
 
         Args:
             axis: axis name
+            reset_fault: reset a drive that is in Fault, then enable it. By
+                default a drive in Fault is refused (MotorFaultError, carrying
+                the drive's error code), so that a fault is never cleared unseen.
+
+        Raises:
+            MotorFaultError: the drive is in Fault and reset_fault is False
         """
         if axis is None:
             axis = self._current_axis
 
         logger.info(f"Enabling axis {axis.value}")
         motor = self.get_motor(axis)
-        motor.enable()
+        motor.enable(reset_fault=reset_fault)
 
     def disable(self, axis: Optional[AxisName] = None) -> None:
         """
