@@ -8,7 +8,13 @@ from typing import List, Optional
 
 import pytest
 
-from servo_service.modbus_rtu import ModbusExceptionResponse, ResponseError, SlaveIdMismatchError
+from servo_service.modbus_rtu import (
+    CRCError,
+    ModbusExceptionResponse,
+    NoResponseError,
+    ResponseError,
+    SlaveIdMismatchError,
+)
 from servo_service.modbus_rtu.client import ModbusClient
 from servo_service.modbus_rtu.crc import append_crc
 from servo_service.serial_comm import ReadTimeoutError
@@ -92,6 +98,16 @@ class TestModbusClientThreadSafety:
         assert errors == []
 
 
+SILENCE = b""  # a scripted reply: the slave does not answer
+
+
+class Raw:
+    """A scripted reply sent as it is, with whatever CRC it carries"""
+
+    def __init__(self, frame: bytes) -> None:
+        self.frame = frame
+
+
 class ScriptedPort(FakeSlavePort):
     """
     Answers each request with the next scripted reply (a frame body, without
@@ -114,8 +130,10 @@ class ScriptedPort(FakeSlavePort):
         reply = self.replies.pop(0) if self.replies else None
         if reply is None:
             reply = bytes(frame[:6])  # slave, function, address, value or count
+        if reply is SILENCE:
+            return len(frame)  # the slave does not answer
         with self._buf_lock:
-            self._rx += append_crc(reply)
+            self._rx += reply.frame if isinstance(reply, Raw) else append_crc(reply)
         return len(frame)
 
 
@@ -212,3 +230,58 @@ class TestWriteEcho:
         monkeypatch.setattr(client, "_wait_frame_interval", late_bytes_arrive)
 
         client.write_register(1, CONTROL_WORD, 0x000F)  # was: read as the header of the reply
+
+
+def read_reply(value: int, slave: int = 1) -> bytes:
+    """The body of the reply to a one-register read"""
+    return bytes([slave, 0x03, 2]) + value.to_bytes(2, "big")
+
+
+class TestRetries:
+    """What the client does with a reply that is missing, damaged or a refusal"""
+
+    def test_retry_then_success(self) -> None:
+        client, port = scripted_client([SILENCE, read_reply(0x1234)])
+
+        assert client.read_register(1, STATUS_WORD) == 0x1234
+        assert len(port.requests) == 2
+        assert client.no_response_count(1) == 0  # an answer came in the end
+
+    def test_no_response_raises_after_all_attempts(self) -> None:
+        client, port = scripted_client([SILENCE] * 5)
+
+        with pytest.raises(NoResponseError) as failure:
+            client.read_register(1, STATUS_WORD)
+
+        assert len(port.requests) == 3  # one attempt and two retries
+        assert failure.value.slave_id == 1
+        assert client.no_response_count(1) == 1 and client.no_response_count(2) == 0
+
+    def test_crc_error_is_retried(self) -> None:
+        damaged = bytearray(append_crc(read_reply(0x1234)))
+        damaged[3] ^= 0x01  # one bit, on the wire
+        client, port = scripted_client([Raw(bytes(damaged)), read_reply(0x1234)])
+
+        assert client.read_register(1, STATUS_WORD) == 0x1234
+        assert len(port.requests) == 2
+
+    def test_a_reply_damaged_every_time_is_a_crc_error(self) -> None:
+        damaged = bytearray(append_crc(read_reply(0x1234)))
+        damaged[3] ^= 0x01
+        client, port = scripted_client([Raw(bytes(damaged))] * 5)
+
+        with pytest.raises(CRCError):
+            client.read_register(1, STATUS_WORD)
+
+        assert len(port.requests) == 3
+        assert client.no_response_count(1) == 0  # the slave did answer
+
+    def test_exception_reply_carries_its_code(self) -> None:
+        client, port = scripted_client([bytes([1, 0x83, 0x02])])  # illegal data address
+
+        with pytest.raises(ModbusExceptionResponse) as failure:
+            client.read_register(1, 0x7FFF)
+
+        assert failure.value.exception_code == 0x02
+        assert failure.value.slave_id == 1
+        assert len(port.requests) == 1  # a refusal is an answer: not retried

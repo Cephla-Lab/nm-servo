@@ -205,6 +205,8 @@ mypy servo_service servo_gui
 ## Documentation
 
 - [`CHANGELOG.md`](CHANGELOG.md) — what changes for a caller, version by version.
+- [`docs/bench-checklist.md`](docs/bench-checklist.md) — what to check on a rig the first
+  time it runs a new version: the things the simulator cannot show.
 - [`CLAUDE.md`](CLAUDE.md) — working notes: verified hardware configuration,
   register-mapping gotchas, test findings.
 - [`docs/nimotion_register_reference.md`](docs/nimotion_register_reference.md) —

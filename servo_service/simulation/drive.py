@@ -15,8 +15,12 @@ It is for exercising software without the rig, not for predicting the rig:
   the position (measured on the Y stage).
 - Addresses the simulator does not know read as 0 and accept writes.
 - Writing 6083h stores at most 60C5h, and 6084h / 6085h at most 60C6h, as
-  the X stage's drive does (factory limits 500000). Speed limits (607Fh,
-  6080h) are not applied.
+  the X stage's drive does (factory limits 500000). A profile-position move
+  runs no faster than 607Fh. 6080h is not applied.
+- 605Ah decides what follows a quick stop: 5 to 8 stay in Quick Stop Active
+  at rest, the others (2 is the factory value) drop to Switch On Disabled.
+- A drive starts with its configuration's 608Fh, as a commissioned one does;
+  SimulatedBus(commissioned=False) gives the factory 10000.
 - Following error, torque and bus voltage are plausible readings, not a model.
 - An axis whose configuration gives no input a limit function (the T5 tilt)
   has no limit switches and no end stops.
@@ -629,7 +633,13 @@ class SimulatedDrive:
         if self._mode == MODE_PV:
             return self._pv_target(), accel, decel
         if self._mode == MODE_PP and self._pp_target is not None:
-            vmax = float(self._get32(r.PROFILE_VELOCITY.address))
+            # The drive runs no faster than its limit 607Fh, whatever 6081h asks for
+            vmax = float(
+                min(
+                    self._get32(r.PROFILE_VELOCITY.address),
+                    self._get32(r.MAX_PROFILE_VELOCITY.address),
+                )
+            )
             remaining = self._pp_target - self._carriage
             speed = min(vmax, math.sqrt(2 * decel * abs(remaining)))
             return math.copysign(speed, remaining), accel, decel

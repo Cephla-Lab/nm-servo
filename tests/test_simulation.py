@@ -4,15 +4,17 @@ Drive simulator: frames, CiA402 behaviour, and the library running on it
 
 import itertools
 import struct
+import time
 
 import pytest
 
 from servo_service import AxisName, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.modbus_rtu.crc import append_crc, verify_crc
+from servo_service.motor_control import MotorStateError
 from servo_service.motor_control.registers import Registers as R
 from servo_service.rigs import TILTER_AXES
-from servo_service.simulation import SimulatedBus, SimulatedDrive, install_bus, reset_buses
+from servo_service.simulation import SimulatedBus, SimulatedDrive, get_bus, install_bus, reset_buses
 from servo_service.simulation.drive import FAULT_HOMING_TIMEOUT, WARNING_LIMIT_SWITCH
 
 Y2 = DEFAULT_AXIS_CONFIGS[AxisName.Y2]  # no brake, so enable() does not sleep
@@ -506,7 +508,7 @@ def test_save_parameters_needs_a_disabled_drive(service):
     service.disable()
     service.save_parameters()
     service.enable()
-    with pytest.raises(Exception):
+    with pytest.raises(MotorStateError, match="Disable"):
         service.save_parameters()
 
 
@@ -565,3 +567,20 @@ def test_t5_zeroes_and_tilts():
             service.home()
     finally:
         service.disconnect()
+
+
+def test_simulator_caps_speed_at_607f(service):
+    # A drive runs no faster than its 607Fh, whatever 6081h asks for
+    service.enable()
+    config = service.get_axis_config()
+    drive = get_bus(service._port).drive(config.slave_id)
+    limit = config.velocity_mm_to_pulses(5.0)
+    drive.write(R.MAX_PROFILE_VELOCITY.address, [limit >> 16, limit & 0xFFFF])
+
+    target = service.get_position() + 30.0
+    service.move_to(target, velocity_mm_s=50.0, wait=False, require_homed=False)
+    time.sleep(0.1)  # 2 simulated seconds: past the acceleration, 30 mm takes 6 s at 5 mm/s
+    try:
+        assert abs(service.get_velocity()) == pytest.approx(5.0, rel=0.25)  # was: 50
+    finally:
+        service.stop()
