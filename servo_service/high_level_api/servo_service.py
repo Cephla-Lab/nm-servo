@@ -17,6 +17,7 @@ from ..motor_control import (
     Motor,
     MotorError,
     MotorStateError,
+    NotHomedError,
     RegisterDef,
     Registers,
     decode_status_word,
@@ -126,8 +127,9 @@ class ServoService:
         # verified) on this connection
         self._connected_axes: List[AxisName] = []
 
-        # Homing state
+        # Homing state: the flag, and the drive's reference mark when it was set
         self._homed_axes: Dict[AxisName, bool] = {axis: False for axis in AxisName}
+        self._homed_marks: Dict[AxisName, Tuple[int, int]] = {}
 
         # What set_velocity() last set; an axis not in here uses its configured default
         self._default_speeds: Dict[AxisName, float] = {}
@@ -428,6 +430,7 @@ class ServoService:
 
             # Reset homing state
             self._homed_axes = {axis: False for axis in AxisName}
+            self._homed_marks = {}
 
     def _halt_enabled_axes(self) -> None:
         """Halt every axis that has answered and is enabled. Never raises (an interrupt aside)."""
@@ -594,6 +597,7 @@ class ServoService:
             )
 
         written = []
+        setup_changed = False
         for register, value in planned:
             label = motor.register_label(register)
             if enabled and register not in self._PROFILE_REGISTERS:
@@ -608,12 +612,17 @@ class ServoService:
             try:
                 if motor.ensure(register, value):
                     written.append(f"{label} = {value}")
+                    setup_changed = setup_changed or register not in self._PROFILE_REGISTERS
             except MotorError as e:
                 raise MotorError(f"{who}: {e}") from e
 
         if config.has_brake:
             # Not a register: how long enable() waits for the brake to release
             motor.set_brake_release_delay(config.brake_release_delay_ms)
+
+        if setup_changed:
+            # Scaling, polarity or a limit may be among them: the frame moved
+            self._clear_homed(axis, "its drive's set-up was changed")
 
         self._mark_connected(axis)
         if verbose:
@@ -702,7 +711,7 @@ class ServoService:
             velocity_mm_s=config.rpm_to_mm_s(status.velocity),
             is_enabled=status.state == DriveState.OPERATION_ENABLED,
             is_fault=status.is_fault,
-            is_homed=self._homed_axes.get(axis, False),
+            is_homed=self.is_homed(axis),  # after the read: a fault it showed counts
             is_target_reached=status.is_target_reached,
             error_code=status.error_code,
             status_word=status.status_word,
@@ -847,6 +856,7 @@ class ServoService:
 
         logger.info(f"Fault reset on axis {axis.value}")
         motor = self.get_motor(axis)
+        self._clear_homed(axis, "its fault was reset")
         motor.fault_reset()
 
     # ==================== Brake Control ====================
@@ -953,9 +963,44 @@ class ServoService:
         motor = self.get_motor(axis)
         motor.wait_for_brake_release(delay_ms)
 
+    # ==================== Homed State ====================
+
+    def is_homed(self, axis: Optional[AxisName] = None) -> bool:
+        """
+        Whether an axis has been homed on this connection and has kept its
+        reference since. Sends nothing.
+
+        Homed is set by a blocking home() and by set_home_position(). It is
+        lost when the drive reports a fault, when a fault is reset, when a
+        request to the drive gets no reply (it may have been switched off),
+        when its set-up is changed, and on disconnect.
+
+        Args:
+            axis: axis name
+        """
+        if axis is None:
+            axis = self._current_axis
+        if not self._homed_axes.get(axis, False) or not self.is_connected:
+            return False
+        if self.get_motor(axis).reference_mark() != self._homed_marks.get(axis):
+            self._clear_homed(axis, "its drive reported a fault or stopped answering")
+            return False
+        return True
+
+    def _mark_homed(self, axis: AxisName) -> None:
+        self._homed_marks[axis] = self.get_motor(axis).reference_mark()
+        self._homed_axes[axis] = True
+
+    def _clear_homed(self, axis: AxisName, why: str) -> None:
+        if self._homed_axes.get(axis, False):
+            logger.warning(f"Axis {axis.value} is no longer homed: {why}")
+        self._homed_axes[axis] = False
+
     # ==================== Motion Control ====================
 
-    def _speed_counts(self, axis: AxisName, velocity: Optional[float]) -> int:
+    def _speed_counts(
+        self, axis: AxisName, velocity: Optional[float], unhomed: bool = False
+    ) -> int:
         """
         A speed as the drive takes it, checked first
 
@@ -963,13 +1008,16 @@ class ServoService:
             axis: axis name
             velocity: speed (axis units/s). None is the axis' default: what
                 set_velocity() last set, or the configuration's default_velocity.
+            unhomed: the axis is not homed, so it may only creep: no faster
+                than its homing_velocity_high
 
         Returns:
             speed (pulse/s), at least 1
 
         Raises:
             ValueError: the speed is not positive, is above the axis'
-                max_velocity, or is less than one pulse per second
+                max_velocity (or, unhomed, its homing speed), or is less than
+                one pulse per second
         """
         config = self.get_axis_config(axis)
         if velocity is None:
@@ -980,6 +1028,12 @@ class ServoService:
             raise ValueError(
                 f"Axis {axis.value}: a speed of {velocity} {unit} is not allowed; "
                 f"it must be above 0 and at most {config.max_velocity} {unit}"
+            )
+        if unhomed and velocity > config.homing_velocity_high:
+            raise ValueError(
+                f"Axis {axis.value} is not homed: it may move no faster than its homing "
+                f"speed, {config.homing_velocity_high} {unit}, and {velocity} {unit} was "
+                f"asked. Home it first."
             )
         counts = config.velocity_mm_to_pulses(velocity)
         if counts < 1:
@@ -996,9 +1050,13 @@ class ServoService:
         axis: Optional[AxisName] = None,
         wait: bool = True,
         timeout: Optional[float] = None,
+        require_homed: bool = True,
     ) -> None:
         """
         Move to the specified position (absolute position)
+
+        The axis must have been homed on this connection: before that its
+        position means nothing, and neither does a target or the stroke check.
 
         Args:
             position_mm: target position (axis units)
@@ -1009,6 +1067,11 @@ class ServoService:
             timeout: how long to wait (seconds). Default: 1.5 times what the
                 move takes at its speed and acceleration, plus 5 s. When the
                 wait runs out the axis is halted and MotorTimeoutError raised.
+            require_homed: False moves an axis that is not homed: the caller
+                vouches that the drive's position is the axis' position
+
+        Raises:
+            NotHomedError: the axis is not homed (and require_homed is True)
         """
         if axis is None:
             axis = self._current_axis
@@ -1017,6 +1080,13 @@ class ServoService:
         token = motor.stop_token()  # before any request: a stop from here on cancels this
 
         config = self.get_axis_config(axis)
+
+        if require_homed and not self.is_homed(axis):
+            raise NotHomedError(
+                f"Axis {axis.value} is not homed, so its position means nothing yet. "
+                f"Home it first (home(), or set_home_position()), or pass "
+                f"require_homed=False if the drive's position is known to be right."
+            )
 
         # Check position validity
         if not config.is_position_valid(position_mm):
@@ -1042,9 +1112,14 @@ class ServoService:
         axis: Optional[AxisName] = None,
         wait: bool = True,
         timeout: Optional[float] = None,
+        require_homed: bool = True,
     ) -> None:
         """
         Relative move
+
+        An axis that is not homed may only creep (no faster than its
+        homing_velocity_high), and its target is not checked against the
+        stroke, which means nothing before homing.
 
         Args:
             distance_mm: movement distance (axis units)
@@ -1053,6 +1128,9 @@ class ServoService:
             axis: axis name
             wait: whether to wait for completion
             timeout: how long to wait (seconds); see move_to
+            require_homed: False treats the axis as homed (full speed, the
+                stroke checked): the caller vouches that the drive's position
+                is the axis' position
         """
         if axis is None:
             axis = self._current_axis
@@ -1062,18 +1140,21 @@ class ServoService:
 
         config = self.get_axis_config(axis)
 
-        velocity_pulses = self._speed_counts(axis, velocity_mm_s)
+        homed = self.is_homed(axis) or not require_homed
+        velocity_pulses = self._speed_counts(axis, velocity_mm_s, unhomed=not homed)
 
-        # Check the target in pulses, where the drive adds the distance: a
-        # position read back at the end of the stroke is still inside it
         distance_pulses = config.mm_to_pulses(distance_mm)
-        target_pulses = motor.read_position() + distance_pulses
-
-        if not config.is_pulses_valid(target_pulses):
-            raise ValueError(
-                f"Target position {config.pulses_to_mm(target_pulses):.4f}mm is outside "
-                f"the stroke range [{config.stroke_min}, {config.stroke_max}]"
-            )
+        if homed:
+            # Check the target in pulses, where the drive adds the distance: a
+            # position read back at the end of the stroke is still inside it
+            target_pulses = motor.read_position() + distance_pulses
+            if not config.is_pulses_valid(target_pulses):
+                raise ValueError(
+                    f"Target position {config.pulses_to_mm(target_pulses):.4f}mm is outside "
+                    f"the stroke range [{config.stroke_min}, {config.stroke_max}]"
+                )
+        else:
+            logger.info(f"Axis {axis.value} is not homed: the stroke is not checked")
 
         logger.info(f"Axis {axis.value} relative move {distance_mm}mm")
 
@@ -1085,6 +1166,7 @@ class ServoService:
         self,
         velocity_mm_s: float,
         axis: Optional[AxisName] = None,
+        require_homed: bool = True,
     ) -> None:
         """
         Jog: move toward the end of the stroke until stop() is called
@@ -1094,9 +1176,14 @@ class ServoService:
         at or past that end (homing can leave it short of stroke_min) is only
         halted: it never moves against the jog direction. Returns at once.
 
+        An axis that is not homed may only creep: a jog faster than its
+        homing_velocity_high is refused.
+
         Args:
             velocity_mm_s: velocity (axis units/s, positive=forward, negative=reverse)
             axis: axis name
+            require_homed: False treats the axis as homed (no creep limit):
+                the caller vouches that the drive's position is the axis' position
         """
         if axis is None:
             axis = self._current_axis
@@ -1110,7 +1197,10 @@ class ServoService:
 
         config = self.get_axis_config(axis)
         # A jog faster than the axis allows runs at the limit
-        speed_pulses = self._speed_counts(axis, min(abs(velocity_mm_s), config.max_velocity))
+        homed = self.is_homed(axis) or not require_homed
+        speed_pulses = self._speed_counts(
+            axis, min(abs(velocity_mm_s), config.max_velocity), unhomed=not homed
+        )
         target_mm = config.stroke_max if velocity_mm_s > 0 else config.stroke_min
 
         if (target_mm - self.get_position(axis)) * velocity_mm_s <= 0:
@@ -1190,7 +1280,7 @@ class ServoService:
         motor.home(method=method, wait=wait, timeout=config.homing_timeout / 1000 + 5, token=token)
 
         if wait:
-            self._homed_axes[axis] = True
+            self._mark_homed(axis)
 
     def home_all(self, wait: bool = True) -> None:
         """
@@ -1240,7 +1330,7 @@ class ServoService:
         motor.set_homing_method(HomingMethod.CURRENT_POSITION_AS_HOME)
         motor.home(wait=True, token=token)
 
-        self._homed_axes[axis] = True
+        self._mark_homed(axis)
         logger.info(f"Axis {axis.value} current position set as origin")
 
     def _active_home_switch_inputs(self, axis: AxisName) -> List[int]:

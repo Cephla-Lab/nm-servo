@@ -84,3 +84,21 @@ both: `servo_service.__version__`.
   Active, where it used to return with the drive still holding torque, it
   writes Disable Voltage and waits for Switch On Disabled. In Fault it returns
   without writing.
+
+### Homing
+
+- `move_to()` on an axis that has not been homed on this connection raises
+  `NotHomedError` (a `MotorStateError`): before homing, a position and the
+  stroke check mean nothing. `move_to(require_homed=False)` restores the old
+  behaviour, for a caller that knows the drive's position is right.
+- `move_by()` and `jog()` on an axis that is not homed may only creep: a
+  speed above the axis' `homing_velocity_high` raises `ValueError`, and
+  `move_by` does not check the stroke. `require_homed=False` lifts both.
+- Homed is set by a blocking `home()` and by `set_home_position()`, as before.
+  It is now lost when the drive reports a fault, on `fault_reset()`, when a
+  request to the drive gets no reply at all (it may have been switched off),
+  when setting the axis up writes anything but the motion profile, and on
+  disconnect. It used to survive all but the last.
+- New: `ServoService.is_homed(axis)`, which sends nothing.
+- GUI: Go and the presets are disabled until the axis is homed, and the jog
+  speed is limited to the homing speed until then.

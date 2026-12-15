@@ -570,7 +570,10 @@ class TiltController(QObject):
 
         def move() -> None:
             refuse_outside_stroke(service)
-            service.move_to(degrees, speed, axis=T5)
+            # T5 has no homing run: its zero is set once and the drive restores
+            # it. This window's own gate (Apply read back, a reading inside
+            # the stroke) stands in for "homed".
+            service.move_to(degrees, speed, axis=T5, require_homed=False)
 
         return self._command(move, tr("msg.move_failed"))
 
@@ -582,7 +585,7 @@ class TiltController(QObject):
 
         def move() -> None:
             refuse_outside_stroke(service)
-            service.move_by(degrees, speed, axis=T5)
+            service.move_by(degrees, speed, axis=T5, require_homed=False)  # as in move_to
 
         return self._command(move, tr("msg.move_failed"))
 

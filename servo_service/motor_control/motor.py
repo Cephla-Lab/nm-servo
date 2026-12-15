@@ -58,6 +58,10 @@ class LimitSwitchError(MotorStateError):
     """A move was stopped by a limit switch (alarm 8614h); the drive stays enabled"""
 
 
+class NotHomedError(MotorStateError):
+    """An absolute move was asked of an axis that has not been homed on this connection"""
+
+
 class MoveIncompleteError(MotorError):
     """The drive reported a move finished, but away from its target"""
 
@@ -163,6 +167,7 @@ class Motor:
         self._seq_lock = threading.Lock()
         self._saving = False  # save_parameters() is waiting for the drive's flash
         self._answered = False  # the drive has answered a status read
+        self._faults_seen = 0  # status reads that showed Fault
         self._brake_release_delay_ms = 0  # Brake release delay (ms)
 
     @property
@@ -186,7 +191,18 @@ class Motor:
         """
         status_word = self._client.read_register(self._slave_id, Registers.STATUS_WORD.address)
         self._answered = True
+        if status_word & StatusWordBits.FAULT:
+            self._faults_seen += 1
         return status_word
+
+    def reference_mark(self) -> Tuple[int, int]:
+        """
+        A value that changes whenever the position this drive reports may have
+        lost its meaning: a status read showed Fault, or a request got no reply
+        at all (a drive switched off and on looks like that). Compare two
+        marks for equality; the numbers themselves mean nothing.
+        """
+        return self._faults_seen, self._client.no_response_count(self._slave_id)
 
     @property
     def has_answered(self) -> bool:

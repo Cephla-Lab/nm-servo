@@ -65,6 +65,11 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
   writes it), and writes only the motion profile to an enabled drive. Any failure
   closes the port. `connected_axes` lists the axes set up; the `*_all` helpers act
   on those.
+- `move_to` needs a homed axis (`NotHomedError`); unhomed, `move_by` and `jog` only
+  creep (at most `homing_velocity_high`). `require_homed=False` on each call is the
+  caller vouching for the position; the tilt window does, because T5 has no homing
+  run. Homed is lost on a fault, a fault reset, a request that got no reply, a
+  set-up that changed the drive, and disconnect (`ServoService.is_homed`).
 - 32-bit registers are big-endian on this drive (high word at the lower address).
 - The ISS instrument imports `servo_service.high_level_api.servo_service.ServoService`
   and `servo_service.high_level_api.axis_config.AxisName`, and calls

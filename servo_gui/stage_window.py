@@ -54,6 +54,7 @@ class AxisPanel(QGroupBox):
         config = controller.config(axis)
         self._enabled = False
         self._fault = False
+        self._homed = False  # as the last polled status said
 
         layout = QVBoxLayout(self)
         info = QLabel(
@@ -146,8 +147,16 @@ class AxisPanel(QGroupBox):
         """Enable the controls that make sense now"""
         online = self._c.is_online(self._axis)
         busy = self._c.is_busy(self._axis)
-        for widget in (self.enable_btn, self.home_btn, self.go_btn):
+        for widget in (self.enable_btn, self.home_btn):
             widget.setEnabled(online and not busy)
+        # Before homing a position means nothing: no absolute move, and a jog
+        # only creeps (the library refuses a faster one)
+        homed = online and self._homed
+        self.go_btn.setEnabled(homed and not busy)
+        self.go_btn.setToolTip("" if homed else tr("motion.home_first"))
+        config = self._c.config(self._axis)
+        creep = min(config.homing_velocity_high, config.max_velocity)
+        self.jog_speed.setMaximum(config.max_velocity if homed else creep)
         self.reset_btn.setEnabled(online and not busy and self._fault)
         for widget in (self.jog_minus, self.jog_plus):
             widget.setEnabled(online and not busy and self._enabled)
@@ -166,6 +175,9 @@ class AxisPanel(QGroupBox):
         self.velocity.setText(f"{velocity:+.1f} mm/s" if velocity else "0.0 mm/s")
         self._enabled = status.is_enabled
         self._fault = status.is_fault
+        if status.is_homed != self._homed:
+            self._homed = status.is_homed
+            self.sync()
         self.enable_btn.setText(tr("motion.disable") if status.is_enabled else tr("motion.enable"))
         parts = [status.state.value]
         if status.is_homed:

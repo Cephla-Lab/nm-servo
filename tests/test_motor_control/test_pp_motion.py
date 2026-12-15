@@ -239,7 +239,7 @@ class TestJog:
         drive = FakePPDrive(position=0)
         service = make_service(drive)
         config = service.get_axis_config(AxisName.Z4)
-        service.jog(50.0, axis=AxisName.Z4)
+        service.jog(50.0, axis=AxisName.Z4, require_homed=False)
         drive.run(20_000)
         assert drive.position == config.mm_to_pulses(config.stroke_max)
 

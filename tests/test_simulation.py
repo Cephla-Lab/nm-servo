@@ -485,7 +485,7 @@ def test_home_returns_once_the_axis_has_stopped():
     service.connect()
     try:
         service.enable()
-        service.move_to(2.0, velocity_mm_s=50.0)
+        service.move_to(2.0, velocity_mm_s=50.0, require_homed=False)  # near the switch
         service.home()
         at_return = service.get_position()
         time.sleep(0.3)

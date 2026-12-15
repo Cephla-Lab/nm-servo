@@ -1,0 +1,198 @@
+"""
+Before homing, a position means nothing: an absolute move is refused, and a
+jog or a relative move may only creep. "Homed" does not outlive a fault, a
+drive that stopped answering, or a set-up that changed the drive.
+"""
+
+import pytest
+
+from servo_service import AxisName
+from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
+from servo_service.motor_control import MotorStateError
+from servo_service.motor_control.motor import NotHomedError
+from servo_service.motor_control.registers import Registers as R
+
+X1, Y2 = AxisName.X1, AxisName.Y2
+CREEP = DEFAULT_AXIS_CONFIGS[Y2].homing_velocity_high  # 10 mm/s
+ENCODER_FAULT = 0x7306
+
+
+@pytest.fixture
+def unhomed(make_service):
+    service, bus = make_service(homed=False)
+    service.enable()
+    return service, bus
+
+
+def test_move_to_needs_a_homed_axis(unhomed):
+    service, _ = unhomed
+    start = service.get_position()
+
+    with pytest.raises(NotHomedError, match="Y2") as failure:
+        service.move_to(60.0)
+    assert isinstance(failure.value, MotorStateError)
+    assert service.get_position() == pytest.approx(start, abs=0.01)
+
+    service.move_to(start + 2.0, require_homed=False)
+    assert service.get_position() == pytest.approx(start + 2.0, abs=0.01)
+
+    service.home()
+    service.move_to(60.0)
+    assert service.get_position() == pytest.approx(60.0, abs=0.01)
+
+
+def test_a_fault_clears_homed(unhomed):
+    service, bus = unhomed
+    service.home()
+    assert service.get_axis_status(Y2).is_homed
+
+    bus.inject_fault(2, ENCODER_FAULT)
+
+    assert not service.get_axis_status(Y2).is_homed  # was: still homed
+    service.fault_reset()
+    service.enable()
+    assert not service.get_axis_status(Y2).is_homed
+    with pytest.raises(NotHomedError):
+        service.move_to(60.0)
+
+
+def test_a_fault_reset_clears_homed_even_if_no_one_saw_the_fault(unhomed):
+    service, _ = unhomed
+    service.home()
+
+    service.fault_reset()
+
+    assert not service.get_axis_status(Y2).is_homed
+
+
+def test_an_axis_that_stopped_answering_is_no_longer_homed(unhomed):
+    service, bus = unhomed
+    service.home()
+
+    bus.set_online(2, False)  # a power cycle, say
+    with pytest.raises(Exception):
+        service.get_position()
+    bus.set_online(2, True)
+
+    assert not service.get_axis_status(Y2).is_homed
+
+
+def test_unhomed_jog_is_speed_limited(unhomed):
+    service, _ = unhomed
+    start = service.get_position()
+
+    with pytest.raises(ValueError, match="not homed"):
+        service.jog(CREEP + 1)
+    with pytest.raises(ValueError, match="not homed"):
+        service.jog(-(CREEP + 1))
+
+    service.jog(CREEP)
+    try:
+        assert_moves_from(service, start)
+    finally:
+        service.stop()
+
+
+def test_unhomed_relative_move_is_speed_limited(unhomed):
+    service, _ = unhomed
+    start = service.get_position()
+
+    with pytest.raises(ValueError, match="not homed"):
+        service.move_by(1.0, velocity_mm_s=CREEP + 1)
+    with pytest.raises(ValueError, match="not homed"):
+        service.move_by(1.0)  # the default speed is above the limit too
+
+    service.move_by(1.0, velocity_mm_s=CREEP)
+    assert service.get_position() == pytest.approx(start + 1.0, abs=0.01)
+
+
+def test_unhomed_relative_move_is_not_checked_against_the_stroke(make_service):
+    # X1 reads 100.25 mm before homing, which means nothing: 100 mm toward the
+    # origin may well be inside the travel
+    service, _ = make_service(axes=(X1,), homed=False)
+    service.enable()
+
+    service.move_by(-100.0, velocity_mm_s=10.0, wait=False)
+    service.stop()
+
+    service.home()
+    service.move_to(100.0)
+    with pytest.raises(ValueError, match="stroke"):
+        service.move_by(-100.0)  # homed: 0 mm is outside 0.5 .. 200
+
+
+def test_a_homed_axis_jogs_at_full_speed(unhomed):
+    service, _ = unhomed
+    service.home()
+    start = service.get_position()
+
+    service.jog(50.0)
+    try:
+        assert_moves_from(service, start)
+    finally:
+        service.stop()
+
+
+def test_setting_up_again_keeps_homed_unless_the_drive_was_changed(unhomed):
+    service, bus = unhomed
+    service.home()
+    service.move_to(20.0, velocity_mm_s=5.0)  # leaves 5 mm/s in 6081h
+
+    service.initialize_motor_parameters(Y2, verbose=False)  # restores the profile only
+    assert service.get_axis_status(Y2).is_homed
+
+    service.disable()
+    bus.drive(2).write(R.POLARITY.address, [0x00])
+    service.initialize_motor_parameters(Y2, verbose=False)  # writes 607Eh: the frame changed
+    assert not service.get_axis_status(Y2).is_homed
+
+
+def test_set_home_position_homes(unhomed):
+    service, _ = unhomed
+
+    service.set_home_position()
+
+    assert service.get_axis_status(Y2).is_homed
+
+
+def test_a_new_connection_starts_unhomed(unhomed):
+    service, _ = unhomed
+    service.home()
+
+    service.disconnect()
+    service.connect()
+
+    assert not service.get_axis_status(Y2).is_homed
+    with pytest.raises(NotHomedError):
+        service.move_to(60.0)
+
+
+def assert_moves_from(service, start):
+    import time
+
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if abs(service.get_position() - start) > 0.5:
+            return
+        time.sleep(0.01)
+    raise AssertionError("the axis did not move")
+
+
+def test_vouching_for_the_position_lifts_the_creep_limit_and_keeps_the_stroke_check(unhomed):
+    # A caller with its own reason to trust the position (the tilt window: the
+    # drive restores T5's zero) says so on each call
+    service, _ = unhomed
+    start = service.get_position()
+
+    service.move_by(2.0, velocity_mm_s=50.0, require_homed=False)
+    assert service.get_position() == pytest.approx(start + 2.0, abs=0.01)
+
+    with pytest.raises(ValueError, match="stroke"):
+        service.move_by(100.0, velocity_mm_s=50.0, require_homed=False)
+
+    service.jog(50.0, require_homed=False)
+    try:
+        assert_moves_from(service, start + 2.0)
+    finally:
+        service.stop()
+    assert not service.get_axis_status(Y2).is_homed  # vouching does not home it

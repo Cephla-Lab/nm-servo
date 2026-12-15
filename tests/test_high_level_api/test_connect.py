@@ -145,7 +145,7 @@ def test_reconnect_to_enabled_axes_writes_nothing(stage, monkeypatch):
     first, bus = stage(axes=(Y2,))
     first.connect()
     first.enable()
-    first.move_to(60.0)
+    first.move_to(60.0, require_homed=False)
     first.disconnect()  # halts; the drive stays enabled and holding
 
     second = ServoService(port=first._port, axis_configs={Y2: DEFAULT_AXIS_CONFIGS[Y2]})
@@ -154,7 +154,8 @@ def test_reconnect_to_enabled_axes_writes_nothing(stage, monkeypatch):
         second.connect()
 
         assert frames and written(frames) == []
-        second.move_to(50.0)  # the move clears Halt
+        # The drive kept its position, which the caller vouches for; the move clears Halt
+        second.move_to(50.0, require_homed=False)
         assert second.get_position() == pytest.approx(50.0, abs=0.01)
     finally:
         second.disconnect(halt=False)
@@ -164,7 +165,7 @@ def test_reconnect_to_an_enabled_axis_restores_only_the_profile(stage, monkeypat
     first, bus = stage(axes=(Y2,))
     first.connect()
     first.enable()
-    first.move_to(56.0, velocity_mm_s=2.0)  # leaves 2 mm/s in 6081h
+    first.move_to(56.0, velocity_mm_s=2.0, require_homed=False)  # leaves 2 mm/s in 6081h
     first.disconnect()
 
     second = ServoService(port=first._port, axis_configs={Y2: DEFAULT_AXIS_CONFIGS[Y2]})

@@ -89,7 +89,7 @@ def test_stop_during_the_handshake_with_wait_false(make_service, on_control_word
 
 
 def test_stop_during_home_enable_delay_cancels_homing(make_service, on_control_word):
-    service, _ = make_service(axes=(Z4,), time_scale=1.0)
+    service, _ = make_service(axes=(Z4,), time_scale=1.0, homed=False)
     motor = service.get_motor(Z4)
     p0 = motor.read_position()
     stop = on_control_word(

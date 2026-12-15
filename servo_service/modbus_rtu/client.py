@@ -9,7 +9,7 @@ import threading
 import time
 from collections import deque
 from contextlib import contextmanager
-from typing import Deque, Iterator, List, Optional
+from typing import Deque, Dict, Iterator, List, Optional
 
 from ..serial_comm import ReadTimeoutError, SerialPort
 from .exceptions import (
@@ -126,6 +126,7 @@ class ModbusClient:
         self._bus = _BusLock()
         self._last_frame_end = 0.0  # time.perf_counter() when the bus last went quiet
         self._local = threading.local()  # per thread: urgent, attempts
+        self._unanswered: Dict[int, int] = {}  # per slave: requests that got no reply at all
 
     @property
     def is_connected(self) -> bool:
@@ -274,9 +275,19 @@ class ModbusClient:
                 time.sleep(self._frame_interval * 2)
 
         # All attempts failed
-        if isinstance(last_error, ReadTimeoutError):
-            raise NoResponseError(request.slave_id, tries - 1)
-        raise last_error or NoResponseError(request.slave_id, tries - 1)
+        if last_error is None or isinstance(last_error, ReadTimeoutError):
+            slave = request.slave_id
+            self._unanswered[slave] = self._unanswered.get(slave, 0) + 1
+            raise NoResponseError(slave, tries - 1)
+        raise last_error
+
+    def no_response_count(self, slave_id: int) -> int:
+        """
+        How many requests to a slave have ended with no reply at all on this
+        connection. A drive that was switched off and on looks like that, and
+        the position it reports afterwards is not the one it had.
+        """
+        return self._unanswered.get(slave_id, 0)
 
     def _exchange(
         self,

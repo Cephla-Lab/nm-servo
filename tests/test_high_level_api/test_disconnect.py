@@ -38,7 +38,7 @@ def test_leaving_the_context_halts_a_jog():
         with service:
             start = service.get_position()
             service.enable()
-            service.jog(20.0)
+            service.jog(20.0, require_homed=False)
             time.sleep(0.2)
             raise RuntimeError("the script failed")
 

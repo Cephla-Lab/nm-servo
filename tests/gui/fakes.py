@@ -46,6 +46,7 @@ class FakeService(ServoService):
         self.connected = False
         self.calls: List[Call] = []
         self.status_fails = False
+        self.homed = False  # what the polled status reports
         self.switch_error: Optional[Exception] = None  # raised when an axis is set up
         self.release = threading.Event()
         self.stopped = threading.Event()
@@ -102,7 +103,7 @@ class FakeService(ServoService):
             velocity_mm_s=0.0,
             is_enabled=True,
             is_fault=False,
-            is_homed=False,
+            is_homed=self.homed,
             is_target_reached=True,
             error_code=0,
             status_word=0x0637,

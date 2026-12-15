@@ -16,6 +16,7 @@ from .motor import (
     MotorStatus,
     MotorTimeoutError,
     MoveIncompleteError,
+    NotHomedError,
 )
 from .registers import (
     ControlWordBits,
@@ -51,6 +52,7 @@ __all__ = [
     "MotionInterruptedError",
     "LimitSwitchError",
     "MoveIncompleteError",
+    "NotHomedError",
     "AxisConfigMismatchError",
     # Registers
     "Registers",

@@ -22,7 +22,11 @@ X1, Y2, Z3 = AxisName.X1, AxisName.Y2, AxisName.Z3
 _urls = itertools.count()
 
 
-def make_controller(qtbot, offline=()):  # type: ignore[no-untyped-def]
+def make_controller(qtbot, offline=(), homed=True):  # type: ignore[no-untyped-def]
+    """
+    homed=True marks the axes that answer homed without running a homing, so
+    that a test about something else can move at once from mid-stroke
+    """
     url = f"sim://stage{next(_urls)}"
     bus = SimulatedBus([DEFAULT_AXIS_CONFIGS[a] for a in STAGE_AXES], time_scale=20.0)
     for axis in offline:
@@ -35,6 +39,10 @@ def make_controller(qtbot, offline=()):  # type: ignore[no-untyped-def]
     c.notice.connect(lambda level, text: notices.append((level, text)))
     assert c.open_port(url)
     qtbot.waitUntil(lambda: c.is_connected and not c.any_busy, timeout=15000)
+    if homed:
+        for axis in STAGE_AXES:
+            if c.is_online(axis):
+                c._service._mark_homed(axis)
     return c, statuses, notices, bus
 
 
@@ -225,6 +233,30 @@ def test_closing_while_jogging_stops_the_axis_before_disconnecting(
         assert position() == stopped_at  # the stop reached the drive
         assert not [d for d in dialogs if d[0] != "information"]
         assert not [n for n in notices if n[0] == "error"]
+    finally:
+        c.shutdown(stop_motion=False)
+        reset_buses()
+
+
+def test_go_is_disabled_until_homed(qtbot) -> None:  # type: ignore[no-untyped-def]
+    c, statuses, _notices, _bus = make_controller(qtbot, homed=False)
+    try:
+        w = StageWindow(c)
+        qtbot.addWidget(w)
+        panel = w.panels[Y2]
+        creep = DEFAULT_AXIS_CONFIGS[Y2].homing_velocity_high
+        qtbot.waitUntil(lambda: Y2 in statuses, timeout=5000)
+
+        assert panel.home_btn.isEnabled()
+        assert not panel.go_btn.isEnabled()
+        assert panel.jog_speed.maximum() == creep
+
+        c.enable(Y2)
+        idle(qtbot, c)
+        assert c.home(Y2)
+        idle(qtbot, c)
+        qtbot.waitUntil(lambda: panel.go_btn.isEnabled(), timeout=5000)
+        assert panel.jog_speed.maximum() == DEFAULT_AXIS_CONFIGS[Y2].max_velocity
     finally:
         c.shutdown(stop_motion=False)
         reset_buses()

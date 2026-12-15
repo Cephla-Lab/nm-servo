@@ -115,3 +115,20 @@ def test_t5_shows_degrees_and_has_no_home(qtbot, window: MainWindow, monkeypatch
     qtbot.waitUntil(lambda: c.current_axis == AxisName.Z4 and not c.busy, timeout=3000)
     assert motion._target.suffix() == " mm"
     assert motion._home_btn.isEnabled()
+
+
+def test_go_is_disabled_until_homed(qtbot, window: MainWindow, service: FakeService) -> None:
+    view = window.motion_view
+    connect(qtbot, window.controller)
+    qtbot.waitUntil(lambda: bool(service.called("status")), timeout=3000)
+
+    # Before homing a position means nothing: no absolute move, and jog only creeps
+    assert view._command_buttons[0].isEnabled()  # Enable
+    assert not any(button.isEnabled() for button in view._homed_buttons)
+    assert len(view._homed_buttons) == 4  # Move to, and the three presets
+    creep = window.controller.axis_config().homing_velocity_high
+    assert view._jog_speed.maximum() == creep
+
+    service.homed = True
+    qtbot.waitUntil(lambda: all(b.isEnabled() for b in view._homed_buttons), timeout=3000)
+    assert view._jog_speed.maximum() == window.controller.axis_config().max_velocity

@@ -19,16 +19,20 @@ _urls = itertools.count()
 @pytest.fixture
 def make_service():
     """
-    make_service(axes=(AxisName.Y2,), time_scale=20.0) -> (service, bus)
+    make_service(axes=(AxisName.Y2,), time_scale=20.0, homed=True) -> (service, bus)
 
     A connected ServoService on its own simulated bus, holding only the axes
     given. The first one is current; every one has its parameters written.
+
+    homed=True marks every axis homed without running a homing (the flag a
+    blocking home() sets), so that a test about something else can move at
+    once from mid-stroke. homed=False leaves them as a real connect does.
     Disconnected when the test ends.
     """
     services: List[ServoService] = []
 
     def make(
-        axes: Sequence[AxisName] = (AxisName.Y2,), time_scale: float = 20.0
+        axes: Sequence[AxisName] = (AxisName.Y2,), time_scale: float = 20.0, homed: bool = True
     ) -> Tuple[ServoService, SimulatedBus]:
         url = f"sim://fixture{next(_urls)}"
         configs = {axis: DEFAULT_AXIS_CONFIGS[axis] for axis in axes}
@@ -36,6 +40,9 @@ def make_service():
         service = ServoService(port=url, axis_configs=configs)
         service.connect()  # sets up every axis given; the first one is current
         services.append(service)
+        if homed:
+            for axis in axes:
+                service._mark_homed(axis)
         return service, bus
 
     yield make

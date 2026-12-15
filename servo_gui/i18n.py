@@ -119,6 +119,7 @@ STRINGS: Dict[str, str] = {
     "motion.move_to": "Move to",
     "motion.move_by": "Move by",
     "motion.presets": "Presets",
+    "motion.home_first": "Home the axis first: before that its position means nothing",
     "motion.preset_min": "Min",
     "motion.preset_mid": "Middle",
     "motion.preset_max": "Max",
