@@ -2289,4 +2289,6 @@ class Motor:
             logger.info("Brake release complete")
 
     def __repr__(self) -> str:
-        return f"Motor(slave_id={self._slave_id}, state={self.get_state().value})"
+        # The state last seen, not a fresh read: a log line or a debugger view
+        # must not send a request (on a silent drive it took 2 s, then raised)
+        return f"Motor(slave_id={self._slave_id}, state={self._state_machine.current_state.value})"
