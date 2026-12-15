@@ -2,17 +2,24 @@
 DriveController: drive I/O off the GUI thread, Stop reaching the moving axis
 """
 
+import itertools
+import threading
 from typing import List, Tuple
 
 import pytest
 
 from servo_gui.controller import DriveController
 from servo_gui.register_catalog import BY_NAME
-from servo_service import AxisName, AxisStatus, MotorError
+from servo_service import AxisName, AxisStatus, MotorError, ServoService
+from servo_service.rigs import XYG321A_AXES
+from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
 from .fakes import FakeService, connect
 
 pytestmark = pytest.mark.usefixtures("qapp")
+
+
+_urls = itertools.count()
 
 
 def notices(controller: DriveController) -> List[Tuple[str, str]]:
@@ -147,3 +154,129 @@ def test_shutdown_stops_a_running_command(qtbot, controller, service: FakeServic
     assert service.called("stop")
     assert service.called("disable_all")
     assert service.called("disconnect")
+
+
+# ---------------------------------------------------------------- the Stop target
+# On the simulator: these are about where an axis really is
+
+
+@pytest.fixture
+def sim_controller(qtbot):  # type: ignore[no-untyped-def]
+    """A DriveController on simulated X1 and Y2, connected, X1 current and enabled"""
+    url = f"sim://controller{next(_urls)}"
+    configs = {axis: XYG321A_AXES[axis] for axis in (AxisName.X1, AxisName.Y2)}
+    bus = install_bus(url, SimulatedBus(configs.values(), time_scale=1.0))
+    real = ServoService(port=url, axis_configs=configs)
+    c = DriveController(real)
+    c.open_port(url, 115200)
+    qtbot.waitUntil(lambda: c.is_connected and not c.busy, timeout=5000)
+    c.enable()
+    qtbot.waitUntil(lambda: not c.busy, timeout=5000)
+    yield c, real, bus
+    c._poll_timer.stop()
+    c.runner.wait_idle(5)
+    c.runner.shutdown()
+    real.disconnect()
+    reset_buses()
+
+
+def velocity(real: ServoService, axis: AxisName) -> float:
+    return abs(real.get_velocity(axis))
+
+
+def start_a_move_that_fails(  # type: ignore[no-untyped-def]
+    c: DriveController, real: ServoService, monkeypatch
+) -> None:
+    """Move to: the axis sets off, and the command ends with an error while it travels"""
+    move_to = real.move_to
+
+    def loses_sight(  # type: ignore[no-untyped-def]
+        position_mm, velocity_mm_s=None, axis=None, **_
+    ):
+        move_to(position_mm, velocity_mm_s, axis=axis, wait=False, require_homed=False)
+        raise MotorError("lost sight of the move")
+
+    monkeypatch.setattr(real, "move_to", loses_sight)
+    assert c.move_to(150.0, 5.0)
+
+
+def test_stop_target_outlives_a_failed_move(  # type: ignore[no-untyped-def]
+    qtbot, sim_controller, monkeypatch
+) -> None:
+    c, real, _bus = sim_controller
+    start_a_move_that_fails(c, real, monkeypatch)
+    qtbot.waitUntil(lambda: not c.busy, timeout=5000)  # "Move failed"
+    c.select_axis(AxisName.Y2)
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.Y2 and not c.busy, timeout=5000)
+
+    assert velocity(real, AxisName.X1) > 0
+    assert c.active_axis() == AxisName.X1  # was: Y2, the axis that is selected
+
+
+def test_stop_reaches_the_moving_axis_after_another_is_selected(  # type: ignore[no-untyped-def]
+    qtbot, sim_controller, monkeypatch
+) -> None:
+    c, real, _bus = sim_controller
+    start_a_move_that_fails(c, real, monkeypatch)
+    qtbot.waitUntil(lambda: not c.busy, timeout=5000)
+    c.select_axis(AxisName.Y2)
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.Y2 and not c.busy, timeout=5000)
+
+    c.stop()
+
+    # was: the Stop went to Y2, and X1 ran on to its target
+    qtbot.waitUntil(lambda: velocity(real, AxisName.X1) == 0, timeout=3000)
+    assert real.get_position(AxisName.X1) < 140.0
+    # Once it has been seen at rest, Stop is for the selected axis again
+    qtbot.waitUntil(lambda: c.active_axis() == AxisName.Y2, timeout=5000)
+
+
+def test_estop_reaches_every_axis(qtbot, sim_controller) -> None:  # type: ignore[no-untyped-def]
+    c, real, _bus = sim_controller
+    c.select_axis(AxisName.Y2)
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.Y2 and not c.busy, timeout=5000)
+    c.enable()
+    qtbot.waitUntil(lambda: not c.busy, timeout=5000)
+    assert all(real.get_axis_status(a).is_enabled for a in (AxisName.X1, AxisName.Y2))
+
+    c.quick_stop()
+
+    # was: only the selected axis
+    qtbot.waitUntil(
+        lambda: not any(real.get_axis_status(a).is_enabled for a in (AxisName.X1, AxisName.Y2)),
+        timeout=3000,
+    )
+
+
+def test_a_stop_pressed_before_the_command_starts_cancels_it(  # type: ignore[no-untyped-def]
+    qtbot, controller, service: FakeService, monkeypatch
+) -> None:
+    connect(qtbot, controller)
+    seen = notices(controller)
+    gate = threading.Event()
+    run = controller.runner.run
+
+    def held(task, on_done=None, on_error=None):  # type: ignore[no-untyped-def]
+        # The command thread is slow to pick the task up
+        return run(lambda: (gate.wait(5), task())[1], on_done, on_error)
+
+    monkeypatch.setattr(controller.runner, "run", held)
+
+    assert controller.move_to(10.0, 5.0)
+    controller.stop()  # Go, then Stop at once
+    gate.set()
+    qtbot.waitUntil(lambda: not controller.busy, timeout=3000)
+
+    assert service.called("move_to") == []  # was: the move started after the Stop
+    assert not [s for s in seen if s[0] == "error"]
+
+
+def test_no_disconnect_while_jogging(qtbot, controller, service: FakeService) -> None:
+    connect(qtbot, controller)
+    seen = notices(controller)
+    assert controller.jog_start(10.0)
+
+    assert not controller.close_port()  # a jog counts as busy
+
+    assert seen[-1][0] == "error"
+    controller.jog_stop()

@@ -38,6 +38,7 @@ class DriveController(QObject):
     notice = pyqtSignal(str, str)  # level ("info" / "error"), text
 
     POLL_INTERVAL_MS = 100
+    REST_POLLS = 2  # polls in a row that must show the Stop target at rest
 
     def __init__(
         self,
@@ -56,6 +57,13 @@ class DriveController(QObject):
         self._poll_timer.timeout.connect(self._poll)
         self._poll_failures = 0
         self._command_axis: Optional[AxisName] = None  # axis of the running command
+        # The axis last told to move (a move, a jog, homing). It stays the
+        # target of Stop, and stays polled, until it has been seen at rest
+        # REST_POLLS times in a row: whatever became of the command, and
+        # whichever axis is selected now.
+        self._moving_axis: Optional[AxisName] = None
+        self._rest_polls = 0
+        self._stops = 0  # Stop and E-stop presses: a command not yet begun gives up
         self._jog_axis: Optional[AxisName] = None  # axis being jogged
 
     # ------------------------------------------------------------ state
@@ -89,11 +97,16 @@ class DriveController(QObject):
         return self._service.get_axis_config(axis)
 
     def active_axis(self) -> AxisName:
-        """Axis being jogged or moved, else the selected axis (target of Stop / E-stop)"""
+        """
+        The target of Stop: the axis being jogged or moved, or the one last
+        told to move while it has not been seen at rest, else the selected axis
+        """
         if self._jog_axis is not None:
             return self._jog_axis
         if self._runner.busy and self._command_axis is not None:
             return self._command_axis
+        if self._moving_axis is not None:
+            return self._moving_axis
         return self._service.current_axis
 
     # ------------------------------------------------------------ connection
@@ -132,7 +145,7 @@ class DriveController(QObject):
         )
 
     def close_port(self) -> bool:
-        if self._runner.busy:
+        if self._runner.busy or self._jog_axis is not None:  # a jog counts as busy
             self.notice.emit("error", tr("msg.busy"))
             return False
         self._poll_timer.stop()
@@ -202,7 +215,8 @@ class DriveController(QObject):
 
     def home(self) -> bool:
         axis = self.current_axis
-        return self._command(
+        return self._motion(
+            axis,
             lambda: self._service.home(axis),
             tr("msg.home_failed"),
             on_done=lambda _: self.notice.emit("info", tr("msg.homed", axis=axis.value)),
@@ -218,14 +232,16 @@ class DriveController(QObject):
 
     def move_to(self, position_mm: float, velocity_mm_s: float) -> bool:
         axis = self.current_axis
-        return self._command(
+        return self._motion(
+            axis,
             lambda: self._service.move_to(position_mm, velocity_mm_s, axis=axis),
             tr("msg.move_failed"),
         )
 
     def move_by(self, distance_mm: float, velocity_mm_s: float) -> bool:
         axis = self.current_axis
-        return self._command(
+        return self._motion(
+            axis,
             lambda: self._service.move_by(distance_mm, velocity_mm_s, axis=axis),
             tr("msg.move_failed"),
         )
@@ -272,18 +288,32 @@ class DriveController(QObject):
 
     def stop(self) -> None:
         """Halt the moving axis (does not wait behind a running command)"""
+        self._stops += 1
         if self.is_connected:
             self._halt(self.active_axis())
 
     def quick_stop(self) -> None:
-        """E-stop the moving axis (does not wait behind a running command)"""
+        """
+        E-stop every axis set up on this connection, the moving one first
+        (does not wait behind a running command)
+        """
+        self._stops += 1
         if not self.is_connected:
             return
-        axis = self.active_axis()
-        self._runner.run_urgent(
-            lambda: self._service.quick_stop(axis),
-            on_error=lambda e: self._report(tr("msg.stop_failed"), e),
-        )
+        first = self.active_axis()
+        axes = [first] + [a for a in self._service.connected_axes if a != first]
+
+        def estop() -> None:
+            failures = []
+            for axis in axes:  # one that fails must not keep the others from stopping
+                try:
+                    self._service.quick_stop(axis)
+                except Exception as e:  # noqa: BLE001 - reported below
+                    failures.append(f"{axis.value}: {e}")
+            if failures:
+                raise RuntimeError("; ".join(failures))
+
+        self._runner.run_urgent(estop, on_error=lambda e: self._report(tr("msg.stop_failed"), e))
 
     def jog_start(self, velocity_mm_s: float) -> bool:
         """
@@ -298,6 +328,7 @@ class DriveController(QObject):
             return False
         axis = self.current_axis
         self._jog_axis = axis
+        self._moving_axis, self._rest_polls = axis, 0
         self._runner.run_urgent(
             lambda: self._service.jog(velocity_mm_s, axis=axis),
             on_error=lambda e: self._report(tr("msg.jog_failed"), e),
@@ -305,6 +336,7 @@ class DriveController(QObject):
         return True
 
     def jog_stop(self) -> None:
+        self._stops += 1
         axis, self._jog_axis = self._jog_axis, None
         if axis is not None and self.is_connected:
             self._halt(axis)
@@ -380,20 +412,45 @@ class DriveController(QObject):
         if not self.is_connected:
             return
         axis = self.current_axis
-        self._runner.poll(
-            lambda: (axis, self._service.get_axis_status(axis)),
-            on_done=self._polled,
-            on_error=self._poll_failed,
-        )
+        # The axis last told to move is watched too, when it is not the one
+        # shown: that is how its coming to rest is seen
+        watched = self._moving_axis if self._moving_axis != axis else None
 
-    def _polled(self, result: Tuple[AxisName, AxisStatus]) -> None:
-        axis, status = result
-        if axis != self.current_axis or not self.is_connected:
-            return  # stale: axis switched or disconnected meanwhile
+        def read() -> Tuple[AxisName, AxisStatus, Optional[AxisStatus]]:
+            status = self._service.get_axis_status(axis)
+            other = self._service.get_axis_status(watched) if watched is not None else None
+            return axis, status, other
+
+        self._runner.poll(read, on_done=self._polled, on_error=self._poll_failed)
+
+    def _polled(self, result: Tuple[AxisName, AxisStatus, Optional[AxisStatus]]) -> None:
+        axis, status, other = result
+        if not self.is_connected:
+            return  # disconnected meanwhile
+        for seen in (status, other):
+            if seen is not None:
+                self._note_rest(seen)
+        if axis != self.current_axis:
+            return  # stale: the axis was switched meanwhile
         if self._poll_failures:
             logger.info("Status reads recovered")
             self._poll_failures = 0
         self.status_updated.emit(status)
+
+    def _note_rest(self, status: AxisStatus) -> None:
+        """Release the Stop target once it has been seen at rest REST_POLLS times in a row"""
+        axis = self._moving_axis
+        if axis is None or status.axis != axis:
+            return
+        commanded = self._jog_axis == axis or (self._runner.busy and self._command_axis == axis)
+        # 606Ch is in whole rpm: under 1 rpm reads 0
+        one_rpm = abs(self._service.get_axis_config(axis).rpm_to_mm_s(1.0))
+        if commanded or abs(status.velocity_mm_s) >= one_rpm:
+            self._rest_polls = 0
+            return
+        self._rest_polls += 1
+        if self._rest_polls >= self.REST_POLLS:
+            self._moving_axis = None
 
     def _poll_failed(self, error: Exception) -> None:
         if not self.is_connected:
@@ -423,6 +480,30 @@ class DriveController(QObject):
             self.notice.emit("error", tr("msg.busy"))
             return False
         self._command_axis = self._service.current_axis
+        return True
+
+    def _motion(
+        self,
+        axis: AxisName,
+        task: Callable[[], object],
+        failure: str,
+        on_done: Optional[Callable[[Any], None]] = None,
+    ) -> bool:
+        """
+        A command that moves an axis. The axis becomes the Stop target, and a
+        Stop pressed before the command thread has begun the task cancels it:
+        the library only sees a stop that arrives once its call has started.
+        """
+        stops = self._stops
+
+        def unless_stopped() -> object:
+            if self._stops != stops:
+                raise MotionInterruptedError("Motion stopped")
+            return task()
+
+        if not self._command(unless_stopped, failure, on_done=on_done):
+            return False
+        self._moving_axis, self._rest_polls = axis, 0
         return True
 
     def _report(self, failure: str, error: Exception) -> None:

@@ -221,3 +221,11 @@ both: `servo_service.__version__`.
   asked every 2 s whether it is back, and is set up again when it answers
   (also an axis that was absent at connect). Stop All and E-stop go to the
   moving axes first. A status poll is one attempt, not three.
+- Main window: the axis last told to move stays the target of Stop until it
+  has been seen at rest twice, whatever became of the command and whichever
+  axis is selected. E-stop goes to every axis set up on the connection, the
+  moving one first (it reached only the selected axis). Disconnect is refused
+  during a jog.
+- Main and stage windows: a Stop pressed after Go, but before the command
+  thread has begun the move, cancels the move. It used to halt an idle axis,
+  after which the move started.

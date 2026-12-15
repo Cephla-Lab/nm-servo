@@ -361,3 +361,30 @@ def test_is_connected_does_not_touch_the_port(  # type: ignore[no-untyped-def]
     finally:
         release.set()
         holder.join(5)
+
+
+def test_a_stop_pressed_before_the_move_starts_cancels_it(  # type: ignore[no-untyped-def]
+    qtbot, stage, monkeypatch
+) -> None:
+    c, _statuses, notices = stage
+    c.enable(Y2)
+    idle(qtbot, c)
+    before = c.service.get_position(Y2)
+    gate = threading.Event()
+    run = c._runners[Y2].run
+
+    def held(task, on_done=None, on_error=None):  # type: ignore[no-untyped-def]
+        # The command thread is slow to pick the task up
+        return run(lambda: (gate.wait(5), task())[1], on_done, on_error)
+
+    monkeypatch.setattr(c._runners[Y2], "run", held)
+
+    assert c.move_to(Y2, 90.0, 20.0)
+    c.stop(Y2)  # Go, then Stop at once
+    gate.set()
+    idle(qtbot, c)
+    qtbot.wait(200)
+
+    # was: the move started after the Stop
+    assert c.service.get_position(Y2) == pytest.approx(before, abs=0.01)
+    assert not [n for n in notices if n[0] == "error"]

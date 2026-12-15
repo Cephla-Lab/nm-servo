@@ -63,6 +63,8 @@ class StageController(QObject):
             self._runners[axis] = runner
         self._online: Dict[AxisName, bool] = {axis: False for axis in self.axes}
         self._missed: Dict[AxisName, int] = {axis: 0 for axis in self.axes}
+        # Stop and E-stop presses per axis: a command not yet begun gives up
+        self._stops: Dict[AxisName, int] = {axis: 0 for axis in self.axes}
         # Kept on the GUI thread. Asking the service takes the serial port's
         # lock, which a request holds while it waits for its reply.
         self._connected = False
@@ -195,7 +197,7 @@ class StageController(QObject):
     def home(self, axis: AxisName, on_done: Optional[Callable[[], None]] = None) -> bool:
         return self._command(
             axis,
-            lambda: self._service.home(axis),
+            self._unless_stopped(axis, lambda: self._service.home(axis)),
             tr("msg.home_failed"),
             on_done=(lambda _: on_done()) if on_done else None,
         )
@@ -203,9 +205,26 @@ class StageController(QObject):
     def move_to(self, axis: AxisName, position_mm: float, velocity_mm_s: float) -> bool:
         return self._command(
             axis,
-            lambda: self._service.move_to(position_mm, velocity_mm_s, axis=axis),
+            self._unless_stopped(
+                axis, lambda: self._service.move_to(position_mm, velocity_mm_s, axis=axis)
+            ),
             tr("msg.move_failed"),
         )
+
+    def _unless_stopped(self, axis: AxisName, task: Callable[[], object]) -> Callable[[], object]:
+        """
+        `task`, cancelled if Stop is pressed before the command thread has
+        begun it: the library only sees a stop that arrives once its call has
+        started
+        """
+        stops = self._stops[axis]
+
+        def guarded() -> object:
+            if self._stops[axis] != stops:
+                raise MotionInterruptedError("Motion stopped")
+            return task()
+
+        return guarded
 
     # ------------------------------------------------------------ all axes
 
@@ -268,6 +287,7 @@ class StageController(QObject):
 
     def stop(self, axis: AxisName) -> None:
         """Halt one axis (does not wait behind a running command)"""
+        self._stops[axis] += 1
         if self.is_online(axis):
             self._runners[axis].run_urgent(
                 lambda: self._service.stop(axis=axis, wait=False),
@@ -286,6 +306,8 @@ class StageController(QObject):
     def quick_stop_all(self) -> None:
         """E-stop every axis at once, each on its own lane"""
         self._home_queue = []
+        for axis in self.axes:
+            self._stops[axis] += 1
         for axis in self._moving_first():
             self._runners[axis].run_urgent(
                 partial(self._service.quick_stop, axis),
