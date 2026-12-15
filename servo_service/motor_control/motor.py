@@ -1513,6 +1513,9 @@ class Motor:
             self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION)
             time.sleep(0.01)
             self._raise_if_stopped(token)
+            # Is "homing attained" showing from an earlier run? See _see_homing_begin.
+            stale = bool(self.read_status_word() & StatusWordBits.HOMING_ATTAINED)
+            self._raise_if_stopped(token)
             try:
                 self.write_control_word(
                     ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.NEW_SET_POINT
@@ -1523,10 +1526,47 @@ class Motor:
                 raise
             self._move_run = None
             self._homing_runs += 1
-            self._homing_run = HomingRun(token, self._command_seq, self._homing_runs)
+            run = self._homing_run = HomingRun(token, self._command_seq, self._homing_runs)
+
+        # Without the lock: a stop must not queue behind this
+        self._see_homing_begin(run, stale)
 
         if wait:
             self._wait_for_homing_complete(timeout, token)
+
+    def _see_homing_begin(self, run: HomingRun, stale: bool) -> None:
+        """
+        Settle, as the run starts, whether "homing attained" (bit 12) can be
+        trusted to mean this run
+
+        The drive clears the bit when a run begins and sets it when the run
+        has ended. If the bit was showing from an earlier run, only seeing it
+        clear tells this run's "attained" from that one's, and it can only be
+        seen clear while the run lasts. A caller that polls may come back
+        after the run has ended (it homed another axis meanwhile): by then
+        the bit is set again, and looks exactly as it did before the start.
+        So the clear is looked for here, at once, and not left to the polls.
+
+        Args:
+            run: the run that has just been started
+            stale: bit 12 was set just before the start
+        """
+        try:
+            method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
+            if method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME or not stale:
+                # No motion, so the bit may never clear; or nothing stale to
+                # mistake: the next "attained" is this run's
+                run.started = True
+                return
+            deadline = time.monotonic() + self._timing.set_point_timeout
+            while time.monotonic() < deadline and self._stop_seq == run.token:
+                if not self.read_status_word() & StatusWordBits.HOMING_ATTAINED:
+                    run.started = True
+                    return
+                time.sleep(self._timing.poll_interval)
+            run.started = False  # not seen to begin: the polls go on looking
+        except ModbusError as e:
+            logger.warning(f"Could not watch the homing run begin ({e}); the polls will")
 
     def _wait_for_homing_complete(self, timeout: float, token: int) -> None:
         """

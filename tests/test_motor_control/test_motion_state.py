@@ -228,3 +228,33 @@ def test_the_default_arrival_tolerance_is_unchanged(make_service):
     bus.drive(2).read_overrides[R.POSITION_ACTUAL_VALUE.address + 1] = (target + 50) & 0xFFFF
 
     service.move_to(60.0)  # 50 counts is inside max(20 x window, 1000)
+
+
+def test_a_homing_run_first_polled_after_it_ended_is_done(make_service):
+    # Two axes are homed and polled in turn: the second has long finished when
+    # it is first asked. "Homing attained" is already set then, as it was from
+    # the run before: the poll must still tell this run's from that one's.
+    service, _ = make_service(homed=False)
+    service.enable()
+    service.home()  # leaves "homing attained" set
+    service.move_to(20.0)
+
+    service.home(wait=False)
+    time.sleep(1.0)  # 20 mm at 10 mm/s, twenty times faster: it is over
+
+    seen = poll_until(lambda: service.homing_state(Y2), HomingState.DONE, timeout=3.0)
+    assert seen[-1] is HomingState.DONE  # was: RUNNING for ever
+    assert service.is_homed(Y2)
+
+
+def test_homing_again_at_the_switch_is_seen_to_finish(make_service):
+    # The axis is already home: the second run is short, and starts with the
+    # first run's "homing attained" still showing
+    service, _ = make_service(homed=False)
+    service.enable()
+    service.home()
+
+    service.home(wait=False)
+    time.sleep(0.5)
+
+    poll_until(lambda: service.homing_state(Y2), HomingState.DONE, timeout=3.0)
