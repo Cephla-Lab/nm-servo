@@ -6,7 +6,7 @@ but reads. It does not reset a fault. Run it at the rig:
 
     python bench/alarm_history.py --port COM11 --axis Z3
 
-The codes are those of manual B06 chapter 8 (603Fh).
+Each code is printed with its name (manual B06 chapter 8).
 """
 
 import argparse
@@ -14,7 +14,7 @@ import sys
 from typing import List, Optional
 
 from servo_service import AxisName, Motor, ServoService
-from servo_service.motor_control import decode_status_word
+from servo_service.motor_control import decode_status_word, describe_fault
 
 # Modbus addresses from manual B06; the library has no register definition for
 # them because nothing else reads them
@@ -27,14 +27,17 @@ HISTORY_LENGTH = 4
 def report(motor: Motor, name: str, slave_id: int) -> None:
     state = decode_status_word(motor.read_status_word())
     print(f"{name} (slave {slave_id}): {state.name}")
-    print(f"  error code (603Fh): 0x{motor.read_error_code():04X}")
+    code = motor.read_error_code()
+    print(f"  error code (603Fh): 0x{code:04X} {describe_fault(code)}".rstrip())
     print(f"  error register (1001h): 0x{motor.read_raw(ERROR_REGISTER):04X}")
 
     count = motor.read_raw(ALARM_COUNT)
     print(f"  alarm history (1003h): {count} entries, newest first")
     for entry in range(min(count, HISTORY_LENGTH)):
         alarm = motor.read_raw(FIRST_ALARM + 2 * entry, size=2)
-        print(f"    {entry + 1}: 0x{alarm & 0xFFFF:04X} (raw 0x{alarm:08X})")
+        print(
+            f"    {entry + 1}: 0x{alarm & 0xFFFF:04X} {describe_fault(alarm)} (raw 0x{alarm:08X})"
+        )
 
 
 def main(argv: Optional[List[str]] = None) -> int:
