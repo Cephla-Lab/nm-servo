@@ -13,6 +13,7 @@ from typing import Callable, Iterable, Optional, Tuple
 from ..errors import ServoError, ServoValueError
 from ..modbus_rtu import ModbusClient, ModbusError, NoResponseError
 from ..timing import Timing
+from .fault_codes import describe_fault
 from .profile import profile_duration
 from .registers import (
     ControlWordBits,
@@ -382,9 +383,10 @@ class Motor:
 
             if current_state == DriveState.FAULT and not reset_fault:
                 error_code = self.read_error_code()
+                what = describe_fault(error_code) or "no error code"
                 raise MotorFaultError(
-                    f"The drive is in Fault (error 0x{error_code:04X}) and was not enabled. "
-                    f"Reset the fault first: fault_reset(), or enable(reset_fault=True)",
+                    f"The drive is in Fault (error 0x{error_code:04X}: {what}) and was not "
+                    f"enabled. Reset the fault first: fault_reset(), or enable(reset_fault=True)",
                     error_code,
                 )
 

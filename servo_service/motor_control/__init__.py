@@ -5,6 +5,7 @@ Provides servo motor control functionality, including the state machine,
 register definitions, motion control, and more.
 """
 
+from .fault_codes import FAULT_CODES, describe_fault
 from .motor import (
     AxisConfigMismatchError,
     LimitSwitchError,
@@ -67,6 +68,9 @@ __all__ = [
     "StatusWordBits",
     "OperationMode",
     "HomingMethod",
+    # Fault codes
+    "FAULT_CODES",
+    "describe_fault",
     # Runs
     "MotionState",
     "HomingState",

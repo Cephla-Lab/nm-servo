@@ -32,8 +32,9 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from servo_service.motor_control import describe_fault
+
 from .error_box import ErrorBox
-from .fault_codes import describe_fault
 from .i18n import tr
 from .tilt_controller import TiltController
 from .tilt_model import T5_ADDRESS, Identity, Reading, identity_warnings, tilt_config

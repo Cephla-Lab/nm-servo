@@ -29,9 +29,9 @@ from PyQt5.QtWidgets import (
 )
 
 from servo_service import AxisName, AxisStatus
+from servo_service.motor_control import describe_fault
 
 from .error_box import ErrorBox
-from .fault_codes import describe_fault
 from .i18n import tr
 from .stage_controller import StageController
 

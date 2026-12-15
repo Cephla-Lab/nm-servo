@@ -214,6 +214,16 @@ both: `servo_service.__version__`.
 - The receive buffer is cleared after the silent interval between frames, not
   before it.
 
+### What the library knows about the drive
+
+- The fault-code table moved from the GUI into the library:
+  `servo_service.motor_control.describe_fault(code)` and `FAULT_CODES`
+  (`servo_gui.fault_codes` still offers both). `MotorFaultError`'s message
+  names the fault.
+- New: `ServoService.planned_writes(axis, config=None)`: every register a
+  set-up makes sure of, with its value, in order. It needs no connection.
+- `repr(motor)` shows the state last seen instead of reading it from the drive.
+
 ### GUI
 
 - Stage window: an axis that misses two status reads in a row goes offline:
