@@ -34,11 +34,8 @@ def make_service():
         configs = {axis: DEFAULT_AXIS_CONFIGS[axis] for axis in axes}
         bus = install_bus(url, SimulatedBus(configs.values(), time_scale=time_scale))
         service = ServoService(port=url, axis_configs=configs)
-        service.current_axis = axes[0]
-        service.connect()
+        service.connect()  # sets up every axis given; the first one is current
         services.append(service)
-        for axis in axes[1:]:
-            service.initialize_motor_parameters(axis=axis, verbose=False)
         return service, bus
 
     yield make

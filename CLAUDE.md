@@ -58,6 +58,13 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 - `ServoService` is the entry point; it is a context manager.
 - Axis parameters live in `DEFAULT_AXIS_CONFIGS` (`axis_config.py`). There is no
   config file.
+- `connect()` sets up and verifies every axis of a service built with
+  `axis_configs` (only the current axis for one built on the default table, with a
+  `DeprecationWarning`). It refuses a drive whose 608Fh differs from the
+  configuration (`AxisConfigMismatchError`, nothing written; `overwrite_scaling=True`
+  writes it), and writes only the motion profile to an enabled drive. Any failure
+  closes the port. `connected_axes` lists the axes set up; the `*_all` helpers act
+  on those.
 - 32-bit registers are big-endian on this drive (high word at the lower address).
 - The ISS instrument imports `servo_service.high_level_api.servo_service.ServoService`
   and `servo_service.high_level_api.axis_config.AxisName`, and calls
@@ -113,7 +120,7 @@ keeps 0x00 with stroke −80…+5° and drive limits −82…+7°; the plate-til
 shows the negative (−5…+80°). Open bench questions and the RP2040 register sequence:
 `docs/t5-tilt-bringup.md`.
 
-**Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch. The motion limits (607Fh from `max_velocity`, 60C5h / 60C6h from `max_acceleration`) and the profile (6081h, 6083h-6085h) are read back after writing; a drive that keeps a different value fails connect / the axis switch with a MotorError.
+**Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. `connect()` makes sure every axis it was given holds it (read first, written only where it differs, read back; see `ServoService._planned_writes`); selecting an axis writes nothing. The motion limits (607Fh from `max_velocity`, 60C5h / 60C6h from `max_acceleration`) and the profile (6081h, 6083h-6085h) are read back after writing; a drive that keeps a different value fails connect / the axis switch with a MotorError.
 
 ## Z4 Axis (verified 2026-01-14, ISS changes since)
 

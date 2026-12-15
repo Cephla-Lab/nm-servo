@@ -36,14 +36,18 @@ class SimulatedBus:
         self,
         axis_configs: Optional[Iterable[AxisConfig]] = None,
         time_scale: float = 1.0,
+        commissioned: bool = True,
     ) -> None:
         """
         Args:
             axis_configs: axes on the bus (default: DEFAULT_AXIS_CONFIGS)
             time_scale: simulated seconds per real second (tests run faster)
+            commissioned: the drives hold their configuration's 608Fh (False:
+                the factory 10000, which connect() refuses)
         """
         self._lock = threading.RLock()
         self._time_scale = time_scale
+        self._commissioned = commissioned
         self._wall_start = time.monotonic()
         self._drives: Dict[int, SimulatedDrive] = {}
         self.ensure_axes(axis_configs or DEFAULT_AXIS_CONFIGS.values())
@@ -57,7 +61,9 @@ class SimulatedBus:
         with self._lock:
             for config in axis_configs:
                 if config.slave_id not in self._drives:
-                    self._drives[config.slave_id] = SimulatedDrive(config, now=self.now())
+                    self._drives[config.slave_id] = SimulatedDrive(
+                        config, now=self.now(), commissioned=self._commissioned
+                    )
 
     def drive(self, slave_id: int) -> SimulatedDrive:
         """The drive at a slave address, advanced to now"""

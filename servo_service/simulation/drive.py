@@ -100,8 +100,19 @@ def _s8(value: int) -> int:
 class SimulatedDrive:
     """One simulated drive and the axis it moves. Not thread-safe; the bus locks."""
 
-    def __init__(self, config: AxisConfig, now: float = 0.0, seed: int = 0) -> None:
+    def __init__(
+        self, config: AxisConfig, now: float = 0.0, seed: int = 0, commissioned: bool = True
+    ) -> None:
+        """
+        Args:
+            config: the axis this drive moves
+            now: simulated time at power-up (s)
+            seed: for the noise on the readings (default: the slave address)
+            commissioned: the drive holds the configuration's 608Fh, as after
+                tools/set_encoder_resolution.py. False: the factory 10000.
+        """
         self.config = config
+        self._commissioned = commissioned
         self.slave_id = config.slave_id
         self.online = True
         self._rng = random.Random(seed or config.slave_id)
@@ -183,6 +194,11 @@ class SimulatedDrive:
     def _load_defaults(self) -> None:
         """Factory settings (B06 object dictionary)"""
         r = Registers
+        # 608Fh: the configuration's value once commissioned, else the factory's
+        resolution, denominator = 10000, 1
+        if self._commissioned:
+            resolution = self.config.encoder_resolution
+            denominator = self.config.encoder_resolution_denominator
         for address, value in (
             (CONTROL_MODE, 4),
             (QUICK_STOP_OPTION, 2),
@@ -211,8 +227,8 @@ class SimulatedDrive:
             (r.HOMING_SPEED_HIGH.address, 10000),
             (r.HOMING_SPEED_LOW.address, 2730),
             (r.HOMING_ACCELERATION.address, 409600),
-            (r.ENCODER_RESOLUTION_NUM.address, 10000),
-            (r.ENCODER_RESOLUTION_DEN.address, 1),
+            (r.ENCODER_RESOLUTION_NUM.address, resolution),
+            (r.ENCODER_RESOLUTION_DEN.address, denominator),
             (r.GEAR_RATIO_NUM.address, 1),
             (r.GEAR_RATIO_DEN.address, 1),
             (r.ENCODER_BITS.address, 17),

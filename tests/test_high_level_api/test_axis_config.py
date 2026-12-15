@@ -52,6 +52,7 @@ class TestAxisConfig:
             repeat_accuracy=0.005,
             max_payload_horizontal=10.0,
             max_payload_vertical=5.0,
+            encoder_resolution=10000,
         )
 
         assert config.stroke == 100.0
@@ -141,6 +142,7 @@ class TestAxisConfig:
             repeat_accuracy=0.005,
             max_payload_horizontal=10.0,
             max_payload_vertical=5.0,
+            encoder_resolution=10000,
         )
 
         assert config.is_position_valid(10.0) is True

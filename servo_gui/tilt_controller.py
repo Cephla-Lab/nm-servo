@@ -423,7 +423,10 @@ class TiltController(QObject):
             if not is_stationary(motor):  # by position: 606Ch = 0 below 1 rpm (rule 5)
                 raise ApplyRefused(tr("tilt.refuse_moving"))
             try:
-                service.initialize_motor_parameters(T5, verbose=False, config=config)
+                # Apply is the commissioning step: it also writes the scaling (608Fh)
+                service.initialize_motor_parameters(
+                    T5, verbose=False, config=config, overwrite_scaling=True
+                )
                 return read_identity(motor), readback_mismatches(motor, apply_checks(config))
             except Exception as error:
                 # Part of it may have been written (608Fh first): name what differs now

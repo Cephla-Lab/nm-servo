@@ -54,6 +54,10 @@ class MoveIncompleteError(MotorError):
     """The drive reported a move finished, but away from its target"""
 
 
+class AxisConfigMismatchError(MotorError):
+    """The drive is scaled differently (608Fh) from the axis configuration"""
+
+
 LIMIT_SWITCH_ALARM = 0x8614  # 603Fh while a limit switch holds the axis (B06 table 8-1)
 
 
@@ -676,26 +680,62 @@ class Motor:
             self._slave_id, Registers.PROFILE_DECELERATION.address
         )
 
+    @staticmethod
+    def register_label(register: RegisterDef) -> str:
+        """A register as messages name it, for example: 607Eh (POLARITY)"""
+        index = register.object_index
+        where = f"{index:04X}h" if index is not None else f"0x{register.address:04X}"
+        return f"{where} ({register.name})"
+
+    def read_register(self, register: RegisterDef) -> int:
+        """A register's value, read as its definition says (16 or 32 bits, signed or not)"""
+        return self.read_raw(register.address, register.size, register.signed)
+
+    def ensure(self, register: RegisterDef, value: int) -> bool:
+        """
+        Make a register hold a value, writing only if it holds another
+
+        A write is read back. The drive accepts some values without a Modbus
+        error but stores less: it caps the profile acceleration and
+        decelerations at its limits 60C5h / 60C6h (seen on the X stage, whose
+        drive held the factory 500000).
+
+        Args:
+            register: Register to set
+            value: Value it must hold
+
+        Returns:
+            True if the register was written, False if it already held the value
+
+        Raises:
+            MotorError: The drive refused the write, did not answer, or holds
+                a different value after it. The message names the register.
+        """
+        label = self.register_label(register)
+        try:
+            if self.read_register(register) == value:
+                return False
+            self.write_raw(register.address, value, register.size)
+            kept = self.read_register(register)
+        except ModbusError as e:
+            raise MotorError(
+                f"Drive at slave {self._slave_id}: {label} could not be set to {value}: {e}"
+            ) from e
+        if kept != value:
+            raise MotorError(
+                f"Drive at slave {self._slave_id} kept {label} = {kept} "
+                f"after {value} was written"
+            )
+        return True
+
     def write_checked(self, register: RegisterDef, value: int) -> None:
         """
-        Write an unsigned 32-bit parameter and check that the drive kept it
-
-        The drive accepts some values without a Modbus error but stores less:
-        it caps the profile acceleration and decelerations at its limits
-        60C5h / 60C6h (seen on the X stage, whose drive held the factory 500000).
+        Make a register hold a value and check that the drive kept it; see ensure()
 
         Raises:
             MotorError: The drive holds a different value after the write
         """
-        self._client.write_register_32bit(self._slave_id, register.address, value)
-        kept = self._client.read_register_32bit(self._slave_id, register.address)
-        if kept != value:
-            index = register.object_index
-            where = f"{index:04X}h" if index is not None else f"0x{register.address:04X}"
-            raise MotorError(
-                f"Drive at slave {self._slave_id} kept {where} ({register.name}) = {kept} "
-                f"after {value} was written"
-            )
+        self.ensure(register, value)
 
     def move_absolute(
         self,

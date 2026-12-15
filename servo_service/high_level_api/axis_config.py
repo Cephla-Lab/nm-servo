@@ -73,8 +73,12 @@ class AxisConfig:
     """Maximum vertical payload (kg)"""
 
     # Encoder parameters (608Fh)
-    encoder_resolution: int = 10000
-    """Encoder resolution numerator - pulses per revolution (608Fh:01)"""
+    encoder_resolution: int
+    """
+    Encoder resolution numerator - pulses per revolution (608Fh:01). It scales
+    every position and speed, so it has no default: connect() refuses a drive
+    that holds another value (see tools/set_encoder_resolution.py)
+    """
 
     encoder_resolution_denominator: int = 1
     """Encoder resolution denominator - motor revolutions (608Fh:02)"""

@@ -104,21 +104,14 @@ class StageController(QObject):
 
         def connect() -> Tuple[Dict[AxisName, bool], Dict[AxisName, str]]:
             service = self._service
-            error: Optional[Exception] = None
-            for axis in self.axes:  # connect() needs one axis that answers
-                service.current_axis = axis
-                try:
-                    service.connect(port, baudrate)
-                    break
-                except Exception as e:  # noqa: BLE001 - try the next axis
-                    error = e
-            else:
-                raise error if error else RuntimeError("no axes configured")
+            # Open the port only: a stage with an axis unplugged is still usable,
+            # so each axis is probed and set up here, and one that fails stays offline
+            service.connect(port, baudrate, axes=())
             online: Dict[AxisName, bool] = {}
             failed: Dict[AxisName, str] = {}  # answers, but its parameters were not written
             for axis in self.axes:
-                online[axis] = axis == service.current_axis
-                if online[axis] or not service.verify_axis_connection(axis):
+                online[axis] = False
+                if not service.verify_axis_connection(axis):
                     continue
                 try:
                     service.initialize_motor_parameters(axis=axis, verbose=False)
@@ -126,6 +119,9 @@ class StageController(QObject):
                 except Exception as e:  # noqa: BLE001 - keep this axis offline, say why
                     logger.error(f"Axis {axis.value}: {e}")
                     failed[axis] = str(e)
+            if not any(online.values()) and not failed:
+                service.disconnect(halt=False)
+                raise RuntimeError("no axis answers on this port")
             return online, failed
 
         def connected(result: Tuple[Dict[AxisName, bool], Dict[AxisName, str]]) -> None:

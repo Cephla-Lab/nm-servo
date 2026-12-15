@@ -5,11 +5,22 @@ Provides a unified high-level API for controlling the servo motor system.
 """
 
 import logging
+import warnings
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from ..modbus_rtu import ModbusClient
-from ..motor_control import DriveState, HomingMethod, Motor, MotorError, MotorStateError, Registers
+from ..motor_control import (
+    AxisConfigMismatchError,
+    DriveState,
+    HomingMethod,
+    Motor,
+    MotorError,
+    MotorStateError,
+    RegisterDef,
+    Registers,
+    decode_status_word,
+)
 from ..serial_comm import PortInfo, PortScanner, SerialPort
 from .axis_config import DEFAULT_AXIS_CONFIGS, AxisConfig, AxisName
 
@@ -83,7 +94,9 @@ class ServoService:
         Args:
             port: serial port name (optional, can be specified later via connect)
             baudrate: baud rate
-            axis_configs: dictionary of axis configurations (defaults to the XYG321-A configuration)
+            axis_configs: the axes this rig has. connect() sets up and verifies
+                every one of them. Without it the service holds the default
+                table, and connect() sets up only the current axis.
             timeout: how long one request attempt waits for the reply (seconds).
                 It is also the longest each of a stop's two requests waits
                 behind a request to an axis that does not answer.
@@ -94,8 +107,10 @@ class ServoService:
         self._timeout = timeout
         self._retries = retries
 
-        # Axis configurations
-        self._axis_configs = axis_configs or DEFAULT_AXIS_CONFIGS.copy()
+        # Axis configurations. Given ones are this rig's axes; the default
+        # table lists every axis the library knows, most of them absent.
+        self._explicit_axes = bool(axis_configs)
+        self._axis_configs: Dict[AxisName, AxisConfig] = dict(axis_configs or DEFAULT_AXIS_CONFIGS)
 
         # Communication objects
         self._serial_port: Optional[SerialPort] = None
@@ -104,8 +119,12 @@ class ServoService:
         # Motor instances
         self._motors: Dict[AxisName, Motor] = {}
 
-        # Currently selected axis
-        self._current_axis: AxisName = AxisName.Z4
+        # Currently selected axis: the first configured one (Z4 in the default table)
+        self._current_axis: AxisName = next(iter(self._axis_configs))
+
+        # Axes that answered and were set up (or, with initialize=False,
+        # verified) on this connection
+        self._connected_axes: List[AxisName] = []
 
         # Homing state
         self._homed_axes: Dict[AxisName, bool] = {axis: False for axis in AxisName}
@@ -139,20 +158,25 @@ class ServoService:
 
     @current_axis.setter
     def current_axis(self, axis: AxisName) -> None:
-        """Set the currently selected axis"""
+        """
+        Select the axis that calls without `axis` act on
+
+        It only selects: nothing is sent. An axis is set up by connect(), or
+        by initialize_motor_parameters(axis) afterwards.
+        """
         if axis not in self._axis_configs:
             raise ValueError(f"Axis {axis.value} is not configured")
 
-        old_axis = self._current_axis
         self._current_axis = axis
         logger.info(f"Switched to axis {axis.value}")
 
-        # If connected and the axis changed, write the new axis's parameters
-        if self.is_connected and axis != old_axis:
-            try:
-                self.initialize_motor_parameters(axis=axis, verbose=True)
-            except Exception as e:
-                logger.warning(f"Failed to initialize axis {axis.value} parameters: {e}")
+    @property
+    def connected_axes(self) -> List[AxisName]:
+        """
+        The axes that answered and were set up on this connection (with
+        initialize=False: that answered). The *_all helpers act on these.
+        """
+        return list(self._connected_axes)
 
     def verify_axis_connection(self, axis: Optional[AxisName] = None) -> bool:
         """
@@ -195,50 +219,19 @@ class ServoService:
 
     def switch_axis(self, axis: AxisName) -> bool:
         """
-        Safely switch to the specified axis
+        Select an axis, if it is configured
 
-        Verifies that the target axis motor is reachable before switching. If
-        communication fails, keeps the current axis unchanged and returns False.
+        Like the current_axis setter it only selects: nothing is sent.
 
         Args:
             axis: target axis
 
         Returns:
-            True if the switch succeeds, False if the target axis is unavailable
-
-        Raises:
-            Exception: writing the axis' parameters failed (e.g. MotorError: the
-                drive did not keep a motion limit); the current axis is unchanged
+            True if the axis is configured, else False (the current axis is unchanged)
         """
         if axis not in self._axis_configs:
             logger.error(f"Axis {axis.value} is not configured")
             return False
-
-        # If not connected, switch directly (allows selecting an axis offline)
-        if not self.is_connected:
-            self._current_axis = axis
-            logger.info(f"Switched to axis {axis.value} (offline)")
-            return True
-
-        # If it is already the current axis, no switch is needed
-        if axis == self._current_axis:
-            return True
-
-        # Verify whether the target axis motor is reachable
-        if not self.verify_axis_connection(axis):
-            logger.error(
-                f"Cannot switch to axis {axis.value}: motor not responding "
-                f"(slave address={self._axis_configs[axis].slave_id})"
-            )
-            return False
-
-        # Write the axis parameters; an axis whose drive did not take them (a
-        # profile capped by the drive's limits, say) must not become current
-        try:
-            self.initialize_motor_parameters(axis=axis, verbose=True)
-        except Exception as e:
-            logger.error(f"Failed to initialize axis {axis.value} parameters: {e}")
-            raise
 
         self._current_axis = axis
         logger.info(f"Switched to axis {axis.value}")
@@ -254,16 +247,44 @@ class ServoService:
         return self._port_scanner.scan_ports()
 
     def connect(
-        self, port: Optional[str] = None, baudrate: Optional[int] = None, initialize: bool = True
+        self,
+        port: Optional[str] = None,
+        baudrate: Optional[int] = None,
+        initialize: bool = True,
+        axes: Optional[Sequence[AxisName]] = None,
+        overwrite_scaling: bool = False,
     ) -> None:
         """
-        Connect to the servo system
+        Connect to the servo system, and set up and verify its axes
+
+        Each axis must answer, hold the configuration's encoder scaling
+        (608Fh), and keep every value written to it. The first axis that
+        fails ends the connect: the port is closed and the error names the
+        axis and its slave address.
+
+        A value the drive already holds is not written, so reconnecting to a
+        rig that was left set up sends reads only. An enabled drive is written
+        nothing but the motion profile (6081h, 6083h-6085h), which every move
+        writes anyway; if another value differs the connect is refused.
 
         Args:
             port: serial port name
             baudrate: baud rate
-            initialize: write the current axis' parameters (False: only check that
-                it answers, writing nothing; the T5 bring-up window connects so)
+            initialize: write the axes' parameters (False: only check that
+                each answers, writing nothing; the T5 bring-up window connects so)
+            axes: the axes to set up. Default: every configured axis, when the
+                service was built with axis_configs; only the current axis
+                when it holds the default table. An empty sequence opens the
+                port and touches no drive.
+            overwrite_scaling: write 608Fh to a drive that holds another value
+                instead of refusing it. Changing 608Fh rescales the drive's
+                position; it is saved properly with tools/set_encoder_resolution.py.
+
+        Raises:
+            RuntimeError: an axis does not answer
+            AxisConfigMismatchError: a drive's 608Fh differs from the configuration
+            MotorStateError: an enabled drive holds a value that differs
+            MotorError: a drive refused or did not keep a value
         """
         if port is not None:
             self._port = port
@@ -273,92 +294,99 @@ class ServoService:
         if not self._port:
             raise ValueError("No serial port specified")
 
-        logger.info(f"Connecting to servo system: {self._port} @ {self._baudrate}")
-
-        from ..simulation import get_bus, is_simulator_port
-
-        if is_simulator_port(self._port):
-            # The simulated bus starts with the default axes; add any custom ones
-            get_bus(self._port).ensure_axes(self._axis_configs.values())
-
-        # Create the serial port
-        self._serial_port = SerialPort(
-            port=self._port,
-            baudrate=self._baudrate,
-            timeout=self._timeout,
-        )
-        self._serial_port.open()
-
-        # Create the Modbus client
-        self._modbus_client = ModbusClient(
-            serial_port=self._serial_port,
-            timeout=self._timeout,
-            retries=self._retries,
-        )
-
-        # Create motor instances
-        self._motors = {}
-        for axis_name, config in self._axis_configs.items():
-            self._motors[axis_name] = Motor(
-                modbus_client=self._modbus_client,
-                slave_id=config.slave_id,
+        if axes is not None:
+            touched = list(axes)
+            for axis in touched:
+                if axis not in self._axis_configs:
+                    raise ValueError(f"Axis {axis.value} is not configured")
+        elif self._explicit_axes:
+            touched = list(self._axis_configs)
+        else:
+            touched = [self._current_axis]
+            warnings.warn(
+                "ServoService holds the default axis table, so connect() sets up only "
+                f"the current axis ({self._current_axis.value}). Build it with "
+                "axis_configs, the axes this rig has: connect() then sets up and "
+                "verifies every one of them.",
+                DeprecationWarning,
+                stacklevel=2,
             )
 
-        # Verify communication with the current axis motor
-        self._verify_motor_communication()
+        logger.info(f"Connecting to servo system: {self._port} @ {self._baudrate}")
 
-        if not initialize:
-            logger.info("Servo system connected (no parameters written)")
-            return
-
-        # Automatically initialize the current axis parameters. On failure,
-        # close the port: a leaked open handle blocks reconnecting on Windows.
+        # One try around everything: whatever fails, the port is closed. A
+        # leaked open handle blocks reconnecting on Windows.
         try:
-            self.initialize_motor_parameters(verbose=True)
-        except Exception:
+            from ..simulation import get_bus, is_simulator_port
+
+            if is_simulator_port(self._port):
+                # The simulated bus starts with the default axes; add any custom ones
+                get_bus(self._port).ensure_axes(self._axis_configs.values())
+
+            # Create the serial port
+            self._serial_port = SerialPort(
+                port=self._port,
+                baudrate=self._baudrate,
+                timeout=self._timeout,
+            )
+            self._serial_port.open()
+
+            # Create the Modbus client
+            self._modbus_client = ModbusClient(
+                serial_port=self._serial_port,
+                timeout=self._timeout,
+                retries=self._retries,
+            )
+
+            # Create motor instances
+            self._motors = {}
+            self._connected_axes = []
+            for axis_name, config in self._axis_configs.items():
+                self._motors[axis_name] = Motor(
+                    modbus_client=self._modbus_client,
+                    slave_id=config.slave_id,
+                )
+
+            for axis in touched:
+                self._verify_motor_communication(axis)
+                if initialize:
+                    self.initialize_motor_parameters(
+                        axis, verbose=True, overwrite_scaling=overwrite_scaling
+                    )
+                else:
+                    self._mark_connected(axis)
+        except BaseException:
             self.disconnect(halt=False)  # this session has started nothing to halt
             raise
 
-        logger.info("Servo system connected successfully")
+        if initialize:
+            logger.info("Servo system connected successfully")
+        else:
+            logger.info("Servo system connected (no parameters written)")
 
-    def _verify_motor_communication(self) -> None:
+    def _verify_motor_communication(self, axis: AxisName) -> None:
         """
-        Verify communication with the motor
-
-        Attempts to read the status word to confirm the motor is responding normally.
+        Check that an axis' drive answers, by reading its status word
 
         Raises:
-            RuntimeError: if communication fails
+            RuntimeError: naming the axis and its slave address
         """
-        motor = self._motors.get(self._current_axis)
-        if motor is None:
-            raise RuntimeError(f"No motor instance found for axis {self._current_axis.value}")
-
-        config = self._axis_configs[self._current_axis]
-
+        config = self._axis_configs[axis]
         try:
-            # Try reading the status word (6041h) to verify communication
-            status_word = motor.read_status_word()
-            logger.info(
-                f"Motor communication verified: axis={self._current_axis.value}, "
-                f"slave address={config.slave_id}, status word=0x{status_word:04X}"
-            )
+            status_word = self._motors[axis].read_status_word()
         except Exception as e:
-            # Close resources that were already opened
-            self._motors.clear()
-            if self._modbus_client:
-                self._modbus_client.disconnect()
-                self._modbus_client = None
-            if self._serial_port:
-                self._serial_port.close()
-                self._serial_port = None
-
             raise RuntimeError(
-                f"Unable to communicate with the motor: axis={self._current_axis.value}, "
-                f"slave address={config.slave_id}. "
-                f"Please check that the slave address is correct.\n"
-                f"Original error: {e}"
-            )
+                f"Axis {axis.value} (slave {config.slave_id}) does not answer. Check its "
+                f"power, its wiring and its slave address. Original error: {e}"
+            ) from e
+        logger.info(
+            f"Motor communication verified: axis={axis.value}, "
+            f"slave address={config.slave_id}, status word=0x{status_word:04X}"
+        )
+
+    def _mark_connected(self, axis: AxisName) -> None:
+        if axis not in self._connected_axes:
+            self._connected_axes.append(axis)
 
     def disconnect(self, halt: bool = True) -> None:
         """
@@ -388,6 +416,7 @@ class ServoService:
                 self._halt_enabled_axes()
         finally:
             self._motors.clear()
+            self._connected_axes = []
 
             if self._modbus_client is not None:
                 self._modbus_client.disconnect()
@@ -418,37 +447,124 @@ class ServoService:
             except Exception as e:
                 logger.error(f"Axis {axis.value} could not be halted before disconnecting: {e}")
 
+    # The motion profile. Every move writes 6081h and the rest are safe to
+    # change at rest, so these are also written to an enabled drive.
+    _PROFILE_REGISTERS = (
+        Registers.PROFILE_VELOCITY,
+        Registers.PROFILE_ACCELERATION,
+        Registers.PROFILE_DECELERATION,
+        Registers.QUICK_STOP_DECELERATION,
+    )
+
+    @staticmethod
+    def _planned_writes(config: AxisConfig) -> List[Tuple[RegisterDef, int]]:
+        """
+        Every register an axis' set-up makes sure of, with its value, in the
+        order they are written
+        """
+        r = Registers
+        speed = config.velocity_mm_to_pulses
+        planned: List[Tuple[RegisterDef, int]] = [
+            # CiA402 control (2002h:01h = 0): PP and HM do not work in the
+            # NiMotion modes, and the factory default is 4 (open loop)
+            (r.CONTROL_MODE, 0),
+            (r.ENCODER_RESOLUTION_NUM, config.encoder_resolution),
+            (r.ENCODER_RESOLUTION_DEN, config.encoder_resolution_denominator),
+            (r.GEAR_RATIO_NUM, config.gear_ratio_numerator),
+            (r.GEAR_RATIO_DEN, config.gear_ratio_denominator),
+            # Motion limits, then the motion profile, so that moves do not
+            # depend on what was last stored in the drive; Halt (Stop, jog
+            # release) decelerates with 6084h. The drive caps the profile at
+            # the limits without reporting an error, so the limits go first.
+            (r.MAX_PROFILE_VELOCITY, speed(config.max_velocity)),
+            (r.MAX_ACCELERATION, speed(config.max_acceleration)),
+            (r.MAX_DECELERATION, speed(config.max_acceleration)),
+            (r.PROFILE_VELOCITY, speed(config.default_velocity)),
+            (r.PROFILE_ACCELERATION, speed(config.default_acceleration)),
+            (r.PROFILE_DECELERATION, speed(config.default_deceleration)),
+            (r.QUICK_STOP_DECELERATION, speed(config.quick_stop_deceleration)),
+            # The drive's own homing timeout defaults to 0 ms: homing would
+            # time out at once
+            (r.HOMING_TIMEOUT, config.homing_timeout),
+            (r.BLOCKING_TORQUE, config.blocking_torque),
+            (r.BLOCKING_TIME, config.blocking_time),
+            # Always made sure of, 0x00 included, so that a value left by an
+            # earlier configuration cannot linger
+            (r.POLARITY, config.driver_polarity),
+        ]
+
+        inputs = (
+            (r.DI1_FUNCTION, r.DI1_LOGIC, config.di1_function, config.di1_logic),
+            (r.DI2_FUNCTION, r.DI2_LOGIC, config.di2_function, config.di2_logic),
+            (r.DI3_FUNCTION, r.DI3_LOGIC, config.di3_function, config.di3_logic),
+        )
+        for function_register, logic_register, function, logic in inputs:
+            if function is not None:
+                planned += [(function_register, function), (logic_register, logic)]
+
+        # Position restore and drive software limits (the T5 tilt). Only when
+        # configured, so the servo axes keep what their drives hold.
+        if config.position_restore_mode is not None:
+            if config.position_restore_mode not in (0, 1):
+                raise ValueError(
+                    f"Position restore mode must be 0 or 1, not {config.position_restore_mode}"
+                )
+            planned.append((r.POSITION_RESTORE_MODE, config.position_restore_mode))
+        if config.restore_blocking_position is not None:
+            planned.append((r.RESTORE_BLOCKING_POSITION, config.restore_blocking_position))
+        if config.drive_limit_min is not None and config.drive_limit_max is not None:
+            low = config.limit_to_counts(config.drive_limit_min)
+            high = config.limit_to_counts(config.drive_limit_max)
+            if low > high:
+                raise ValueError(f"Software limit minimum {low} is above the maximum {high}")
+            planned += [(r.SOFTWARE_LIMIT_MIN, low), (r.SOFTWARE_LIMIT_MAX, high)]
+
+        if config.has_brake:
+            if config.brake_do_number != 1:
+                raise ValueError(
+                    f"Invalid DO number: {config.brake_do_number}, only DO1 is currently supported"
+                )
+            # 5: the drive releases the brake when enabled and engages it when
+            # disabled. 1: a general output, switched over the bus.
+            function = 5 if config.brake_auto_control else 1
+            planned += [(r.DO1_FUNCTION, function), (r.DO1_LOGIC, config.brake_do_logic)]
+
+        return planned
+
     def initialize_motor_parameters(
         self,
         axis: Optional[AxisName] = None,
         verbose: bool = True,
         config: Optional[AxisConfig] = None,
+        overwrite_scaling: bool = False,
     ) -> None:
         """
-        Initialize motor parameters
+        Set an axis' drive up as its AxisConfig says, and verify it
 
-        According to the AxisConfig settings, writes the following parameters to the driver:
-        - Encoder resolution (608Fh) - numerator/denominator
-        - Gear ratio (6091h) - numerator/denominator
-        - Motion limits (607Fh, 60C5h, 60C6h) and profile (6081h, 6083h-6085h),
-          each read back
-        - Homing timeout
-        - Stall homing parameters
-        - DI (digital input) function configuration
+        Makes sure of: CiA402 control mode, encoder resolution (608Fh), gear
+        ratio (6091h), motion limits (607Fh, 60C5h, 60C6h) and profile (6081h,
+        6083h-6085h), homing timeout, stall homing parameters, polarity
+        (607Eh), the digital inputs, and where configured the position
+        restore, the drive's software limits and the brake output.
+
+        Each value is read first and written only if the drive holds another;
+        a written value is read back. A drive that already holds every value
+        receives no write.
 
         Args:
             axis: axis name (None uses the current axis)
-            verbose: whether to display detailed information
-            config: write this configuration instead of the axis' own (the bring-up
+            verbose: whether to log what was written
+            config: use this configuration instead of the axis' own (the bring-up
                 window uses it for open drive limits)
+            overwrite_scaling: write 608Fh to a drive that holds another value
+                instead of refusing it
 
         Raises:
-            MotorError: the drive did not keep a motion limit or profile value
-
-        Note:
-            It is recommended to call this function after connecting and before running any
-            motion, to ensure the driver parameters are correct. In particular, the homing
-            timeout parameter defaults to 0ms, which causes homing to time out immediately!
+            AxisConfigMismatchError: the drive's 608Fh differs from the
+                configuration; nothing has been written
+            MotorStateError: the drive is enabled and holds a value that
+                differs (the motion profile aside, which is written)
+            MotorError: the drive refused or did not keep a value
         """
         if not self.is_connected:
             raise MotorError("Not connected to the servo system")
@@ -459,161 +575,52 @@ class ServoService:
         motor = self.get_motor(axis)
         if config is None:
             config = self.get_axis_config(axis)
+        who = f"Axis {axis.value} (slave {config.slave_id})"
+        planned = self._planned_writes(config)
 
-        if verbose:
-            logger.info(f"Initializing motor parameters for axis {axis.value}...")
+        enabled = decode_status_word(motor.read_status_word()) == DriveState.OPERATION_ENABLED
 
-        # 0. CiA402 control (2002h:01h); PP/HM do not work in the NiMotion modes
-        motor.set_control_mode_cia402()
-
-        # 1. Set encoder resolution (608Fh)
-        motor.set_encoder_resolution(
-            config.encoder_resolution, config.encoder_resolution_denominator
-        )
-        if verbose:
-            logger.info(
-                f"  Encoder resolution: {config.encoder_resolution}/"
-                f"{config.encoder_resolution_denominator}"
+        # The scaling first, before any write: 608Fh turns counts into
+        # millimetres, and writing it rescales the position the drive reports
+        wanted = (config.encoder_resolution, config.encoder_resolution_denominator)
+        held = motor.read_encoder_resolution()
+        if held != wanted and not overwrite_scaling:
+            raise AxisConfigMismatchError(
+                f"{who}: the drive's encoder resolution (608Fh) is {held[0]}/{held[1]}, and "
+                f"the configuration says {wanted[0]}/{wanted[1]}. Nothing was written. "
+                f"Either the configuration is for another motor, or the drive was never "
+                f"commissioned: tools/set_encoder_resolution.py saves 608Fh to the drive. "
+                f"connect(overwrite_scaling=True) writes it for this session."
             )
 
-        # 2. Set gear ratio (6091h)
-        motor.set_gear_ratio(config.gear_ratio_numerator, config.gear_ratio_denominator)
-        if verbose:
-            logger.info(
-                f"  Gear ratio: {config.gear_ratio_numerator}/" f"{config.gear_ratio_denominator}"
-            )
-
-        # 2b. Motion limits, then the motion profile. Written so moves don't
-        # depend on whatever was last stored in the drive; Halt (Stop, jog
-        # release) decelerates with 6084h. The drive caps the profile at the
-        # limits without reporting an error, so the limits go first and every
-        # value is read back.
-        for register, value in (
-            (Registers.MAX_PROFILE_VELOCITY, config.max_velocity),
-            (Registers.MAX_ACCELERATION, config.max_acceleration),
-            (Registers.MAX_DECELERATION, config.max_acceleration),
-            (Registers.PROFILE_VELOCITY, config.default_velocity),
-            (Registers.PROFILE_ACCELERATION, config.default_acceleration),
-            (Registers.PROFILE_DECELERATION, config.default_deceleration),
-            (Registers.QUICK_STOP_DECELERATION, config.quick_stop_deceleration),
-        ):
-            motor.write_checked(register, config.velocity_mm_to_pulses(value))
-        if verbose:
-            logger.info(f"  Limits: {config.max_velocity} mm/s, {config.max_acceleration} mm/s²")
-            logger.info(
-                f"  Profile: {config.default_velocity} mm/s, "
-                f"accel {config.default_acceleration} / decel {config.default_deceleration} / "
-                f"quick stop {config.quick_stop_deceleration} mm/s²"
-            )
-
-        # 3. Set homing timeout
-        motor.set_homing_timeout(config.homing_timeout)
-        if verbose:
-            logger.info(f"  Homing timeout: {config.homing_timeout}ms")
-
-        # 4. Set stall homing parameters
-        motor.set_blocking_parameters(config.blocking_torque, config.blocking_time)
-        if verbose:
-            logger.info(
-                f"  Stall parameters: torque threshold={config.blocking_torque/10}%, "
-                f"detection time={config.blocking_time}ms"
-            )
-
-        # 5. Set polarity (607Eh). Always written, including 0x00, so a value
-        # left in the drive by an earlier configuration cannot linger.
-        motor.set_polarity(config.driver_polarity)
-        if verbose:
-            logger.info(f"  Polarity (607Eh): 0x{config.driver_polarity:02X}")
-
-        # 6. Configure DI functions
-        di_configs = [
-            (1, config.di1_function, config.di1_logic),
-            (2, config.di2_function, config.di2_logic),
-            (3, config.di3_function, config.di3_logic),
-        ]
-
-        for di_num, func, logic in di_configs:
-            if func is not None:
-                motor.set_di_config(di_num, func, logic)
-                func_name = self._get_di_function_name(func)
-                if verbose:
-                    logger.info(f"  DI{di_num}: {func_name} (logic={logic})")
-
-        # 6b. Position restore and drive software limits (the T5 tilt; spec section 8).
-        # Written only when configured, so the servo axes keep what their drives hold.
-        if config.position_restore_mode is not None:
-            motor.set_position_restore_mode(config.position_restore_mode)
-            if verbose:
-                logger.info(f"  Position restore (2005h:18h): {config.position_restore_mode}")
-        if config.restore_blocking_position is not None:
-            motor.set_restore_blocking_position(config.restore_blocking_position)
-            if verbose:
-                logger.info(f"  Restore cut point (2005h:1Dh): {config.restore_blocking_position}")
-        if config.drive_limit_min is not None and config.drive_limit_max is not None:
-            low = config.limit_to_counts(config.drive_limit_min)
-            high = config.limit_to_counts(config.drive_limit_max)
-            motor.set_software_limits(low, high)
-            if verbose:
-                logger.info(f"  Drive limits (607Dh): {low} .. {high}")
-
-        # 7. Configure the brake (if present)
-        if config.has_brake:
-            # Set the brake release delay
-            motor.set_brake_release_delay(config.brake_release_delay_ms)
-            if verbose:
-                logger.info(f"  Brake release delay: {config.brake_release_delay_ms}ms")
-
-            if config.brake_auto_control:
-                # Set to driver automatic control mode
-                motor.set_brake_auto_control(
-                    do_number=config.brake_do_number, logic=config.brake_do_logic
-                )
-                if verbose:
-                    logger.info(
-                        f"  Brake: DO{config.brake_do_number} automatic control "
-                        f"(release on {'high' if config.brake_do_logic else 'low'} level)"
+        written = []
+        for register, value in planned:
+            label = motor.register_label(register)
+            if enabled and register not in self._PROFILE_REGISTERS:
+                on_drive = motor.read_register(register)
+                if on_drive != value:
+                    raise MotorStateError(
+                        f"{who}: {label} is {on_drive} on the drive and {value} in the "
+                        f"configuration, and the drive is enabled. Only the motion profile "
+                        f"is written to an enabled drive: disable it, then connect again."
                     )
-            else:
-                # Set to manual control mode via communication
-                motor.set_do_config(
-                    do_number=config.brake_do_number,
-                    function=1,  # general-purpose output
-                    logic=config.brake_do_logic,
-                )
-                if verbose:
-                    logger.info(
-                        f"  Brake: DO{config.brake_do_number} manual control "
-                        f"(release on {'high' if config.brake_do_logic else 'low'} level)"
-                    )
-
-        if verbose:
-            logger.info(f"Motor parameter initialization for axis {axis.value} complete")
-
-    def initialize_all_motors(self, verbose: bool = True) -> None:
-        """
-        Initialize parameters for all motors
-
-        Args:
-            verbose: whether to display detailed information
-        """
-        for axis in self._axis_configs.keys():
+                continue
             try:
-                self.initialize_motor_parameters(axis, verbose=verbose)
-            except Exception as e:
-                logger.warning(f"Failed to initialize axis {axis.value}: {e}")
+                if motor.ensure(register, value):
+                    written.append(f"{label} = {value}")
+            except MotorError as e:
+                raise MotorError(f"{who}: {e}") from e
 
-    @staticmethod
-    def _get_di_function_name(function: int) -> str:
-        """Get the DI function name"""
-        di_functions = {
-            0: "Undefined",
-            1: "Motor enable",
-            2: "Alarm reset",
-            14: "Positive limit switch",
-            15: "Negative limit switch",
-            31: "Home switch",
-        }
-        return di_functions.get(function, f"Function {function}")
+        if config.has_brake:
+            # Not a register: how long enable() waits for the brake to release
+            motor.set_brake_release_delay(config.brake_release_delay_ms)
+
+        self._mark_connected(axis)
+        if verbose:
+            if written:
+                logger.info(f"{who}: wrote " + ", ".join(written))
+            else:
+                logger.info(f"{who}: already set up, nothing written")
 
     # ==================== Axis Access ====================
 
@@ -780,14 +787,14 @@ class ServoService:
 
     def _for_all_axes(self, action: Callable[[AxisName], None], what: str) -> None:
         """
-        Apply action to every configured axis, even if some fail (an axis whose
-        drive is absent must not keep the others from being stopped/disabled)
+        Apply action to every connected axis, even if some fail (an axis whose
+        drive has gone silent must not keep the others from being stopped/disabled)
 
         Raises:
             MotorError: listing every axis that failed
         """
         failures = []
-        for axis in self._axis_configs.keys():
+        for axis in self.connected_axes:
             try:
                 action(axis)
             except Exception as e:
@@ -1181,13 +1188,13 @@ class ServoService:
 
     def home_all(self, wait: bool = True) -> None:
         """
-        Home all axes
+        Home all connected axes
 
         Args:
             wait: whether to wait for completion
         """
-        for axis, config in self._axis_configs.items():
-            if config.homing_method is None:
+        for axis in self.connected_axes:
+            if self._axis_configs[axis].homing_method is None:
                 logger.info(f"Axis {axis.value} has no homing method; not homed")
                 continue
             self.home(axis, wait=wait)

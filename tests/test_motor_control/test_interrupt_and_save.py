@@ -147,6 +147,7 @@ class TestAllAxes:
         motors = {axis: MagicMock() for axis in AxisName}
         motors[AxisName.Z4].quick_stop.side_effect = RuntimeError("no response")
         service._motors = motors  # type: ignore[assignment]
+        service._connected_axes = list(AxisName)  # as after connect()
 
         with pytest.raises(MotorError, match="Z4"):
             service.quick_stop_all()

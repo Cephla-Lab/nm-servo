@@ -43,3 +43,32 @@ both: `servo_service.__version__`.
   from the earlier one by one count.
 - `ModbusClient.write_register_32bit` raises `ValueError` for a value that
   does not fit the register.
+
+### Connecting
+
+- `connect()` sets up and verifies every axis of a service built with
+  `axis_configs`, and fails on the first one that does not answer or does not
+  keep a value, with the port closed and the axis named. It used to set up the
+  current axis only. `connect(axes=[...])` names the axes; `axes=()` opens the
+  port and touches no drive. A service built without `axis_configs` still sets
+  up only its current axis, and now warns (`DeprecationWarning`).
+- `connect()` refuses a drive whose encoder scaling (608Fh) differs from the
+  configuration (`AxisConfigMismatchError`) before writing anything. It used
+  to overwrite it, which rescales the position the drive reports.
+  `connect(overwrite_scaling=True)` restores the old behaviour.
+- A value the drive already holds is not written. Reconnecting to a rig that
+  was left set up sends reads only.
+- An enabled drive is written nothing but the motion profile (6081h,
+  6083h-6085h). If another value differs, `connect()` raises `MotorStateError`.
+- The default current axis is the first configured one (still Z4 for the
+  default table).
+- Selecting an axis (`current_axis = ...`, `switch_axis()`) only selects. Both
+  used to write the axis' parameters; `initialize_motor_parameters(axis)` does
+  that. `switch_axis()` no longer checks that the axis answers.
+- `initialize_all_motors()` is removed: `connect()` does it, and stops at the
+  first failure instead of logging and carrying on.
+- `enable_all`, `disable_all`, `quick_stop_all` and `home_all` act on
+  `connected_axes`, not on every configured axis.
+- `AxisConfig.encoder_resolution` has no default (it was 10000).
+- New: `Motor.ensure(register, value)`, `Motor.read_register(register)`,
+  `ServoService.connected_axes`.

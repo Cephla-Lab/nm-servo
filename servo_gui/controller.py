@@ -110,10 +110,12 @@ class DriveController(QObject):
         return None
 
     def open_port(self, port: str, baudrate: int) -> bool:
-        """Connect (also checks the drive answers and writes the axis parameters)"""
+        """Connect (also checks the current axis answers and writes its parameters)"""
         self._port = port
+        axis = self._service.current_axis
         return self._command(
-            lambda: self._service.connect(port, baudrate),
+            # Only the current axis: the others are set up when they are selected
+            lambda: self._service.connect(port, baudrate, axes=[axis]),
             tr("msg.connect_failed"),
             on_done=lambda _: self._set_connected(True),
         )
@@ -154,8 +156,18 @@ class DriveController(QObject):
                 self.notice.emit("error", tr("msg.axis_no_response", axis=axis.value, slave=slave))
                 self.axis_changed.emit(self._service.current_axis)
 
+        def switch() -> bool:
+            service = self._service
+            if not service.verify_axis_connection(axis):
+                return False
+            # An axis whose drive did not take its parameters (a profile capped
+            # by the drive's limits, say) must not become current
+            service.initialize_motor_parameters(axis=axis, verbose=True)
+            service.current_axis = axis
+            return True
+
         return self._command(
-            lambda: self._service.switch_axis(axis),
+            switch,
             tr("msg.axis_failed"),
             on_done=switched,
             # e.g. the drive did not keep its parameters: the axis did not change

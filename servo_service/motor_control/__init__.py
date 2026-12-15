@@ -6,6 +6,7 @@ register definitions, motion control, and more.
 """
 
 from .motor import (
+    AxisConfigMismatchError,
     LimitSwitchError,
     MotionInterruptedError,
     Motor,
@@ -48,6 +49,7 @@ __all__ = [
     "MotionInterruptedError",
     "LimitSwitchError",
     "MoveIncompleteError",
+    "AxisConfigMismatchError",
     # Registers
     "Registers",
     "RegisterDef",

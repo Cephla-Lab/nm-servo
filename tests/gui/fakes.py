@@ -46,7 +46,7 @@ class FakeService(ServoService):
         self.connected = False
         self.calls: List[Call] = []
         self.status_fails = False
-        self.switch_error: Optional[Exception] = None  # raised by switch_axis
+        self.switch_error: Optional[Exception] = None  # raised when an axis is set up
         self.release = threading.Event()
         self.stopped = threading.Event()
         self.client = FakeClient()
@@ -67,8 +67,11 @@ class FakeService(ServoService):
     def get_modbus_client(self):  # type: ignore[no-untyped-def]
         return self.client if self.connected else None
 
-    def connect(self, port=None, baudrate=None) -> None:  # type: ignore[no-untyped-def]
+    def connect(  # type: ignore[no-untyped-def]
+        self, port=None, baudrate=None, initialize=True, axes=None, overwrite_scaling=False
+    ) -> None:
         self._record("connect")
+        self.connect_axes = axes
         time.sleep(0.05)
         self.connected = True
 
@@ -76,12 +79,16 @@ class FakeService(ServoService):
         self._record("disconnect")
         self.connected = False
 
-    def switch_axis(self, axis: AxisName) -> bool:
-        self._record("switch_axis", axis)
+    def verify_axis_connection(self, axis: Optional[AxisName] = None) -> bool:
+        self._record("verify", axis)
+        return True
+
+    def initialize_motor_parameters(  # type: ignore[no-untyped-def]
+        self, axis=None, verbose=True, config=None, overwrite_scaling=False
+    ) -> None:
+        self._record("initialize", axis)
         if self.switch_error is not None:
             raise self.switch_error
-        self._current_axis = axis
-        return True
 
     def get_axis_status(self, axis: Optional[AxisName] = None) -> AxisStatus:
         self._record("status", axis)
