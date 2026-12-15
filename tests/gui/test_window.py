@@ -202,3 +202,41 @@ def test_escape_estops_while_an_error_box_is_open(
 
     qtbot.waitUntil(lambda: bool(service.called("quick_stop")), timeout=3000)
     assert box.isVisible()  # Esc is E-stop here, not "close"
+
+
+def move_by_button(window: MainWindow):  # type: ignore[no-untyped-def]
+    for button in window.motion_view._command_buttons:
+        if button.text() == i18n.tr("motion.move_by"):
+            return button
+    raise AssertionError("no Move by button")
+
+
+def test_move_by_takes_a_negative_step(  # type: ignore[no-untyped-def]
+    qtbot, window: MainWindow, monkeypatch
+) -> None:
+    connect(qtbot, window.controller)
+    view = window.motion_view
+    calls = []
+    monkeypatch.setattr(window.controller, "move_by", lambda d, v: calls.append((d, v)))
+
+    view._distance.setValue(-5.0)
+    view._move_speed.setValue(20.0)
+    move_by_button(window).click()
+
+    # was: the absolute target's box, which only takes positions inside the stroke
+    assert calls == [(-5.0, 20.0)]
+
+
+def test_move_by_takes_a_small_step(qtbot, window: MainWindow) -> None:
+    window.controller.select_axis(AxisName.X1)  # stroke 0.5 .. 200 mm
+    view = window.motion_view
+
+    view._distance.setValue(0.1)
+    assert view._distance.value() == pytest.approx(0.1)  # was: refused, under stroke_min
+    view._distance.setValue(-199.5)
+    assert view._distance.value() == pytest.approx(-199.5)  # the whole stroke, either way
+    view._distance.setValue(500.0)
+    assert view._distance.value() == pytest.approx(199.5)
+
+    assert view._target.minimum() == 0.5 and view._target.maximum() == 200.0  # unchanged
+    assert view._distance.suffix() == " mm"

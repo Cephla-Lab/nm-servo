@@ -238,3 +238,6 @@ both: `servo_service.__version__`.
   are disabled. A jog that was running used to be disabled in mid-travel.
 - Stage window: closing it while a connect was running left the port open
   once the connect finished. The close now waits for the connect.
+- Main window: "Move by" has its own distance box (negative values, and steps
+  smaller than the start of the stroke). It shared the absolute target's box,
+  which only accepts positions inside the stroke.

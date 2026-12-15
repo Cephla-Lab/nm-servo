@@ -128,29 +128,34 @@ class MotionView(QWidget):
         group = QGroupBox(tr("motion.move"))
         layout = QGridLayout(group)
 
-        layout.addWidget(QLabel(tr("motion.target")), 0, 0)
-        self._target = spin("mm", decimals=3, minimum=-1000.0)
-        layout.addWidget(self._target, 0, 1, 1, 3)
-        layout.addWidget(QLabel(tr("motion.speed")), 1, 0)
+        layout.addWidget(QLabel(tr("motion.speed")), 0, 0)
         self._move_speed = spin("mm/s", minimum=0.1)
         self._move_speed.setValue(50.0)
-        layout.addWidget(self._move_speed, 1, 1, 1, 3)
+        layout.addWidget(self._move_speed, 0, 1, 1, 3)
 
+        # An absolute target lies within the stroke
+        layout.addWidget(QLabel(tr("motion.target")), 1, 0)
+        self._target = spin("mm", decimals=3, minimum=-1000.0)
+        layout.addWidget(self._target, 1, 1, 1, 2)
         move_to = self._command_button(
             tr("motion.move_to"),
             lambda: self._c.move_to(self._target.value(), self._move_speed.value()),
         )
         self._homed_buttons.append(move_to)
-        layout.addWidget(move_to, 2, 1)
+        layout.addWidget(move_to, 1, 3)
+
+        # A distance is its own box: it may be negative, and smaller than stroke_min
+        layout.addWidget(QLabel(tr("motion.distance")), 2, 0)
+        self._distance = spin("mm", decimals=3, minimum=-1000.0)
+        self._distance.setValue(1.0)
+        layout.addWidget(self._distance, 2, 1, 1, 2)
         layout.addWidget(
             self._command_button(
                 tr("motion.move_by"),
-                lambda: self._c.move_by(self._target.value(), self._move_speed.value()),
+                lambda: self._c.move_by(self._distance.value(), self._move_speed.value()),
             ),
             2,
-            2,
-            1,
-            2,
+            3,
         )
 
         layout.addWidget(QLabel(tr("motion.presets")), 3, 0)
@@ -270,9 +275,11 @@ class MotionView(QWidget):
             box.setMaximum(config.max_velocity)
         for box in (self._profile_accel, self._profile_decel):
             box.setMaximum(config.max_acceleration)  # the drive caps 6083h / 6084h there
-        self._step.setMaximum(config.stroke_max - config.stroke_min)
+        stroke = config.stroke_max - config.stroke_min
+        self._step.setMaximum(stroke)
+        self._distance.setRange(-stroke, stroke)
         unit = config.unit
-        for box in (self._target, self._step):
+        for box in (self._target, self._step, self._distance):
             box.setSuffix(f" {unit}")
         for box in (self._jog_speed, self._move_speed, self._profile_velocity):
             box.setSuffix(f" {unit}/s")
