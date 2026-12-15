@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from ..modbus_rtu import ModbusClient, NoResponseError
+from .profile import profile_duration
 from .registers import (
     ControlWordBits,
     HomingMethod,
@@ -100,7 +101,11 @@ class Motor:
 
     # Default timeout settings
     DEFAULT_STATE_TIMEOUT = 2.0  # State transition timeout (seconds)
-    DEFAULT_MOTION_TIMEOUT = 30.0  # Motion timeout (seconds)
+    DEFAULT_MOTION_TIMEOUT = 30.0  # Homing timeout when home() is given none (seconds)
+    # A blocking move given no timeout waits this factor times the duration of
+    # its own profile, plus this margin (seconds)
+    MOTION_TIMEOUT_FACTOR = 1.5
+    MOTION_TIMEOUT_MARGIN = 5.0
     DEFAULT_POLL_INTERVAL = 0.01  # Polling interval (seconds)
     SET_POINT_TIMEOUT = 0.5  # Each step of the PP set-point handshake (seconds)
     HOMING_SETTLE_TIME = 0.3  # After homing: position within 6067h for this long (seconds)
@@ -120,7 +125,8 @@ class Motor:
             modbus_client: Modbus client
             slave_id: Slave address
             state_timeout: State transition timeout (seconds)
-            motion_timeout: Motion timeout (seconds)
+            motion_timeout: Homing timeout when home() is given none (seconds).
+                Moves do not use it: see _move_timeout.
         """
         self._client = modbus_client
         self._slave_id = slave_id
@@ -668,18 +674,24 @@ class Motor:
             position: Target position
             velocity: Move velocity (optional)
             wait: Whether to wait for completion
-            timeout: Timeout (seconds)
+            timeout: How long to wait (seconds). Default: as long as the move's
+                own profile takes, with a margin (see _move_timeout).
 
         Raises:
-            MotorStateError: Motor not enabled, or fault
-            MotorTimeoutError: Set-point not acknowledged, or move not finished in time
+            MotorStateError: Motor not enabled, fault, or a profile register at 0
+            MotorTimeoutError: Set-point not acknowledged, or move not finished
+                in time (the axis is then halted)
         """
         logger.info(f"Absolute position move: target={position}")
-        token = self._start_pp_move(position, velocity, relative=False)
+        wait_for: Optional[float] = None
         if wait:
-            self._wait_for_motion_complete(
-                self._motion_timeout if timeout is None else timeout, token
-            )
+            wait_for = timeout
+            if wait_for is None:
+                self._require_enabled()  # before the reads below: this is the error to report
+                wait_for = self._move_timeout(position - self.read_position(), velocity)
+        token = self._start_pp_move(position, velocity, relative=False)
+        if wait_for is not None:
+            self._wait_for_motion_complete(wait_for, token)
 
     def move_relative(
         self,
@@ -697,18 +709,76 @@ class Motor:
             distance: Move distance
             velocity: Move velocity (optional)
             wait: Whether to wait for completion
-            timeout: Timeout (seconds)
+            timeout: How long to wait (seconds). Default: as long as the move's
+                own profile takes, with a margin (see _move_timeout).
 
         Raises:
-            MotorStateError: Motor not enabled, or fault
-            MotorTimeoutError: Set-point not acknowledged, or move not finished in time
+            MotorStateError: Motor not enabled, fault, or a profile register at 0
+            MotorTimeoutError: Set-point not acknowledged, or move not finished
+                in time (the axis is then halted)
         """
         logger.info(f"Relative position move: distance={distance}")
-        token = self._start_pp_move(distance, velocity, relative=True)
+        wait_for: Optional[float] = None
         if wait:
-            self._wait_for_motion_complete(
-                self._motion_timeout if timeout is None else timeout, token
-            )
+            wait_for = timeout
+            if wait_for is None:
+                self._require_enabled()  # before the reads below: this is the error to report
+                wait_for = self._move_timeout(distance, velocity)
+        token = self._start_pp_move(distance, velocity, relative=True)
+        if wait_for is not None:
+            self._wait_for_motion_complete(wait_for, token)
+
+    def _move_timeout(self, distance: int, velocity: Optional[int]) -> float:
+        """
+        How long to wait for a move of `distance` (user units): the duration
+        of its profile times MOTION_TIMEOUT_FACTOR, plus MOTION_TIMEOUT_MARGIN.
+        A fixed timeout either cuts a long slow move short (150 mm at 4 mm/s
+        takes 37.5 s) or leaves a stuck short one unnoticed for as long.
+
+        The profile is read from the drive, which holds what it will really
+        use (it caps 6083h / 6084h at its limits); `velocity` stands in for
+        6081h when the move is about to write it.
+
+        Raises:
+            MotorStateError: a profile register reads 0: the move would never end
+        """
+        profile = (
+            (
+                "6081h (profile velocity)",
+                velocity if velocity is not None else self.get_profile_velocity(),
+            ),
+            ("6083h (profile acceleration)", self.get_profile_acceleration()),
+            ("6084h (profile deceleration)", self.get_profile_deceleration()),
+        )
+        for name, value in profile:
+            if value <= 0:
+                raise MotorStateError(f"{name} is {value}: the move would never end")
+        duration = profile_duration(distance, *(value for _, value in profile))
+        return self.MOTION_TIMEOUT_FACTOR * duration + self.MOTION_TIMEOUT_MARGIN
+
+    def _halt_on_timeout(self, what: str, timeout: float, commands: int) -> MotorTimeoutError:
+        """
+        The wait for `what` ran out. The axis may still be moving, so halt it,
+        and return the error for the caller to raise.
+
+        Args:
+            commands: the command count when the wait began. If a newer
+                command has started since, the axis is that command's and is
+                left alone.
+        """
+        message = f"Timed out waiting for {what} ({timeout:.1f}s)"
+        try:
+            with self._client.urgent(), self._command_lock:
+                if self._command_seq != commands:
+                    return MotorTimeoutError(f"{message}; a newer command is running")
+                state = self.get_state()
+                if state != DriveState.OPERATION_ENABLED:
+                    return MotorTimeoutError(f"{message}; drive state {state.value}")
+                self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.HALT)
+                return MotorTimeoutError(f"{message}; halted at position {self.read_position()}")
+        except Exception as e:
+            logger.error(f"Could not halt the axis after the timeout: {e}")
+            return MotorTimeoutError(f"{message}; the Halt that should follow failed: {e}")
 
     def _start_pp_move(
         self,
@@ -856,6 +926,7 @@ class Motor:
             MoveIncompleteError: Reported finished away from the target (absolute moves)
         """
         seen_enabled = False
+        commands = self._command_seq
         start_time = time.monotonic()
         target: Optional[int] = None
         if not self.read_control_word() & ControlWordBits.ABS_REL:
@@ -901,7 +972,7 @@ class Motor:
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
-        raise MotorTimeoutError(f"Timed out waiting for motion to complete ({timeout}s)")
+        raise self._halt_on_timeout("motion to complete", timeout, commands)
 
     def _wait_for_standstill(self, timeout: float = 2.0) -> None:
         """Wait until the actual velocity reads (about) zero twice in a row"""
@@ -1140,6 +1211,7 @@ class Motor:
                 since then ends the wait with MotionInterruptedError
         """
         seen_enabled = False
+        commands = self._command_seq
         start_time = time.monotonic()
         method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
         motion_started = method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME
@@ -1177,7 +1249,7 @@ class Motor:
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
-        raise MotorTimeoutError(f"Timed out waiting for homing to complete ({timeout}s)")
+        raise self._halt_on_timeout("homing to complete", timeout, commands)
 
     def _wait_for_homing_settled(self, token: int) -> None:
         """

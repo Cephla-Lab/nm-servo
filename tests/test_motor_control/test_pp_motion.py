@@ -26,6 +26,11 @@ from servo_service.motor_control.motor import Motor, MotorStateError
 from servo_service.motor_control.registers import OperationMode, Registers
 
 STEP = 100  # position change per simulated tick while moving
+PROFILE_REGISTERS = (
+    Registers.PROFILE_VELOCITY.address,
+    Registers.PROFILE_ACCELERATION.address,
+    Registers.PROFILE_DECELERATION.address,
+)
 
 
 class FakePPDrive:
@@ -137,6 +142,8 @@ class FakePPDrive:
             return self.target_register
         if address == Registers.VELOCITY_ACTUAL_VALUE.address:
             return 1000 if self.moving else 0
+        if address in PROFILE_REGISTERS:
+            return 100 * STEP  # some profile: a blocking move derives its timeout from it
         return 0
 
     def write_register(self, slave_id: int, address: int, value: int) -> None:

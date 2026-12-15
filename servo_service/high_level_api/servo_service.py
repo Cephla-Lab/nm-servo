@@ -906,6 +906,7 @@ class ServoService:
         velocity_mm_s: Optional[float] = None,
         axis: Optional[AxisName] = None,
         wait: bool = True,
+        timeout: Optional[float] = None,
     ) -> None:
         """
         Move to the specified position (absolute position)
@@ -915,6 +916,9 @@ class ServoService:
             velocity_mm_s: movement velocity (axis units/s)
             axis: axis name
             wait: whether to wait for completion
+            timeout: how long to wait (seconds). Default: 1.5 times what the
+                move takes at its speed and acceleration, plus 5 s. When the
+                wait runs out the axis is halted and MotorTimeoutError raised.
         """
         if axis is None:
             axis = self._current_axis
@@ -938,7 +942,7 @@ class ServoService:
         logger.info(f"Axis {axis.value} moving to {position_mm}mm")
 
         motor = self.get_motor(axis)
-        motor.move_absolute(position_pulses, velocity_pulses, wait=wait)
+        motor.move_absolute(position_pulses, velocity_pulses, wait=wait, timeout=timeout)
 
     def move_by(
         self,
@@ -946,6 +950,7 @@ class ServoService:
         velocity_mm_s: Optional[float] = None,
         axis: Optional[AxisName] = None,
         wait: bool = True,
+        timeout: Optional[float] = None,
     ) -> None:
         """
         Relative move
@@ -955,6 +960,7 @@ class ServoService:
             velocity_mm_s: movement velocity (axis units/s)
             axis: axis name
             wait: whether to wait for completion
+            timeout: how long to wait (seconds); see move_to
         """
         if axis is None:
             axis = self._current_axis
@@ -981,7 +987,7 @@ class ServoService:
         logger.info(f"Axis {axis.value} relative move {distance_mm}mm")
 
         motor = self.get_motor(axis)
-        motor.move_relative(distance_pulses, velocity_pulses, wait=wait)
+        motor.move_relative(distance_pulses, velocity_pulses, wait=wait, timeout=timeout)
 
     def jog(
         self,

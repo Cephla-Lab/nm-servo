@@ -65,7 +65,10 @@ with ServoService(port="COM3") as svc:   # connects and writes the axis paramete
 A runnable version: `python examples/move_axis.py --port COM3 --axis Z4 --position 30`.
 
 Positions are in mm, velocities in mm/s. `move_to` / `move_by` / `home` block
-until done unless `wait=False`. Each Modbus request/response is serialized, so
+until done unless `wait=False`. A blocking move waits 1.5 times as long as the
+move takes at its speed and acceleration, plus 5 s, or as long as `timeout=`
+says; if that runs out, the axis is halted and `MotorTimeoutError` is raised.
+Each Modbus request/response is serialized, so
 status polling from another thread is safe. `stop` and `quick_stop` are safe
 from any thread at any moment: the move or homing run they interrupt raises
 `MotionInterruptedError` in its own thread. Other commands (a move, homing,
