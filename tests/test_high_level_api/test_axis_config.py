@@ -14,6 +14,7 @@ from servo_service.high_level_api.axis_config import (
     get_all_axis_configs,
     get_axis_config,
 )
+from servo_service.rigs import TILTER_AXES
 
 
 class TestAxisName:
@@ -121,9 +122,10 @@ class TestAxisConfig:
         config = dataclasses.replace(get_axis_config(AxisName.Z3), driver_polarity=0x00)
         assert config.ball_screw_lead == 10.0
         assert config.rpm_to_mm_s(120) == 20.0
-        config.driver_polarity = 0x80
+        config = dataclasses.replace(config, driver_polarity=0x80)
         assert config.rpm_to_mm_s(-120) == 20.0
-        config.driver_polarity = 0xC0  # velocity polarity too: not measured, left as read
+        # velocity polarity too: not measured, left as read
+        config = dataclasses.replace(config, driver_polarity=0xC0)
         assert config.rpm_to_mm_s(120) == 20.0
 
     def test_position_validation(self) -> None:
@@ -156,9 +158,9 @@ class TestDefaultConfigs:
     """Test default configurations"""
 
     def test_all_axes_configured(self) -> None:
-        """Test that all axes have a configuration"""
+        """Every axis has a configuration in one of the tables"""
         for axis in AxisName:
-            assert axis in DEFAULT_AXIS_CONFIGS
+            assert axis in DEFAULT_AXIS_CONFIGS or axis in TILTER_AXES
 
     def test_get_axis_config(self) -> None:
         """Test getting an axis configuration"""
@@ -172,8 +174,8 @@ class TestDefaultConfigs:
         """Test getting all configurations"""
         configs = get_all_axis_configs()
 
-        assert len(configs) == 5
-        assert AxisName.T5 in configs
+        assert len(configs) == 4
+        assert AxisName.T5 not in configs  # provisional: in rigs.TILTER_AXES only
         assert AxisName.X1 in configs
         assert AxisName.Z4 in configs
         assert AxisName.Y2 in configs
@@ -230,7 +232,7 @@ class TestDefaultConfigs:
 class TestT5:
     """The plate tilter's tilt motor (STM2851 stepper), spec section 5"""
 
-    config = DEFAULT_AXIS_CONFIGS[AxisName.T5]
+    config = TILTER_AXES[AxisName.T5]
 
     def test_degrees(self) -> None:
         assert self.config.unit == "°"

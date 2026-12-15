@@ -20,6 +20,8 @@ from .motor import (
 )
 from .registers import (
     ControlWordBits,
+    DIFunction,
+    DOFunction,
     HomingMethod,
     OperationMode,
     RegisterAccess,
@@ -59,6 +61,8 @@ __all__ = [
     "RegisterDef",
     "RegisterAccess",
     "ControlWordBits",
+    "DIFunction",
+    "DOFunction",
     "StatusWordBits",
     "OperationMode",
     "HomingMethod",

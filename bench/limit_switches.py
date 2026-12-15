@@ -27,7 +27,7 @@ WATCH_INTERVAL = 0.05
 
 
 def configured(value: Optional[int]) -> str:
-    return "none" if value is None else str(value)
+    return "none" if value is None else str(int(value))  # an IntEnum prints its name
 
 
 def inputs(motor: Motor) -> Tuple[int, int]:

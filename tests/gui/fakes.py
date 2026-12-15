@@ -41,8 +41,8 @@ class FakeClient:
 class FakeService(ServoService):
     """Records calls and the thread they ran on; home() blocks until stopped/released"""
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, axis_configs=None) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(axis_configs=axis_configs)
         self.connected = False
         self.calls: List[Call] = []
         self.status_fails = False

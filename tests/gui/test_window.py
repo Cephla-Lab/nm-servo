@@ -13,7 +13,9 @@ from servo_gui.main_window import MainWindow
 from servo_gui.register_catalog import BY_NAME
 from servo_gui.views.console import build_request, parse_values
 from servo_service import AxisName
+from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.modbus_rtu.crc import append_crc
+from servo_service.rigs import TILTER_AXES
 
 from .fakes import FakeService, connect
 
@@ -90,7 +92,19 @@ def test_close_while_homing_stops_it(qtbot, window: MainWindow, service: FakeSer
     assert service.called("disconnect")
 
 
+def test_the_axis_box_offers_the_default_table(qtbot, window: MainWindow) -> None:
+    # T5's values are provisional: it is in the tilt window only
+    assert list(window.connection_panel._axis_buttons) == [
+        AxisName.Z4,
+        AxisName.X1,
+        AxisName.Y2,
+        AxisName.Z3,
+    ]
+
+
+@pytest.mark.parametrize("service", [{**DEFAULT_AXIS_CONFIGS, **TILTER_AXES}], indirect=True)
 def test_t5_shows_degrees_and_has_no_home(qtbot, window: MainWindow, monkeypatch) -> None:
+    # A service that is given the tilt axis still shows it in its own unit
     connect(qtbot, window.controller)
     c = window.controller
     assert c.select_axis(AxisName.T5)

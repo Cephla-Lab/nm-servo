@@ -109,6 +109,11 @@ class DriveController(QObject):
             return get_bus(self._port)
         return None
 
+    @property
+    def axes(self) -> List[AxisName]:
+        """The axes this window offers: those the service was built with"""
+        return self._service.configured_axes
+
     def open_port(self, port: str, baudrate: int) -> bool:
         """Connect (also checks the current axis answers and writes its parameters)"""
         self._port = port

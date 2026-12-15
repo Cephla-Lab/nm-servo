@@ -102,3 +102,26 @@ both: `servo_service.__version__`.
 - New: `ServoService.is_homed(axis)`, which sends nothing.
 - GUI: Go and the presets are disabled until the axis is homed, and the jog
   speed is limited to the homing speed until then.
+
+### Rig data
+
+- The axis tables moved to `servo_service/rigs.py`, one per stage: `ISS_AXES`
+  (Z4), `XYG321A_AXES` (X1, Y2, Z3), `TILTER_AXES` (T5).
+  `DEFAULT_AXIS_CONFIGS` is still importable from
+  `servo_service.high_level_api.axis_config`; it is now the first two only.
+  T5, whose values are provisional, is no longer in it, and the main window no
+  longer offers it; the tilt window is unchanged.
+- `AxisConfig` is frozen. Code that assigned to a field now raises
+  `dataclasses.FrozenInstanceError`; make a copy with
+  `dataclasses.replace(config, field=value)` and pass it in `axis_configs`.
+  That is how a rig changes a limit or any other number without editing the
+  library.
+- New field `AxisConfig.position_window` (axis units): written to 6067h when
+  set.
+- `positioning_accuracy`, `repeat_accuracy`, `max_payload_horizontal` and
+  `max_payload_vertical` are optional, and moved after `encoder_resolution`:
+  build an `AxisConfig` by keyword.
+- A `brake_do_number` other than 1 is refused when the `AxisConfig` is built,
+  not at connect.
+- New: `DIFunction`, `DOFunction` (the input and output function numbers, by
+  name), `ServoService.configured_axes`.

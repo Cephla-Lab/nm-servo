@@ -13,8 +13,12 @@ from .fakes import FakeService
 
 
 @pytest.fixture
-def service() -> FakeService:
-    return FakeService()
+def service(request) -> FakeService:  # type: ignore[no-untyped-def]
+    """
+    The default table's axes. A test that needs others gives them:
+    @pytest.mark.parametrize("service", [configs], indirect=True)
+    """
+    return FakeService(axis_configs=getattr(request, "param", None))
 
 
 @pytest.fixture

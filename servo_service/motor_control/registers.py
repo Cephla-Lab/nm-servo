@@ -803,6 +803,24 @@ class StatusWordBits:
     STATE_FAULT = 0x0008
 
 
+class DIFunction(IntEnum):
+    """What a digital input does (2003h): the function numbers of manual B06"""
+
+    UNDEFINED = 0
+    MOTOR_ENABLE = 1  # NiMotion control mode only
+    ALARM_RESET = 2
+    POSITIVE_LIMIT = 14
+    NEGATIVE_LIMIT = 15
+    HOME_SWITCH = 31
+
+
+class DOFunction(IntEnum):
+    """What a digital output does (2004h)"""
+
+    GENERAL = 1  # switched over the bus
+    BRAKE = 5  # the drive releases the brake when enabled, engages it when disabled
+
+
 class OperationMode(IntEnum):
     """Operation mode definitions (6060h)"""
 

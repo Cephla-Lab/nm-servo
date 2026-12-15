@@ -211,7 +211,7 @@ def test_default_table_configures_only_the_current_axis():
     # The ISS instrument's case: ServoService(port), and only Z4 on the bus
     url = f"sim://connect{next(_urls)}"
     bus = install_bus(url, SimulatedBus(time_scale=20.0))
-    for slave in (1, 2, 3, 5):
+    for slave in (1, 2, 3):
         bus.set_online(slave, False)
     service = ServoService(port=url)
     try:

@@ -11,12 +11,13 @@ from servo_service import AxisName, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.modbus_rtu.crc import append_crc, verify_crc
 from servo_service.motor_control.registers import Registers as R
+from servo_service.rigs import TILTER_AXES
 from servo_service.simulation import SimulatedBus, SimulatedDrive, install_bus, reset_buses
 from servo_service.simulation.drive import FAULT_HOMING_TIMEOUT, WARNING_LIMIT_SWITCH
 
 Y2 = DEFAULT_AXIS_CONFIGS[AxisName.Y2]  # no brake, so enable() does not sleep
 PPM = Y2.pulses_per_mm
-T5 = DEFAULT_AXIS_CONFIGS[AxisName.T5]
+T5 = TILTER_AXES[AxisName.T5]
 
 _urls = itertools.count()
 

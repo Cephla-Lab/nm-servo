@@ -126,13 +126,13 @@ def test_disconnect_retries_a_halt_that_gets_lost(make_service, monkeypatch):
 
 
 def test_disconnect_leaves_axes_that_never_answered_alone(monkeypatch):
-    # The ISS instrument's case: five axes configured, one on the bus
+    # The ISS instrument's case: the default table configured, one axis on the bus
     url = f"sim://disconnect{next(_urls)}"
     bus = install_bus(url, SimulatedBus(time_scale=20.0))
     service = ServoService(port=url)
     service.current_axis = Y2
     service.connect()
-    for slave in (1, 3, 4, 5):
+    for slave in (1, 3, 4):
         bus.set_online(slave, False)
     handle_frame = bus.handle_frame
     asked = set()
@@ -147,7 +147,7 @@ def test_disconnect_leaves_axes_that_never_answered_alone(monkeypatch):
     service.disconnect()
 
     assert asked <= {2}
-    assert time.monotonic() - start < 0.3  # four absent axes would cost 0.4 s
+    assert time.monotonic() - start < 0.3  # probing three absent axes would cost 0.9 s
 
 
 def test_disconnect_closes_the_port_when_the_halt_is_interrupted(make_service, monkeypatch):

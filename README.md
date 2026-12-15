@@ -23,28 +23,10 @@ self-test panel, a dark-theme fix).
 
 ## Hardware
 
-Axis settings live in `DEFAULT_AXIS_CONFIGS`
-(`servo_service/high_level_api/axis_config.py`). `connect()` makes sure each
-drive holds them: it reads every value, writes only what differs, and reads a
-written value back. It refuses a drive whose encoder scaling (608Fh) differs
-from the table instead of overwriting it, and it writes nothing but the motion
-profile to a drive that is enabled.
-
-Build the service with the axes the rig has, and `connect()` sets up and
-verifies every one of them; the first that fails ends the connect with the
-port closed:
-
-```python
-from servo_service import AxisName, ServoService
-from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
-
-stage = {axis: DEFAULT_AXIS_CONFIGS[axis] for axis in (AxisName.X1, AxisName.Y2, AxisName.Z3)}
-service = ServoService(port="COM11", axis_configs=stage)
-service.connect()
-```
-
-A service built without `axis_configs` holds the whole table and sets up only
-its current axis (Z4 unless another is selected), with a `DeprecationWarning`.
+The library keeps one table per stage it knows, in
+[`servo_service/rigs.py`](servo_service/rigs.py): `ISS_AXES` (Z4),
+`XYG321A_AXES` (X1, Y2, Z3) and `TILTER_AXES` (T5, provisional).
+`DEFAULT_AXIS_CONFIGS` is the first two together.
 
 | Axis | Slave | Motor | Encoder | Lead | Stroke | Brake | Homing | Polarity (607Eh) |
 |------|-------|-------|---------|------|--------|-------|--------|------------------|
@@ -56,6 +38,51 @@ its current axis (Z4 unless another is selected), with a `DeprecationWarning`.
 Every axis reads 0 at its origin switch, with positions increasing away from it
 (Z axes: 0 at the top, positive downward). Default bus settings:
 115200 baud, 8N1. Vendor manuals are in [`documents/`](documents/README.md).
+
+Build the service with the axes the rig has. `connect()` then sets up and
+verifies every one of them, and the first that fails ends the connect with the
+port closed:
+
+```python
+from servo_service import ServoService
+from servo_service.rigs import XYG321A_AXES
+
+service = ServoService(port="COM11", axis_configs=XYG321A_AXES)
+service.connect()
+```
+
+### A rig that differs
+
+A number that is different on one rig (a shorter travel, a slower homing
+search, a position window) is not edited in the library. The rig passes its
+own copy of the axis with the field replaced:
+
+```python
+import dataclasses
+from servo_service import AxisName, ServoService
+from servo_service.rigs import XYG321A_AXES
+
+axes = dict(XYG321A_AXES)
+axes[AxisName.Z3] = dataclasses.replace(axes[AxisName.Z3], stroke_max=52.0)
+service = ServoService(port="COM11", axis_configs=axes)
+```
+
+Every field of `AxisConfig` can be replaced this way, and a field name that
+does not exist raises `TypeError` naming it. The library reads no
+configuration file: where a rig keeps these numbers (a YAML file, say) is the
+application's business.
+
+### What connect does with them
+
+`connect()` makes sure each drive holds its axis' values: it reads every
+value, writes only what differs, and reads a written value back. It refuses a
+drive whose encoder scaling (608Fh) differs from the table instead of
+overwriting it, and it writes nothing but the motion profile to a drive that
+is enabled.
+
+A service built without `axis_configs` holds `DEFAULT_AXIS_CONFIGS` and sets
+up only its current axis (Z4 unless another is selected), with a
+`DeprecationWarning`.
 
 ## Install
 

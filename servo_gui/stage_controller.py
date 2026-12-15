@@ -14,8 +14,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 
 from servo_service import AxisConfig, AxisName, PortInfo, ServoService
-from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control import MotionInterruptedError
+from servo_service.rigs import XYG321A_AXES
 from servo_service.simulation import SIMULATOR_PORT
 
 from .i18n import tr
@@ -47,7 +47,7 @@ class StageController(QObject):
     ) -> None:
         super().__init__(parent)
         self.axes: List[AxisName] = list(axes)
-        configs = {axis: DEFAULT_AXIS_CONFIGS[axis] for axis in self.axes}
+        configs = {axis: XYG321A_AXES[axis] for axis in self.axes}
         self._service = service if service is not None else ServoService(axis_configs=configs)
         self._simulate = simulate
         self._bus = DriveRunner(self)  # connect / disconnect

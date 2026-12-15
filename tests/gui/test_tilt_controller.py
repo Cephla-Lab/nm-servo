@@ -10,8 +10,8 @@ import pytest
 from servo_gui import tilt_controller as module
 from servo_gui.i18n import tr
 from servo_gui.tilt_model import T5, T5_ADDRESS
-from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control.registers import Registers as R
+from servo_service.rigs import TILTER_AXES
 from servo_service.simulation.drive import QUICK_STOP_OPTION  # 605Ah
 
 from .tilt_bench import NEW_MOTOR
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("qapp")
 
 ENABLED, SWITCHED_ON, SWITCH_ON_DISABLED, QUICK_STOP_ACTIVE = 0x27, 0x23, 0x40, 0x07
 COUNTS_PER_DEGREE = 131072 / 360  # the T5 config's scale, which Apply writes to 608Fh
-OTHER_POLARITY = DEFAULT_AXIS_CONFIGS[T5].driver_polarity ^ 0x80  # not the T5 config's 607Eh
+OTHER_POLARITY = TILTER_AXES[T5].driver_polarity ^ 0x80  # not the T5 config's 607Eh
 
 
 def zeroed_and_enabled(bench) -> None:

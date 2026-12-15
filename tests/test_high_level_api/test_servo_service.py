@@ -12,6 +12,9 @@ import pytest
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS, AxisName
 from servo_service.high_level_api.servo_service import ServoService
 from servo_service.motor_control import HomingMethod, MotorError, MotorStateError, Registers
+from servo_service.rigs import TILTER_AXES
+
+ALL_AXES = {**DEFAULT_AXIS_CONFIGS, **TILTER_AXES}
 
 
 class TestConnect:
@@ -42,9 +45,7 @@ class TestPlannedWrites:
     """What an axis' set-up makes sure of on connect, and in which order"""
 
     def _planned(self, axis: AxisName, **changes: object) -> list:
-        config = dataclasses.replace(
-            DEFAULT_AXIS_CONFIGS[axis], **changes  # type: ignore[arg-type]
-        )
+        config = dataclasses.replace(ALL_AXES[axis], **changes)  # type: ignore[arg-type]
         return ServoService._planned_writes(config)
 
     def test_zero_polarity_is_written(self) -> None:
@@ -135,7 +136,7 @@ class TestHomingAndZero:
     """Spec section 7, rules 1 and 5"""
 
     def _run(self, axis: AxisName, action: Any, motor: MagicMock, configs: Any = None) -> Any:
-        service = ServoService(axis_configs=configs or dict(DEFAULT_AXIS_CONFIGS))
+        service = ServoService(axis_configs=configs or dict(ALL_AXES))
         service.current_axis = axis
         service._connected_axes = list(service._axis_configs)  # as after connect()
         with (
@@ -160,7 +161,7 @@ class TestHomingAndZero:
 
     def test_home_all_skips_axes_without_a_method(self) -> None:
         motor = MagicMock()
-        configs = {a: DEFAULT_AXIS_CONFIGS[a] for a in (AxisName.Y2, AxisName.T5)}
+        configs = {a: ALL_AXES[a] for a in (AxisName.Y2, AxisName.T5)}
         self._run(AxisName.Y2, lambda s: s.home_all(), motor, configs)
         assert motor.home.call_count == 1  # Y2 only
 

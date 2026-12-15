@@ -12,6 +12,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from ..modbus_rtu import ModbusClient
 from ..motor_control import (
     AxisConfigMismatchError,
+    DOFunction,
     DriveState,
     HomingMethod,
     Motor,
@@ -171,6 +172,11 @@ class ServoService:
 
         self._current_axis = axis
         logger.info(f"Switched to axis {axis.value}")
+
+    @property
+    def configured_axes(self) -> List[AxisName]:
+        """The axes this service was built with, connected or not"""
+        return list(self._axis_configs)
 
     @property
     def connected_axes(self) -> List[AxisName]:
@@ -401,7 +407,7 @@ class ServoService:
         axis without a brake needs.
 
         Only axes that have answered on this connection are halted. One that
-        never answered was never commanded (five axes are configured by
+        never answered was never commanded (four axes are configured by
         default, and an instrument has one or three of them).
 
         Never raises because of the halt: an axis that has stopped answering,
@@ -495,6 +501,8 @@ class ServoService:
             # earlier configuration cannot linger
             (r.POLARITY, config.driver_polarity),
         ]
+        if config.position_window is not None:
+            planned.append((r.POSITION_WINDOW, config.mm_to_pulses(config.position_window)))
 
         inputs = (
             (r.DI1_FUNCTION, r.DI1_LOGIC, config.di1_function, config.di1_logic),
@@ -503,7 +511,7 @@ class ServoService:
         )
         for function_register, logic_register, function, logic in inputs:
             if function is not None:
-                planned += [(function_register, function), (logic_register, logic)]
+                planned += [(function_register, int(function)), (logic_register, logic)]
 
         # Position restore and drive software limits (the T5 tilt). Only when
         # configured, so the servo axes keep what their drives hold.
@@ -523,14 +531,9 @@ class ServoService:
             planned += [(r.SOFTWARE_LIMIT_MIN, low), (r.SOFTWARE_LIMIT_MAX, high)]
 
         if config.has_brake:
-            if config.brake_do_number != 1:
-                raise ValueError(
-                    f"Invalid DO number: {config.brake_do_number}, only DO1 is currently supported"
-                )
-            # 5: the drive releases the brake when enabled and engages it when
-            # disabled. 1: a general output, switched over the bus.
-            function = 5 if config.brake_auto_control else 1
-            planned += [(r.DO1_FUNCTION, function), (r.DO1_LOGIC, config.brake_do_logic)]
+            # The brake is on DO1 (AxisConfig refuses another output)
+            function = DOFunction.BRAKE if config.brake_auto_control else DOFunction.GENERAL
+            planned += [(r.DO1_FUNCTION, int(function)), (r.DO1_LOGIC, config.brake_do_logic)]
 
         return planned
 
