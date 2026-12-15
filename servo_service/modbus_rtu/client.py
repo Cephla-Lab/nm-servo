@@ -20,6 +20,7 @@ from .exceptions import (
     ModbusError,
     ModbusTimeoutError,
     NoResponseError,
+    ResponseError,
     SlaveIdMismatchError,
 )
 from .frame import (
@@ -265,7 +266,13 @@ class ModbusClient:
             self._bus.acquire(urgent)
             try:
                 return self._exchange(request, expected_length)
-            except (ReadTimeoutError, CRCError, FrameError) as e:
+            except (
+                ReadTimeoutError,
+                ModbusTimeoutError,
+                CRCError,
+                FrameError,
+                ResponseError,  # a reply that is not this request's: it came late
+            ) as e:
                 last_error = e
                 logger.warning(f"Modbus request failed (attempt {attempt + 1}/{tries}): {e}")
             finally:
@@ -276,7 +283,7 @@ class ModbusClient:
                 time.sleep(self._frame_interval * 2)
 
         # All attempts failed
-        if last_error is None or isinstance(last_error, ReadTimeoutError):
+        if last_error is None or isinstance(last_error, (ReadTimeoutError, ModbusTimeoutError)):
             slave = request.slave_id
             self._unanswered[slave] = self._unanswered.get(slave, 0) + 1
             raise NoResponseError(slave, tries - 1)
@@ -299,17 +306,47 @@ class ModbusClient:
         if not self.is_connected:
             raise ModbusError("Not connected to slave")
 
-        # Clear the receive buffer
-        self._serial.flush_input()  # type: ignore
-
         self._wait_frame_interval()
+        # Clear the receive buffer after the gap, not before it: the tail of
+        # a late reply can still arrive while the bus is kept silent
+        self._serial.flush_input()  # type: ignore
         self._send_frame(request.to_bytes())
 
-        return self._receive_response(
+        response = self._receive_response(
             request.slave_id,
             request.function_code,
             expected_length,
         )
+        self._check_echo(request, response)
+        return response
+
+    @staticmethod
+    def _check_echo(request: ModbusRequest, response: ModbusResponse) -> None:
+        """
+        A write is answered with its own echo: the address and the value
+        (function 0x06), or the address and the number of registers (0x10).
+        A well-formed frame that echoes something else is the reply to another
+        request, arriving late, and says nothing about this write.
+
+        Raises:
+            ResponseError: the reply is not this request's echo
+        """
+        if response.is_exception or request.function_code not in (
+            FunctionCode.WRITE_SINGLE_REGISTER,
+            FunctionCode.WRITE_MULTIPLE_REGISTERS,
+        ):
+            return
+        sent, echoed = request.data[:4], response.data[:4]
+        if echoed != sent:
+            address = int.from_bytes(sent[:2], "big")
+            raise ResponseError(
+                f"Slave {request.slave_id} answered the write to 0x{address:04X} with the "
+                f"echo of another request (sent {sent.hex()}, echoed {echoed.hex()})",
+                expected_slave_id=request.slave_id,
+                received_slave_id=response.slave_id,
+                expected_fc=request.function_code,
+                received_fc=response.function_code,
+            )
 
     def _wait_frame_interval(self) -> None:
         """

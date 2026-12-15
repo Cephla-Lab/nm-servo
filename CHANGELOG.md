@@ -200,3 +200,16 @@ both: `servo_service.__version__`.
 - `SerialPort.read_until` no longer reassigns the port's timeout on every
   pass. It can overrun its deadline by at most the timeout the port was
   opened with.
+
+### Modbus
+
+- The reply to a write is compared with the request: the address and the
+  value (function 0x06), or the address and the number of registers (0x10).
+  A reply that echoes something else, or comes from another slave or with
+  another function code, is a late reply to an earlier request: the buffer is
+  cleared and the request retried, and only a mismatch on every attempt
+  raises (`ResponseError`, `SlaveIdMismatchError`,
+  `FunctionCodeMismatchError`). Such a reply used to be accepted as written,
+  or raised at the first attempt.
+- The receive buffer is cleared after the silent interval between frames, not
+  before it.

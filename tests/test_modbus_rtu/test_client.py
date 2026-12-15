@@ -6,6 +6,9 @@ import threading
 import time
 from typing import List, Optional
 
+import pytest
+
+from servo_service.modbus_rtu import ModbusExceptionResponse, ResponseError, SlaveIdMismatchError
 from servo_service.modbus_rtu.client import ModbusClient
 from servo_service.modbus_rtu.crc import append_crc
 from servo_service.serial_comm import ReadTimeoutError
@@ -87,3 +90,125 @@ class TestModbusClientThreadSafety:
             t.join()
 
         assert errors == []
+
+
+class ScriptedPort(FakeSlavePort):
+    """
+    Answers each request with the next scripted reply (a frame body, without
+    CRC). None, and every request after the script has run out, gets the
+    correct answer to a write: its echo.
+    """
+
+    def __init__(self, replies) -> None:  # type: ignore[no-untyped-def]
+        super().__init__()
+        self.replies = list(replies)
+        self.requests: List[bytes] = []
+        self.flushes = 0
+
+    def flush_input(self) -> None:
+        self.flushes += 1
+        super().flush_input()
+
+    def write(self, frame: bytes) -> int:
+        self.requests.append(bytes(frame))
+        reply = self.replies.pop(0) if self.replies else None
+        if reply is None:
+            reply = bytes(frame[:6])  # slave, function, address, value or count
+        with self._buf_lock:
+            self._rx += append_crc(reply)
+        return len(frame)
+
+
+def scripted_client(replies, retries=2):  # type: ignore[no-untyped-def]
+    port = ScriptedPort(replies)
+    client = ModbusClient(
+        serial_port=port,  # type: ignore[arg-type]
+        timeout=0.05,
+        retries=retries,
+        frame_interval=0.0005,
+    )
+    return client, port
+
+
+CONTROL_WORD, STATUS_WORD = 0x0380, 0x0381
+
+
+class TestWriteEcho:
+    """A write is answered with its own echo; anything else is not its answer"""
+
+    def test_a_stale_echo_is_retried(self) -> None:
+        # The echo of a write to another register: a late reply to an earlier request
+        stale = bytes([1, 0x06]) + STATUS_WORD.to_bytes(2, "big") + (0x000F).to_bytes(2, "big")
+        client, port = scripted_client([stale, None])
+
+        client.write_register(1, CONTROL_WORD, 0x000F)  # was: accepted as written
+
+        assert len(port.requests) == 2
+        assert port.flushes >= 2  # the buffer is cleared before the second attempt
+
+    def test_an_echo_with_another_value_is_retried(self) -> None:
+        other = bytes([1, 0x06]) + CONTROL_WORD.to_bytes(2, "big") + (0x0006).to_bytes(2, "big")
+        client, port = scripted_client([other, None])
+
+        client.write_register(1, CONTROL_WORD, 0x000F)
+
+        assert len(port.requests) == 2
+
+    def test_a_multiple_write_echo_is_checked(self) -> None:
+        # Function 0x10 echoes the address and the number of registers
+        short = bytes([1, 0x10]) + (0x03E8).to_bytes(2, "big") + (1).to_bytes(2, "big")
+        client, port = scripted_client([short, None])
+
+        client.write_register_32bit(1, 0x03E8, 123456)
+
+        assert len(port.requests) == 2
+
+    def test_a_reply_from_the_wrong_slave_is_retried(self) -> None:
+        wrong = bytes([2, 0x06]) + CONTROL_WORD.to_bytes(2, "big") + (0x000F).to_bytes(2, "big")
+        client, port = scripted_client([wrong, None])
+
+        client.write_register(1, CONTROL_WORD, 0x000F)  # was: SlaveIdMismatchError at once
+
+        assert len(port.requests) == 2
+
+    def test_a_persistent_mismatch_raises(self) -> None:
+        wrong = bytes([2, 0x06]) + CONTROL_WORD.to_bytes(2, "big") + (0x000F).to_bytes(2, "big")
+        client, port = scripted_client([wrong] * 5)
+
+        with pytest.raises(SlaveIdMismatchError):
+            client.write_register(1, CONTROL_WORD, 0x000F)
+
+        assert len(port.requests) == 3  # every attempt was used
+
+    def test_a_persistent_stale_echo_raises(self) -> None:
+        stale = bytes([1, 0x06]) + STATUS_WORD.to_bytes(2, "big") + (0x000F).to_bytes(2, "big")
+        client, port = scripted_client([stale] * 5)
+
+        with pytest.raises(ResponseError, match="0380"):
+            client.write_register(1, CONTROL_WORD, 0x000F)
+
+        assert len(port.requests) == 3
+
+    def test_an_exception_reply_to_a_write_is_not_an_echo_error(self) -> None:
+        refused = bytes([1, 0x86, 0x03])  # illegal data value
+        client, port = scripted_client([refused])
+
+        with pytest.raises(ModbusExceptionResponse):
+            client.write_register(1, CONTROL_WORD, 0x000F)
+
+        assert len(port.requests) == 1  # the drive answered: nothing to retry
+
+    def test_bytes_that_arrive_during_the_frame_gap_are_dropped(  # type: ignore[no-untyped-def]
+        self, monkeypatch
+    ) -> None:
+        client, port = scripted_client([None], retries=0)
+        wait = client._wait_frame_interval
+
+        def late_bytes_arrive() -> None:
+            wait()
+            with port._buf_lock:
+                port._rx += b"\x07\x07\x07"  # the tail of a reply nobody waits for
+
+        monkeypatch.setattr(client, "_wait_frame_interval", late_bytes_arrive)
+
+        client.write_register(1, CONTROL_WORD, 0x000F)  # was: read as the header of the reply
