@@ -461,9 +461,9 @@ class Motor:
             MotorTimeoutError: Timed out
             MotorStateError: Entered a fault state
         """
-        start_time = time.time()
+        start_time = time.monotonic()
 
-        while time.time() - start_time < timeout:
+        while time.monotonic() - start_time < timeout:
             current_state = self.get_state()
 
             if current_state == target_state:
@@ -730,8 +730,8 @@ class Motor:
         """
         if timeout is None:
             timeout = self.SET_POINT_TIMEOUT
-        start_time = time.time()
-        while time.time() - start_time < timeout:
+        start_time = time.monotonic()
+        while time.monotonic() - start_time < timeout:
             status_word = self.read_status_word()
             if status_word & StatusWordBits.FAULT:
                 error_code = self.read_error_code()
@@ -770,7 +770,7 @@ class Motor:
         """
         self._stop_requested.clear()
         seen_enabled = False
-        start_time = time.time()
+        start_time = time.monotonic()
         target: Optional[int] = None
         if not self.read_control_word() & ControlWordBits.ABS_REL:
             target = self._client.read_register_32bit(
@@ -779,7 +779,7 @@ class Motor:
         window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
         tolerance = max(20 * window, 1000)
 
-        while time.time() - start_time < timeout:
+        while time.monotonic() - start_time < timeout:
             status_word = self.read_status_word()
 
             # Check for a fault
@@ -820,8 +820,8 @@ class Motor:
     def _wait_for_standstill(self, timeout: float = 2.0) -> None:
         """Wait until the actual velocity reads (about) zero twice in a row"""
         still = 0
-        deadline = time.time() + timeout
-        while still < 2 and time.time() < deadline:
+        deadline = time.monotonic() + timeout
+        while still < 2 and time.monotonic() < deadline:
             still = still + 1 if abs(self.read_velocity()) <= 1 else 0
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
@@ -868,8 +868,8 @@ class Motor:
             logger.info("Stop command sent (Halt)")
             return
 
-        start_time = time.time()
-        while time.time() - start_time < timeout:
+        start_time = time.monotonic()
+        while time.monotonic() - start_time < timeout:
             if abs(self.read_velocity()) < 10:  # below 10 rpm
                 break
             time.sleep(self.DEFAULT_POLL_INTERVAL)
@@ -998,11 +998,11 @@ class Motor:
         """
         self._stop_requested.clear()
         seen_enabled = False
-        start_time = time.time()
+        start_time = time.monotonic()
         method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
         motion_started = method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME
 
-        while time.time() - start_time < timeout:
+        while time.monotonic() - start_time < timeout:
             status_word = self.read_status_word()
 
             # Check for a fault
@@ -1045,10 +1045,10 @@ class Motor:
         itself has succeeded), and returns at once if a stop was requested.
         """
         window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
-        start = time.time()
+        start = time.monotonic()
         reference, since = self.read_position(), start
         while not self._stop_requested.is_set():
-            now = time.time()
+            now = time.monotonic()
             if now - since >= self.HOMING_SETTLE_TIME:
                 logger.info(f"Settled after homing at {reference} ({now - start:.2f}s)")
                 return
@@ -1061,7 +1061,7 @@ class Motor:
             time.sleep(self.DEFAULT_POLL_INTERVAL)
             position = self.read_position()
             if abs(position - reference) > window:
-                reference, since = position, time.time()
+                reference, since = position, time.monotonic()
 
     # ==================== Digital I/O ====================
 
@@ -1124,8 +1124,8 @@ class Motor:
         time.sleep(0.1)
 
         value = None
-        start_time = time.time()
-        while time.time() - start_time < timeout:
+        start_time = time.monotonic()
+        while time.monotonic() - start_time < timeout:
             try:
                 status_word = self.read_status_word()
                 if status_word & StatusWordBits.FAULT:

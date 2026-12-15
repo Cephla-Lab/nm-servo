@@ -295,10 +295,10 @@ class SerialPort:
                 timeout = self._timeout
 
             data = b""
-            start_time = time.time()
+            start_time = time.monotonic()
 
             while len(data) < expected_length:
-                elapsed = time.time() - start_time
+                elapsed = time.monotonic() - start_time
                 if elapsed >= timeout:
                     raise ReadTimeoutError(
                         timeout=timeout,
