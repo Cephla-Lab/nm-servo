@@ -20,6 +20,7 @@ from servo_service.simulation import SIMULATOR_PORT, SimulatedBus, get_bus, is_s
 from .i18n import tr
 from .register_catalog import RegisterInfo
 from .runner import DriveRunner
+from .shutdown import stop_and_drain
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ class DriveController(QObject):
 
     POLL_INTERVAL_MS = 100
     REST_POLLS = 2  # polls in a row that must show the Stop target at rest
+    DRAIN_LIMIT_S = 3.0  # at exit: how long to wait for the axes to come to rest
 
     def __init__(
         self,
@@ -515,8 +517,9 @@ class DriveController(QObject):
 
     def shutdown(self, stop_motion: bool = True) -> None:
         """
-        Close down for exit: stop a running command, stop polling, disable all
-        axes (engaging brakes), disconnect.
+        Close down for exit: stop a running command, stop polling, halt the
+        axes and wait for them to come to rest, disable them (engaging
+        brakes), disconnect.
         """
         if self._runner.busy and stop_motion:
             self.stop()
@@ -526,6 +529,13 @@ class DriveController(QObject):
         self._runner.wait_idle(3.0)
         self._runner.shutdown()
         if self._service.is_connected:
+            if stop_motion:
+                # Halt first, and see every axis at rest: a jog is not a
+                # running command, and nothing above has stopped one. A drive
+                # must not be disabled while its axis is travelling.
+                first = self.active_axis()
+                axes = [first] + [a for a in self._service.connected_axes if a != first]
+                stop_and_drain(self._service, axes, limit=self.DRAIN_LIMIT_S)
             try:
                 self._service.disable_all()
             except Exception as e:

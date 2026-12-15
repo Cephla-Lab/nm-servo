@@ -42,6 +42,7 @@ class StageController(QObject):
     # once every PROBE_INTERVAL_MS whether it is back.
     MISSED_POLLS_OFFLINE = 2
     PROBE_INTERVAL_MS = 2000
+    CONNECT_WAIT_S = 15.0  # at shutdown: how long to wait for a connect that is running
 
     def __init__(
         self,
@@ -141,6 +142,8 @@ class StageController(QObject):
         def connected(result: Tuple[Dict[AxisName, bool], Dict[AxisName, str]]) -> None:
             online, failed = result
             self._connected = True
+            if self._closing:
+                return  # the window was closed meanwhile: shutdown() disconnects
             for axis, ok in online.items():
                 self._missed[axis] = 0
                 self._set_online(axis, ok)
@@ -432,6 +435,10 @@ class StageController(QObject):
         self._home_queue = []
         self._poll_timer.stop()
         self._probe_timer.stop()
+        if self._bus.busy and not self._bus.wait_idle(self.CONNECT_WAIT_S):
+            # A connect that is still running would open the port after this
+            # has returned, with nobody left to close it
+            logger.warning("A connect was still running at shutdown")
         if stop_motion and self.is_connected:
             self.stop_all()
         for runner in self._runners.values():

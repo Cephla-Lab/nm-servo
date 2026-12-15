@@ -234,3 +234,7 @@ both: `servo_service.__version__`.
   and Esc (E-stop) are application-wide shortcuts in the main and stage
   windows, so they work while the box has the focus. A modal box used to take
   the keyboard: Space closed it and stopped nothing.
+- Main window: at exit the axes are halted and seen at rest before the drives
+  are disabled. A jog that was running used to be disabled in mid-travel.
+- Stage window: closing it while a connect was running left the port open
+  once the connect finished. The close now waits for the connect.
