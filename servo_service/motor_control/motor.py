@@ -359,7 +359,7 @@ class Motor:
         # As in stop(): counted once now, so that a command in its handshake
         # gives up the command lock, and once under the lock
         self.request_stop()
-        with self._command_lock:
+        with self._client.urgent(), self._command_lock:
             self._count_stop()
             self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
 
@@ -940,6 +940,10 @@ class Motor:
         newer stop, a quick stop or a newer command arrives while this call
         waits for rest, the set-point at the actual position is left out.
 
+        Its requests are urgent on the bus: they go before requests that other
+        threads have queued, including the retries to an axis that has stopped
+        answering.
+
         Args:
             wait: Whether to wait for the stop to complete
             timeout: Timeout (seconds)
@@ -950,6 +954,11 @@ class Motor:
         # handshake sees it at its next step and gives up the command lock.
         # Without this the stop would wait for the handshake to finish.
         self.request_stop()
+        with self._client.urgent():
+            self._halt(wait, timeout)
+
+    def _halt(self, wait: bool, timeout: float) -> None:
+        """Body of stop(), after the stop request has been counted"""
         with self._command_lock:
             # Counted again under the lock, for a command that began after the
             # first count: its wait for completion sees this one

@@ -14,7 +14,8 @@ manual (B06, 5.3.3-5.3.4), not a real drive:
 Time advances by one step on every register read.
 """
 
-from typing import List, Optional
+from contextlib import contextmanager
+from typing import Iterator, List, Optional
 from unittest.mock import MagicMock
 
 import pytest
@@ -46,6 +47,11 @@ class FakePPDrive:
         self.moving = False
         self.max_position = position
         self.control_words: List[int] = []
+
+    @contextmanager
+    def urgent(self) -> Iterator[None]:
+        """ModbusClient.urgent(): priority on a shared bus. This bus has one drive."""
+        yield
 
     # --- simulation ---------------------------------------------------
 

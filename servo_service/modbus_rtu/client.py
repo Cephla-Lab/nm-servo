@@ -7,7 +7,8 @@ Provides Modbus RTU master communication functionality.
 import logging
 import threading
 import time
-from typing import List, Optional
+from contextlib import contextmanager
+from typing import Iterator, List, Optional
 
 from ..serial_comm import ReadTimeoutError, SerialPort
 from .exceptions import (
@@ -30,6 +31,41 @@ from .frame import (
 logger = logging.getLogger(__name__)
 
 
+class _BusLock:
+    """
+    The bus, for one request attempt at a time
+
+    Every axis shares it. An urgent caller (a stop) goes before every caller
+    that is already queued: a normal caller waits while the bus is in use or
+    any urgent caller is waiting, an urgent caller only while it is in use.
+    Not reentrant.
+    """
+
+    def __init__(self) -> None:
+        self._condition = threading.Condition()
+        self._held = False
+        self._urgent_waiting = 0
+
+    def acquire(self, urgent: bool = False) -> None:
+        with self._condition:
+            if urgent:
+                self._urgent_waiting += 1
+                try:
+                    while self._held:
+                        self._condition.wait()
+                finally:
+                    self._urgent_waiting -= 1
+            else:
+                while self._held or self._urgent_waiting:
+                    self._condition.wait()
+            self._held = True
+
+    def release(self) -> None:
+        with self._condition:
+            self._held = False
+            self._condition.notify_all()
+
+
 class ModbusClient:
     """
     Modbus RTU client
@@ -38,9 +74,14 @@ class ModbusClient:
     """
 
     # Default configuration
-    DEFAULT_TIMEOUT = 0.5  # 500ms
-    DEFAULT_RETRIES = 3
-    DEFAULT_FRAME_INTERVAL = 0.003  # 3ms (about 3.5 character times @115200)
+    # One attempt waits this long for the reply. It is also the longest an
+    # urgent request (a stop) waits behind a request to an axis that does not
+    # answer, so it is kept short; the drives reply within a few milliseconds.
+    DEFAULT_TIMEOUT = 0.1  # 100ms
+    DEFAULT_RETRIES = 2
+    # Silence between two frames: 1.75 ms above 19200 baud (Modbus over serial
+    # line, 2.5.1.1). Waited out by spinning, see _wait_frame_interval.
+    DEFAULT_FRAME_INTERVAL = 0.00175
 
     def __init__(
         self,
@@ -54,18 +95,22 @@ class ModbusClient:
 
         Args:
             serial_port: Serial port instance (can be set later via connect)
-            timeout: Response timeout (seconds)
+            timeout: Response timeout of one attempt (seconds)
             retries: Number of retries
-            frame_interval: Frame interval (seconds)
+            frame_interval: Silence kept between two frames (seconds)
         """
         self._serial = serial_port
         self._timeout = timeout
         self._retries = retries
         self._frame_interval = frame_interval
-        # Held for a whole request/response exchange. SerialPort only locks
-        # individual reads and writes, so without this two threads can flush
-        # or consume each other's responses.
-        self._lock = threading.RLock()
+        # Held for one request/response exchange (one attempt). SerialPort only
+        # locks individual reads and writes, so without this two threads can
+        # flush or consume each other's responses. It is given up between the
+        # attempts of a request, so that an urgent request does not wait for
+        # all the retries to an axis that has stopped answering.
+        self._bus = _BusLock()
+        self._last_frame_end = 0.0  # time.perf_counter() when the bus last went quiet
+        self._local = threading.local()  # per thread: urgent, attempts
 
     @property
     def is_connected(self) -> bool:
@@ -126,6 +171,35 @@ class ModbusClient:
             self._serial.close()
             logger.info("Modbus client disconnected")
 
+    @contextmanager
+    def urgent(self) -> Iterator[None]:
+        """
+        Requests made by this thread inside the block go before requests that
+        other threads have queued (see _BusLock). For stops.
+        """
+        previous = getattr(self._local, "urgent", False)
+        self._local.urgent = True
+        try:
+            yield
+        finally:
+            self._local.urgent = previous
+
+    @contextmanager
+    def attempts(self, count: int) -> Iterator[None]:
+        """
+        Requests made by this thread inside the block are tried `count` times
+        in total, whatever the client's retries. For probing an axis that may
+        not be there without waiting for every retry.
+        """
+        if count < 1:
+            raise ValueError("attempts must be at least 1")
+        previous = getattr(self._local, "attempts", None)
+        self._local.attempts = count
+        try:
+            yield
+        finally:
+            self._local.attempts = previous
+
     def send_request(
         self,
         request: ModbusRequest,
@@ -144,64 +218,79 @@ class ModbusClient:
         Raises:
             ModbusError: Communication error
         """
-        with self._lock:
-            return self._send_request_locked(request, expected_length)
-
-    def _send_request_locked(
-        self,
-        request: ModbusRequest,
-        expected_length: Optional[int],
-    ) -> ModbusResponse:
-        """Body of send_request(); the caller holds self._lock."""
         if not self.is_connected:
             raise ModbusError("Not connected to slave")
+        urgent = getattr(self._local, "urgent", False)
 
         # Broadcast requests do not require a response
         if request.is_broadcast:
-            self._send_frame(request.to_bytes())
-            time.sleep(self._frame_interval)
+            self._bus.acquire(urgent)
+            try:
+                self._wait_frame_interval()
+                self._send_frame(request.to_bytes())
+            finally:
+                self._last_frame_end = time.perf_counter()
+                self._bus.release()
             return ModbusResponse(
                 slave_id=0,
                 function_code=request.function_code,
                 data=b"",
             )
 
+        tries = getattr(self._local, "attempts", None) or self._retries + 1
         last_error: Optional[Exception] = None
 
-        for attempt in range(self._retries + 1):
+        for attempt in range(tries):
+            self._bus.acquire(urgent)
             try:
-                # Clear the receive buffer
-                self._serial.flush_input()  # type: ignore
-
-                # Send the request
-                frame = request.to_bytes()
-                self._send_frame(frame)
-
-                # Wait for the frame interval
-                time.sleep(self._frame_interval)
-
-                # Receive the response
-                response = self._receive_response(
-                    request.slave_id,
-                    request.function_code,
-                    expected_length,
-                )
-
-                return response
-
+                return self._exchange(request, expected_length)
             except (ReadTimeoutError, CRCError, FrameError) as e:
                 last_error = e
-                logger.warning(
-                    f"Modbus request failed (attempt {attempt + 1}/{self._retries + 1}): {e}"
-                )
-                if attempt < self._retries:
-                    time.sleep(self._frame_interval * 2)
-                continue
+                logger.warning(f"Modbus request failed (attempt {attempt + 1}/{tries}): {e}")
+            finally:
+                self._last_frame_end = time.perf_counter()
+                self._bus.release()
+            # Without the bus: an urgent request goes in between two attempts
+            if attempt < tries - 1:
+                time.sleep(self._frame_interval * 2)
 
-        # All retries failed
+        # All attempts failed
         if isinstance(last_error, ReadTimeoutError):
-            raise NoResponseError(request.slave_id, self._retries)
-        raise last_error or NoResponseError(request.slave_id, self._retries)
+            raise NoResponseError(request.slave_id, tries - 1)
+        raise last_error or NoResponseError(request.slave_id, tries - 1)
+
+    def _exchange(
+        self,
+        request: ModbusRequest,
+        expected_length: Optional[int],
+    ) -> ModbusResponse:
+        """One attempt: send the request and read its response. The caller holds the bus."""
+        if not self.is_connected:
+            raise ModbusError("Not connected to slave")
+
+        # Clear the receive buffer
+        self._serial.flush_input()  # type: ignore
+
+        self._wait_frame_interval()
+        self._send_frame(request.to_bytes())
+
+        return self._receive_response(
+            request.slave_id,
+            request.function_code,
+            expected_length,
+        )
+
+    def _wait_frame_interval(self) -> None:
+        """
+        Keep the bus silent for the frame interval since the last frame ended
+
+        Spins instead of sleeping: the wait is under 2 ms, and a sleep that
+        short lasts until the next timer tick, 15.6 ms on Windows, on every
+        request.
+        """
+        deadline = self._last_frame_end + self._frame_interval
+        while time.perf_counter() < deadline:
+            pass
 
     def _send_frame(self, frame: bytes) -> None:
         """Send a frame"""

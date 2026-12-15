@@ -47,7 +47,8 @@ servo_gui/                      PyQt5 GUI: DriveController + views (motion, regi
 servo_service/high_level_api/   ServoService: multi-axis, mm <-> pulse conversion, AxisConfig
 servo_service/motor_control/    Motor (CiA402 commands, PP moves, homing), StateMachine, registers
                                 one command lock per Motor: every control-word write is inside it
-servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; one lock per request
+servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; the bus is locked per attempt,
+                                and urgent requests (stops) go before queued ones
 servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
 servo_service/simulation/       simulated drives behind the port "sim://" (Modbus RTU frames)
 ```

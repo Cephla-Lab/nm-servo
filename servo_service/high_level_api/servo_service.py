@@ -74,8 +74,8 @@ class ServoService:
         port: Optional[str] = None,
         baudrate: int = 115200,
         axis_configs: Optional[Dict[AxisName, AxisConfig]] = None,
-        timeout: float = 0.5,
-        retries: int = 3,
+        timeout: float = ModbusClient.DEFAULT_TIMEOUT,
+        retries: int = ModbusClient.DEFAULT_RETRIES,
     ) -> None:
         """
         Initialize the servo service
@@ -84,7 +84,9 @@ class ServoService:
             port: serial port name (optional, can be specified later via connect)
             baudrate: baud rate
             axis_configs: dictionary of axis configurations (defaults to the XYG321-A configuration)
-            timeout: communication timeout (seconds)
+            timeout: how long one request attempt waits for the reply (seconds).
+                It is also the longest a stop waits behind a request to an
+                axis that does not answer.
             retries: number of retries
         """
         self._port = port
