@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from ..modbus_rtu import ModbusClient, ModbusError, NoResponseError
+from ..timing import Timing
 from .profile import profile_duration
 from .registers import (
     ControlWordBits,
@@ -115,28 +116,17 @@ class Motor:
     Provides motor state control, motion control, and related functionality.
     """
 
-    # Default timeout settings
-    DEFAULT_STATE_TIMEOUT = 2.0  # State transition timeout (seconds)
+    # Every other wait is a field of Timing (servo_service/timing.py)
+    DEFAULT_STATE_TIMEOUT = Timing.state_timeout  # State transition timeout (seconds)
     DEFAULT_MOTION_TIMEOUT = 30.0  # Homing timeout when home() is given none (seconds)
-    # A blocking move given no timeout waits this factor times the duration of
-    # its own profile, plus this margin (seconds)
-    MOTION_TIMEOUT_FACTOR = 1.5
-    MOTION_TIMEOUT_MARGIN = 5.0
-    # A wait for a move or for homing rides out a bus that stops answering for
-    # up to this long (seconds): the drive runs its profile on its own, and a
-    # few lost replies say nothing about the move
-    WAIT_OUTAGE_LIMIT = 2.0
-    DEFAULT_POLL_INTERVAL = 0.01  # Polling interval (seconds)
-    SET_POINT_TIMEOUT = 0.5  # Each step of the PP set-point handshake (seconds)
-    HOMING_SETTLE_TIME = 0.3  # After homing: position within 6067h for this long (seconds)
-    HOMING_SETTLE_TIMEOUT = 5.0  # Give up waiting for that after this long (seconds)
 
     def __init__(
         self,
         modbus_client: ModbusClient,
         slave_id: int = 1,
-        state_timeout: float = DEFAULT_STATE_TIMEOUT,
+        state_timeout: Optional[float] = None,
         motion_timeout: float = DEFAULT_MOTION_TIMEOUT,
+        timing: Optional[Timing] = None,
     ) -> None:
         """
         Initialize motor control
@@ -144,13 +134,18 @@ class Motor:
         Args:
             modbus_client: Modbus client
             slave_id: Slave address
-            state_timeout: State transition timeout (seconds)
+            state_timeout: State transition timeout (seconds); None takes the
+                timing's state_timeout
             motion_timeout: Homing timeout when home() is given none (seconds).
                 Moves do not use it: see _move_timeout.
+            timing: How long to wait for the drive (default: Timing())
         """
         self._client = modbus_client
         self._slave_id = slave_id
-        self._state_timeout = state_timeout
+        self._timing = timing if timing is not None else Timing()
+        self._state_timeout = (
+            state_timeout if state_timeout is not None else self._timing.state_timeout
+        )
         self._motion_timeout = motion_timeout
         self._state_machine = StateMachine()
         # Held by every method that writes the control word, so that two
@@ -614,7 +609,7 @@ class Motor:
                 error_code = self.read_error_code()
                 raise MotorStateError(f"Motor fault: error code 0x{error_code:04X}")
 
-            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            time.sleep(self._timing.poll_interval)
 
         raise MotorTimeoutError(
             f"Timed out waiting for state {target_state.value} ({timeout}s), "
@@ -872,7 +867,8 @@ class Motor:
     def _move_timeout(self, distance: int, velocity: Optional[int]) -> float:
         """
         How long to wait for a move of `distance` (user units): the duration
-        of its profile times MOTION_TIMEOUT_FACTOR, plus MOTION_TIMEOUT_MARGIN.
+        of its profile times the timing's motion_timeout_factor, plus its
+        motion_timeout_margin.
         A fixed timeout either cuts a long slow move short (150 mm at 4 mm/s
         takes 37.5 s) or leaves a stuck short one unnoticed for as long.
 
@@ -895,7 +891,7 @@ class Motor:
             if value <= 0:
                 raise MotorStateError(f"{name} is {value}: the move would never end")
         duration = profile_duration(distance, *(value for _, value in profile))
-        return self.MOTION_TIMEOUT_FACTOR * duration + self.MOTION_TIMEOUT_MARGIN
+        return self._timing.motion_timeout_factor * duration + self._timing.motion_timeout_margin
 
     def _halt_on_timeout(self, what: str, timeout: float, commands: int) -> MotorTimeoutError:
         """
@@ -940,7 +936,7 @@ class Motor:
     def _ride_out(self, error: ModbusError, since: Optional[float]) -> float:
         """
         A poll of a wait failed on the bus. The wait goes on, for up to
-        WAIT_OUTAGE_LIMIT without an answer.
+        the timing's outage_limit without an answer.
 
         Args:
             since: when the outage began (None: this is its first failure)
@@ -949,13 +945,13 @@ class Motor:
             When the outage began, to pass back in on the next failure
 
         Raises:
-            The error, once the outage has lasted WAIT_OUTAGE_LIMIT
+            The error, once the outage has lasted the timing's outage_limit
         """
         now = time.monotonic()
         if since is None:
             logger.warning(f"No answer while waiting for the axis ({error}); still trying")
             return now
-        if now - since >= self.WAIT_OUTAGE_LIMIT:
+        if now - since >= self._timing.outage_limit:
             raise error
         return since
 
@@ -1075,7 +1071,7 @@ class Motor:
             MotionInterruptedError: a stop was requested (only with a token)
         """
         if timeout is None:
-            timeout = self.SET_POINT_TIMEOUT
+            timeout = self._timing.set_point_timeout
         start_time = time.monotonic()
         while time.monotonic() - start_time < timeout:
             if token is not None:
@@ -1088,7 +1084,7 @@ class Motor:
                 )
             if bool(status_word & mask) == expected:
                 return
-            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            time.sleep(self._timing.poll_interval)
         raise MotorTimeoutError(f"Timed out waiting for {what} ({timeout}s)")
 
     def _wait_for_motion_complete(self, timeout: float, token: int) -> None:
@@ -1183,17 +1179,19 @@ class Motor:
             except ModbusError as e:
                 outage = self._ride_out(e, outage)
 
-            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            time.sleep(self._timing.poll_interval)
 
         raise self._halt_on_timeout("motion to complete", timeout, commands)
 
-    def _wait_for_standstill(self, timeout: float = 2.0) -> None:
+    def _wait_for_standstill(self, timeout: Optional[float] = None) -> None:
         """Wait until the actual velocity reads (about) zero twice in a row"""
+        if timeout is None:
+            timeout = self._timing.standstill_timeout
         still = 0
         deadline = time.monotonic() + timeout
         while still < 2 and time.monotonic() < deadline:
             still = still + 1 if abs(self.read_velocity()) <= 1 else 0
-            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            time.sleep(self._timing.poll_interval)
 
     # ==================== Velocity control ====================
 
@@ -1208,7 +1206,7 @@ class Motor:
             self._slave_id, Registers.TARGET_VELOCITY.address, velocity, signed=True
         )
 
-    def stop(self, wait: bool = True, timeout: float = 5.0) -> None:
+    def stop(self, wait: bool = True, timeout: Optional[float] = None) -> None:
         """
         Stop the current move with Halt (bit 8)
 
@@ -1234,9 +1232,12 @@ class Motor:
 
         Args:
             wait: Whether to wait for the stop to complete
-            timeout: Timeout (seconds)
+            timeout: How long to wait for rest (seconds); None takes the
+                timing's stop_timeout
         """
         logger.info("Stopping motion")
+        if timeout is None:
+            timeout = self._timing.stop_timeout
 
         # Counted at once, without the lock: a command in its set-point
         # handshake sees it at its next step and gives up the command lock.
@@ -1278,7 +1279,7 @@ class Motor:
                 return
             if abs(self.read_velocity()) < 10:  # below 10 rpm
                 break
-            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            time.sleep(self._timing.poll_interval)
         else:
             logger.warning(f"Motor still moving {timeout}s after Halt")
 
@@ -1503,15 +1504,15 @@ class Motor:
             except ModbusError as e:
                 outage = self._ride_out(e, outage)
 
-            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            time.sleep(self._timing.poll_interval)
 
         raise self._halt_on_timeout("homing to complete", timeout, commands)
 
     def _wait_for_homing_settled(self, token: int) -> None:
         """
         Wait until the position stays within the position window (6067h) for
-        HOMING_SETTLE_TIME, the tolerance the drive uses for "target reached"
-        after a move. Gives up with a warning after HOMING_SETTLE_TIMEOUT (homing
+        the timing's homing_settle_time, the tolerance the drive uses for "target reached"
+        after a move. Gives up with a warning after homing_settle_timeout (homing
         itself has succeeded), and returns at once if a stop was requested.
         """
         window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
@@ -1519,16 +1520,16 @@ class Motor:
         reference, since = self.read_position(), start
         while self._stop_seq == token:
             now = time.monotonic()
-            if now - since >= self.HOMING_SETTLE_TIME:
+            if now - since >= self._timing.homing_settle_time:
                 logger.info(f"Settled after homing at {reference} ({now - start:.2f}s)")
                 return
-            if now - start >= self.HOMING_SETTLE_TIMEOUT:
+            if now - start >= self._timing.homing_settle_timeout:
                 logger.warning(
-                    f"Position still changing {self.HOMING_SETTLE_TIMEOUT}s after homing "
+                    f"Position still changing {self._timing.homing_settle_timeout}s after homing "
                     f"(now {reference})"
                 )
                 return
-            time.sleep(self.DEFAULT_POLL_INTERVAL)
+            time.sleep(self._timing.poll_interval)
             position = self.read_position()
             if abs(position - reference) > window:
                 reference, since = position, time.monotonic()
@@ -1557,7 +1558,7 @@ class Motor:
 
     SAVE_COMMAND = 0x65766173  # ASCII "save"
 
-    def save_parameters(self, timeout: float = 5.0) -> None:
+    def save_parameters(self, timeout: Optional[float] = None) -> None:
         """
         Save all parameters to the drive's flash (1010h:01)
 
@@ -1577,6 +1578,8 @@ class Motor:
         # lock: an enable() in between would make the drive refuse the save.
         # The wait for the flash is not under the lock (a stop must not queue
         # behind it); enable() refuses while _saving is set instead.
+        if timeout is None:
+            timeout = self._timing.save_timeout
         started = False
         try:
             with self._command_lock:
@@ -1621,12 +1624,12 @@ class Motor:
                         self._slave_id, Registers.SAVE_PARAMETERS.address
                     )
                 except NoResponseError:
-                    time.sleep(self.DEFAULT_POLL_INTERVAL * 5)
+                    time.sleep(self._timing.poll_interval * 5)
                     continue
                 if value == 1:
                     logger.info("Parameters saved")
                     return
-                time.sleep(self.DEFAULT_POLL_INTERVAL * 5)
+                time.sleep(self._timing.poll_interval * 5)
             raise MotorError(f"Parameter save not confirmed (1010h:01 reads {value!r})")
         finally:
             if started:

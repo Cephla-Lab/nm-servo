@@ -24,6 +24,7 @@ from ..motor_control import (
     decode_status_word,
 )
 from ..serial_comm import PortInfo, PortScanner, SerialPort
+from ..timing import Timing
 from .axis_config import DEFAULT_AXIS_CONFIGS, AxisConfig, AxisName
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,7 @@ class ServoService:
         axis_configs: Optional[Dict[AxisName, AxisConfig]] = None,
         timeout: float = ModbusClient.DEFAULT_TIMEOUT,
         retries: int = ModbusClient.DEFAULT_RETRIES,
+        timing: Optional[Timing] = None,
     ) -> None:
         """
         Initialize the servo service
@@ -103,11 +105,15 @@ class ServoService:
                 It is also the longest each of a stop's two requests waits
                 behind a request to an axis that does not answer.
             retries: number of retries
+            timing: how long the motors wait for their drives (state changes,
+                the set-point handshake, stops, saves; see Timing). Default:
+                Timing(), the values the library has always used.
         """
         self._port = port
         self._baudrate = baudrate
         self._timeout = timeout
         self._retries = retries
+        self._timing = timing if timing is not None else Timing()
 
         # Axis configurations. Given ones are this rig's axes; the default
         # table lists every axis the library knows, most of them absent.
@@ -353,6 +359,7 @@ class ServoService:
                 self._motors[axis_name] = Motor(
                     modbus_client=self._modbus_client,
                     slave_id=config.slave_id,
+                    timing=self._timing,
                 )
 
             for axis in touched:

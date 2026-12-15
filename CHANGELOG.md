@@ -125,3 +125,15 @@ both: `servo_service.__version__`.
   not at connect.
 - New: `DIFunction`, `DOFunction` (the input and output function numbers, by
   name), `ServoService.configured_axes`.
+
+### Timing
+
+- New: `Timing`, a frozen dataclass of every wait the motor layer makes (state
+  changes, the set-point handshake, homing settle, stop, standstill, save,
+  the move timeout's factor and margin, how long a wait rides out a silent
+  bus). `ServoService(timing=Timing(stop_timeout=10.0))` sets them; the
+  defaults are the values the library always used. The wait for one Modbus
+  reply and the retries stay `ServoService(timeout=..., retries=...)`.
+- `Motor`'s class constants for these waits (`SET_POINT_TIMEOUT`,
+  `HOMING_SETTLE_TIME`, `DEFAULT_POLL_INTERVAL` and the others) are gone;
+  `DEFAULT_STATE_TIMEOUT` and `DEFAULT_MOTION_TIMEOUT` remain.

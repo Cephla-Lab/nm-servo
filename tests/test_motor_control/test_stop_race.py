@@ -6,6 +6,7 @@ The moves run in real time (time_scale=1.0), so that a scheduling delay is
 not multiplied into distance.
 """
 
+import dataclasses
 import threading
 import time
 
@@ -15,7 +16,6 @@ from servo_service import AxisName
 from servo_service.modbus_rtu import NoResponseError
 from servo_service.motor_control import (
     MotionInterruptedError,
-    Motor,
     MotorStateError,
     MotorTimeoutError,
 )
@@ -309,7 +309,7 @@ def test_a_move_that_loses_the_bus_for_good_is_halted(make_service, monkeypatch)
     service.enable()
     motor = service.get_motor(Y2)
     p0 = service.get_position()
-    monkeypatch.setattr(Motor, "WAIT_OUTAGE_LIMIT", 0.3, raising=False)
+    monkeypatch.setattr(motor, "_timing", dataclasses.replace(motor._timing, outage_limit=0.3))
     read_status_word = motor.read_status_word
     halt_if_enabled = getattr(motor, "_halt_if_enabled", None)
     gave_up = []

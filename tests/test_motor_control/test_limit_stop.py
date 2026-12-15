@@ -2,6 +2,7 @@
 Moves that a limit switch ends (Modbus client mocked)
 """
 
+import functools
 import time
 from typing import Dict
 from unittest.mock import MagicMock
@@ -9,7 +10,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from servo_service.motor_control import LimitSwitchError, Motor, MoveIncompleteError
+from servo_service.motor_control import motor as motor_module
 from servo_service.motor_control.registers import Registers
+from servo_service.timing import Timing
 
 R = Registers
 ON_LIMIT = 0x02B7  # operation enabled + warning, target not reached (seen on the drives)
@@ -19,7 +22,8 @@ ABSOLUTE, RELATIVE = 0x000F, 0x004F  # control word after the set-point, bit 6 =
 
 @pytest.fixture(autouse=True)
 def fast_polling(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Motor, "DEFAULT_POLL_INTERVAL", 0.001)
+    # A Motor built without a timing polls every millisecond
+    monkeypatch.setattr(motor_module, "Timing", functools.partial(Timing, poll_interval=0.001))
 
 
 def motor(regs: Dict[int, int]) -> Motor:

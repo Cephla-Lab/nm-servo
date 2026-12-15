@@ -2,6 +2,7 @@
 Interrupting waits, saving parameters, and all-axes helpers (Modbus client mocked)
 """
 
+import functools
 import threading
 import time
 from typing import Dict
@@ -12,6 +13,7 @@ import pytest
 from servo_service.high_level_api.axis_config import AxisName
 from servo_service.high_level_api.servo_service import ServoService
 from servo_service.modbus_rtu import NoResponseError
+from servo_service.motor_control import motor as motor_module
 from servo_service.motor_control.motor import (
     MotionInterruptedError,
     Motor,
@@ -19,6 +21,7 @@ from servo_service.motor_control.motor import (
     MotorStateError,
 )
 from servo_service.motor_control.registers import Registers
+from servo_service.timing import Timing
 
 ENABLED = 0x0027  # operation enabled, target not reached
 SWITCH_ON_DISABLED = 0x0040
@@ -27,7 +30,8 @@ SWITCHED_ON = 0x0023
 
 @pytest.fixture(autouse=True)
 def fast_polling(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Motor, "DEFAULT_POLL_INTERVAL", 0.001)
+    # A Motor built without a timing polls every millisecond
+    monkeypatch.setattr(motor_module, "Timing", functools.partial(Timing, poll_interval=0.001))
 
 
 def client_with(registers: Dict[int, int]) -> MagicMock:

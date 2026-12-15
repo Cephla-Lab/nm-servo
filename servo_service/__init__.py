@@ -31,6 +31,7 @@ from .high_level_api import AxisConfig, AxisName, AxisStatus, ServoService, get_
 from .modbus_rtu import ModbusClient, ModbusError
 from .motor_control import DriveState, HomingMethod, Motor, MotorError, MotorStatus, OperationMode
 from .serial_comm import PortInfo, PortScanner, SerialCommError, SerialPort
+from .timing import Timing
 
 # The one place the version is written: pyproject.toml and servo_gui read it
 __version__ = "0.3.0"
@@ -43,6 +44,7 @@ __all__ = [
     "AxisStatus",
     "AxisConfig",
     "AxisName",
+    "Timing",
     "get_axis_config",
     # Motor control
     "Motor",
