@@ -4,6 +4,7 @@
 
 import dataclasses
 import itertools
+import threading
 import time
 from typing import Dict, List, Tuple
 
@@ -276,3 +277,87 @@ def test_stage_home_all_refuses_when_z_is_offline(qtbot) -> None:  # type: ignor
     finally:
         c.shutdown(stop_motion=False)
         reset_buses()
+
+
+@pytest.fixture
+def stage_and_bus(qtbot):  # type: ignore[no-untyped-def]
+    c, statuses, notices, bus = make_controller(qtbot)
+    yield c, statuses, notices, bus
+    c.shutdown(stop_motion=False)
+    reset_buses()
+
+
+def test_a_silent_axis_goes_offline(qtbot, stage_and_bus) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, notices, bus = stage_and_bus
+    assert c.is_online(X1)
+
+    bus.set_online(1, False)
+
+    # was: online for ever, every poll and every Stop All paying its retries
+    qtbot.waitUntil(lambda: not c.is_online(X1), timeout=3000)
+    assert c.is_online(Y2) and c.is_online(Z3)
+    assert any(level == "error" and "X1" in text for level, text in notices)
+
+
+def test_stop_all_is_fast_with_a_silent_axis(  # type: ignore[no-untyped-def]
+    qtbot, stage_and_bus
+) -> None:
+    c, statuses, _notices, bus = stage_and_bus
+    bus.set_online(1, False)
+    qtbot.waitUntil(lambda: not c.is_online(X1), timeout=3000)
+    c.enable(Y2)
+    idle(qtbot, c)
+    assert c.jog_start(Y2, 20.0)
+    qtbot.waitUntil(lambda: abs(statuses[Y2].velocity_mm_s) > 1e-6, timeout=5000)
+
+    c.stop_all()
+
+    qtbot.waitUntil(lambda: abs(statuses[Y2].velocity_mm_s) < 1e-6, timeout=1000)
+
+
+def test_an_axis_comes_back(qtbot, stage_and_bus) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, notices, bus = stage_and_bus
+    bus.set_online(1, False)
+    qtbot.waitUntil(lambda: not c.is_online(X1), timeout=3000)
+
+    bus.set_online(1, True)
+
+    qtbot.waitUntil(lambda: c.is_online(X1), timeout=6000)  # probed every 2 s
+    assert any(level == "info" and "X1" in text for level, text in notices)
+
+
+def test_an_axis_absent_at_connect_is_found_later(qtbot) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, _notices, bus = make_controller(qtbot, offline=(Z3,))
+    try:
+        assert not c.is_online(Z3)
+
+        bus.set_online(3, True)  # plugged in
+
+        qtbot.waitUntil(lambda: c.is_online(Z3), timeout=6000)
+    finally:
+        c.shutdown(stop_motion=False)
+        reset_buses()
+
+
+def test_is_connected_does_not_touch_the_port(  # type: ignore[no-untyped-def]
+    qtbot, stage_and_bus
+) -> None:
+    c, _statuses, _notices, _bus = stage_and_bus
+    lock = c.service._serial_port._lock
+    held, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with lock:  # as a request waiting 0.1 s for its reply does
+            held.set()
+            release.wait(5)
+
+    holder = threading.Thread(target=hold, daemon=True)
+    holder.start()
+    assert held.wait(5)
+    try:
+        start = time.monotonic()
+        assert c.is_connected
+        assert time.monotonic() - start < 0.1  # was: waited for the lock, on the GUI thread
+    finally:
+        release.set()
+        holder.join(5)

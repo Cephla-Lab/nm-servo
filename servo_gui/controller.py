@@ -49,6 +49,7 @@ class DriveController(QObject):
         self._service = service if service is not None else ServoService()
         self._simulate = simulate  # offer the simulated drives as a port
         self._port = ""
+        self._connected = False  # see is_connected
         self._runner = DriveRunner(self)
         self._runner.busy_changed.connect(self.busy_changed)
         self._poll_timer = QTimer(self)
@@ -69,7 +70,12 @@ class DriveController(QObject):
 
     @property
     def is_connected(self) -> bool:
-        return self._service.is_connected
+        """
+        Whether the port is open, as of the last connect or disconnect that
+        finished. Kept on the GUI thread: asking the service takes the serial
+        port's lock, which a request holds while it waits for its reply.
+        """
+        return self._connected
 
     @property
     def busy(self) -> bool:
@@ -137,6 +143,7 @@ class DriveController(QObject):
         )
 
     def _set_connected(self, connected: bool) -> None:
+        self._connected = connected
         if connected:
             self._poll_failures = 0
             self._poll_timer.start(self.POLL_INTERVAL_MS)

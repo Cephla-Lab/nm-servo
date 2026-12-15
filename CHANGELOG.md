@@ -213,3 +213,11 @@ both: `servo_service.__version__`.
   or raised at the first attempt.
 - The receive buffer is cleared after the silent interval between frames, not
   before it.
+
+### GUI
+
+- Stage window: an axis that misses two status reads in a row goes offline:
+  it leaves the poll, and Stop All and E-stop no longer wait for it. It is
+  asked every 2 s whether it is back, and is set up again when it answers
+  (also an axis that was absent at connect). Stop All and E-stop go to the
+  moving axes first. A status poll is one attempt, not three.

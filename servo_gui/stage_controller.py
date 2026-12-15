@@ -13,7 +13,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 
-from servo_service import AxisConfig, AxisName, PortInfo, ServoService
+from servo_service import AxisConfig, AxisName, AxisStatus, ModbusError, PortInfo, ServoService
 from servo_service.motor_control import MotionInterruptedError
 from servo_service.rigs import XYG321A_AXES
 from servo_service.simulation import SIMULATOR_PORT
@@ -37,6 +37,11 @@ class StageController(QObject):
     notice = pyqtSignal(str, str)  # level ("info" / "error"), text
 
     POLL_INTERVAL_MS = 200  # three axes share the bus
+    # An axis that misses this many status reads in a row is taken offline: it
+    # leaves the poll, and Stop All no longer waits for it. It is then asked
+    # once every PROBE_INTERVAL_MS whether it is back.
+    MISSED_POLLS_OFFLINE = 2
+    PROBE_INTERVAL_MS = 2000
 
     def __init__(
         self,
@@ -57,8 +62,14 @@ class StageController(QObject):
             runner.busy_changed.connect(lambda busy, a=axis: self.busy_changed.emit(a, busy))
             self._runners[axis] = runner
         self._online: Dict[AxisName, bool] = {axis: False for axis in self.axes}
+        self._missed: Dict[AxisName, int] = {axis: 0 for axis in self.axes}
+        # Kept on the GUI thread. Asking the service takes the serial port's
+        # lock, which a request holds while it waits for its reply.
+        self._connected = False
         self._poll_timer = QTimer(self)
         self._poll_timer.timeout.connect(self._poll)
+        self._probe_timer = QTimer(self)
+        self._probe_timer.timeout.connect(self._probe_offline_axes)
         self._home_queue: List[List[AxisName]] = []
         self._closing = False  # shutdown() has begun
 
@@ -74,7 +85,8 @@ class StageController(QObject):
 
     @property
     def is_connected(self) -> bool:
-        return self._service.is_connected
+        """Whether the port is open, as of the last connect or disconnect that finished"""
+        return self._connected
 
     def is_online(self, axis: AxisName) -> bool:
         return self.is_connected and self._online[axis]
@@ -126,9 +138,12 @@ class StageController(QObject):
 
         def connected(result: Tuple[Dict[AxisName, bool], Dict[AxisName, str]]) -> None:
             online, failed = result
+            self._connected = True
             for axis, ok in online.items():
+                self._missed[axis] = 0
                 self._set_online(axis, ok)
             self._poll_timer.start(self.POLL_INTERVAL_MS)
+            self._probe_timer.start(self.PROBE_INTERVAL_MS)
             self.connected_changed.emit(True)
             missing = [a.value for a, ok in online.items() if not ok and a not in failed]
             if missing:
@@ -145,8 +160,10 @@ class StageController(QObject):
             self.notice.emit("error", tr("msg.busy"))
             return False
         self._poll_timer.stop()
+        self._probe_timer.stop()
 
         def disconnected(_: object) -> None:
+            self._connected = False
             for axis in self.axes:
                 self._set_online(axis, False)
             self.connected_changed.emit(False)
@@ -257,15 +274,19 @@ class StageController(QObject):
                 on_error=lambda e: self._report(tr("msg.stop_failed"), e),
             )
 
+    def _moving_first(self) -> List[AxisName]:
+        """The online axes, those running a command first: their stop is sent first"""
+        return sorted(self._online_axes(), key=lambda axis: not self.is_busy(axis))
+
     def stop_all(self) -> None:
         self._home_queue = []
-        for axis in self._online_axes():
+        for axis in self._moving_first():
             self.stop(axis)
 
     def quick_stop_all(self) -> None:
         """E-stop every axis at once, each on its own lane"""
         self._home_queue = []
-        for axis in self._online_axes():
+        for axis in self._moving_first():
             self._runners[axis].run_urgent(
                 partial(self._service.quick_stop, axis),
                 on_error=lambda e: self._report(tr("msg.stop_failed"), e),
@@ -305,13 +326,68 @@ class StageController(QObject):
     def _poll(self) -> None:
         for axis in self._online_axes():
             self._runners[axis].poll(
-                partial(self._service.get_axis_status, axis),
-                self.status_updated.emit,
+                partial(self._read_status, axis),
+                partial(self._polled, axis),
                 partial(self._poll_failed, axis),
             )
 
+    def _read_status(self, axis: AxisName) -> AxisStatus:
+        """One try: a missed poll is counted, not retried while the others wait for the bus"""
+        client = self._service.get_modbus_client()
+        if client is None:
+            raise RuntimeError("not connected")
+        with client.attempts(1):
+            return self._service.get_axis_status(axis)
+
+    def _polled(self, axis: AxisName, status: AxisStatus) -> None:
+        self._missed[axis] = 0
+        self.status_updated.emit(status)
+
     def _poll_failed(self, axis: AxisName, _error: Exception) -> None:
         self.status_failed.emit(axis)
+        self._missed[axis] += 1
+        if self._missed[axis] >= self.MISSED_POLLS_OFFLINE and self._online[axis]:
+            self._set_online(axis, False)
+            if not self._closing:
+                self.notice.emit("error", tr("stage.axis_lost", axis=axis.value))
+
+    def _probe_offline_axes(self) -> None:
+        """Ask each offline axis, once, whether it answers; set it up again if it does"""
+        if not self.is_connected or self._closing:
+            return
+        for axis in self.axes:
+            if self._online[axis]:
+                continue
+            self._runners[axis].poll(
+                partial(self._probe, axis),
+                partial(self._probed, axis),
+                partial(self._probe_failed, axis),
+            )
+
+    def _probe(self, axis: AxisName) -> bool:
+        service = self._service
+        client = service.get_modbus_client()
+        if client is None:
+            return False
+        try:
+            with client.attempts(1):
+                service.get_motor(axis).read_status_word()
+        except ModbusError:
+            return False  # still silent: nothing to report
+        # It answers. It may have been switched off and on, so set it up again;
+        # the service has already forgotten that it was homed.
+        service.initialize_motor_parameters(axis=axis, verbose=False)
+        return True
+
+    def _probe_failed(self, axis: AxisName, error: Exception) -> None:
+        # It answers, but its set-up failed: it stays offline
+        logger.error(f"Axis {axis.value} answers, but: {error}")
+
+    def _probed(self, axis: AxisName, back: object) -> None:
+        if back and not self._online[axis] and self.is_connected:
+            self._missed[axis] = 0
+            self._set_online(axis, True)
+            self.notice.emit("info", tr("stage.axis_back", axis=axis.value))
 
     def _report(self, failure: str, error: Exception) -> None:
         if isinstance(error, MotionInterruptedError):
@@ -333,6 +409,7 @@ class StageController(QObject):
         self._closing = True
         self._home_queue = []
         self._poll_timer.stop()
+        self._probe_timer.stop()
         if stop_motion and self.is_connected:
             self.stop_all()
         for runner in self._runners.values():
@@ -343,5 +420,6 @@ class StageController(QObject):
                 self._service.disconnect()
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"Disconnect failed: {e}")
+            self._connected = False
         for runner in (self._bus, *self._runners.values()):
             runner.shutdown()
