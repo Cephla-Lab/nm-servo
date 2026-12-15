@@ -5,12 +5,15 @@ drive that stopped answering, or a set-up that changed the drive.
 """
 
 import pytest
+from serial import SerialException
 
-from servo_service import AxisName
+from servo_service import AxisName, ConnectError
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control import MotorStateError
 from servo_service.motor_control.motor import NotHomedError
 from servo_service.motor_control.registers import Registers as R
+from servo_service.serial_comm import PortDisconnectedError
+from tests.simtools import power_cycle
 
 X1, Y2 = AxisName.X1, AxisName.Y2
 CREEP = DEFAULT_AXIS_CONFIGS[Y2].homing_velocity_high  # 10 mm/s
@@ -54,15 +57,6 @@ def test_a_fault_clears_homed(unhomed):
     assert not service.get_axis_status(Y2).is_homed
     with pytest.raises(NotHomedError):
         service.move_to(60.0)
-
-
-def test_a_fault_reset_clears_homed_even_if_no_one_saw_the_fault(unhomed):
-    service, _ = unhomed
-    service.home()
-
-    service.fault_reset()
-
-    assert not service.get_axis_status(Y2).is_homed
 
 
 def test_an_axis_that_stopped_answering_is_no_longer_homed(unhomed):
@@ -196,3 +190,132 @@ def test_vouching_for_the_position_lifts_the_creep_limit_and_keeps_the_stroke_ch
     finally:
         service.stop()
     assert not service.get_axis_status(Y2).is_homed  # vouching does not home it
+
+
+# ---------------------------------------------------------------- found by review
+
+
+def test_a_reconnect_after_a_lost_port_starts_unhomed(unhomed, monkeypatch):
+    # The adapter was unplugged, the drive switched off and on, and the caller
+    # connects again without having called disconnect()
+    service, bus = unhomed
+    service.home()
+
+    def gone(size=1):
+        raise SerialException("device reports readiness to read but returned no data")
+
+    monkeypatch.setattr(service._serial_port._serial, "read", gone)
+    with pytest.raises(PortDisconnectedError):
+        service.get_position()
+    power_cycle(bus, service.get_axis_config(Y2))
+
+    service.connect()
+
+    assert not service.is_homed(Y2)  # was: still homed, on a position that restarted at 0
+    service.enable()
+    with pytest.raises(NotHomedError):
+        service.move_to(10.0)
+
+
+def test_connect_is_refused_while_connected(unhomed):
+    service, _ = unhomed
+    service.home()
+
+    with pytest.raises(ConnectError, match="Already connected"):
+        service.connect()  # was: a second port object, and the first one leaked
+
+    assert service.is_connected and service.is_homed(Y2)  # the live session is untouched
+
+
+def test_a_power_cycle_nobody_polled_through_is_noticed(unhomed):
+    # The motor supply's E-stop relay opens and closes between two requests:
+    # no reply is missed and the drive reports no fault
+    service, bus = unhomed
+    service.home()
+    service.move_to(60.0)
+
+    power_cycle(bus, service.get_axis_config(Y2))
+
+    status = service.get_axis_status(Y2)  # finds a drive that is no longer enabled
+    assert not status.is_enabled
+    assert not status.is_homed  # was: homed, reading 0 mm with the carriage at 60
+    service.enable()
+    with pytest.raises(NotHomedError):
+        service.move_to(10.0)
+
+
+def test_disabling_and_enabling_keeps_homed(unhomed):
+    # The drive stays powered: its position stays true
+    service, _ = unhomed
+    service.home()
+
+    service.disable()
+    assert service.get_axis_status(Y2).state.name == "SWITCHED_ON"
+    service.enable()
+    service.quick_stop()
+    service.get_axis_status(Y2)
+    service.enable()
+
+    assert service.is_homed(Y2)
+    service.move_to(20.0)
+
+
+def test_one_lost_reply_to_a_single_attempt_poll_keeps_homed(unhomed, monkeypatch):
+    # The stage window polls with one attempt: a glitch on the line is a missed
+    # poll, not a drive that was switched off
+    service, bus = unhomed
+    service.home()
+    client = service.get_modbus_client()
+    handle_frame = bus.handle_frame
+    dropped = []
+
+    def lossy(frame):
+        reply = handle_frame(frame)
+        if not dropped:
+            dropped.append(frame)
+            return b""
+        return reply
+
+    monkeypatch.setattr(bus, "handle_frame", lossy)
+    with client.attempts(1):
+        with pytest.raises(Exception):
+            service.get_axis_status(Y2)
+        service.get_axis_status(Y2)  # the next poll is answered
+
+    assert dropped and service.is_homed(Y2)  # was: un-homed by the one missed reply
+
+
+def test_single_attempt_polls_that_stay_unanswered_do_unhome(unhomed):
+    # Three attempts in a row without a reply are a silent drive, whoever made them
+    service, bus = unhomed
+    service.home()
+    client = service.get_modbus_client()
+
+    bus.set_online(2, False)
+    for _ in range(3):
+        with client.attempts(1):
+            with pytest.raises(Exception):
+                service.get_motor(Y2).read_status_word()
+    bus.set_online(2, True)
+
+    assert not service.is_homed(Y2)
+
+
+def test_a_fault_reset_with_no_fault_keeps_homed(unhomed):
+    # The Reset button, pressed when there is nothing to reset
+    service, _ = unhomed
+    service.home()
+
+    service.fault_reset()
+
+    assert service.is_homed(Y2)
+
+
+def test_a_fault_nobody_polled_is_seen_by_the_reset(unhomed):
+    service, bus = unhomed
+    service.home()
+    bus.inject_fault(2, ENCODER_FAULT)
+
+    service.fault_reset()  # its own look at the drive finds the fault
+
+    assert not service.is_homed(Y2)

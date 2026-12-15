@@ -64,6 +64,10 @@ class StageController(QObject):
             self._runners[axis] = runner
         self._online: Dict[AxisName, bool] = {axis: False for axis in self.axes}
         self._missed: Dict[AxisName, int] = {axis: 0 for axis in self.axes}
+        # Axes that have answered on this connection. One that was taken
+        # offline since may still be moving, and may hear a stop: offline
+        # decides who is polled and who may be commanded, never who is stopped.
+        self._answered: Dict[AxisName, bool] = {axis: False for axis in self.axes}
         # Stop and E-stop presses per axis: a command not yet begun gives up
         self._stops: Dict[AxisName, int] = {axis: 0 for axis in self.axes}
         # Kept on the GUI thread. Asking the service takes the serial port's
@@ -93,6 +97,10 @@ class StageController(QObject):
 
     def is_online(self, axis: AxisName) -> bool:
         return self.is_connected and self._online[axis]
+
+    def has_answered(self, axis: AxisName) -> bool:
+        """Whether the axis has answered on this connection: it can be sent a stop"""
+        return self.is_connected and self._answered[axis]
 
     def is_busy(self, axis: AxisName) -> bool:
         return self._runners[axis].busy
@@ -170,6 +178,7 @@ class StageController(QObject):
         def disconnected(_: object) -> None:
             self._connected = False
             for axis in self.axes:
+                self._answered[axis] = False
                 self._set_online(axis, False)
             self.connected_changed.emit(False)
 
@@ -180,6 +189,8 @@ class StageController(QObject):
         )
 
     def _set_online(self, axis: AxisName, online: bool) -> None:
+        if online:
+            self._answered[axis] = True
         if self._online[axis] != online:
             self._online[axis] = online
             self.online_changed.emit(axis, online)
@@ -289,17 +300,38 @@ class StageController(QObject):
     # ------------------------------------------------------------ stop / jog (urgent lanes)
 
     def stop(self, axis: AxisName) -> None:
-        """Halt one axis (does not wait behind a running command)"""
+        """
+        Halt one axis (does not wait behind a running command). Sent to an
+        axis that is offline too, if it has answered on this connection: it
+        went offline for missing two polls, and may be moving and listening.
+        """
         self._stops[axis] += 1
-        if self.is_online(axis):
+        if self.has_answered(axis):
             self._runners[axis].run_urgent(
                 lambda: self._service.stop(axis=axis, wait=False),
-                on_error=lambda e: self._report(tr("msg.stop_failed"), e),
+                on_error=partial(self._stop_failed, axis),
             )
 
+    def _stop_failed(self, axis: AxisName, error: Exception) -> None:
+        if self._online[axis]:
+            self._report(tr("msg.stop_failed"), error)
+        else:  # known to be silent: it was sent the stop in case it hears it
+            logger.warning(f"Axis {axis.value} is offline and did not take the stop: {error}")
+
     def _moving_first(self) -> List[AxisName]:
-        """The online axes, those running a command first: their stop is sent first"""
-        return sorted(self._online_axes(), key=lambda axis: not self.is_busy(axis))
+        """
+        Every axis a stop is sent to, in the order it is sent: those running a
+        command, then the other online ones, then the offline ones that have
+        answered on this connection. Each has its own lane, so a silent one
+        delays nobody.
+        """
+
+        def rank(axis: AxisName) -> int:
+            if self.is_busy(axis):
+                return 0
+            return 1 if self._online[axis] else 2
+
+        return sorted((a for a in self.axes if self.has_answered(a)), key=rank)
 
     def stop_all(self) -> None:
         self._home_queue = []
@@ -314,7 +346,7 @@ class StageController(QObject):
         for axis in self._moving_first():
             self._runners[axis].run_urgent(
                 partial(self._service.quick_stop, axis),
-                on_error=lambda e: self._report(tr("msg.stop_failed"), e),
+                on_error=partial(self._stop_failed, axis),
             )
 
     def jog_start(self, axis: AxisName, velocity_mm_s: float) -> bool:
@@ -450,5 +482,6 @@ class StageController(QObject):
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"Disconnect failed: {e}")
             self._connected = False
+            self._answered = {axis: False for axis in self.axes}
         for runner in (self._bus, *self._runners.values()):
             runner.shutdown()

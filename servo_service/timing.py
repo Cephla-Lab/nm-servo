@@ -35,6 +35,14 @@ class Timing:
     homing_settle_timeout: float = 5.0
     """Give up waiting for that after this long (a warning, not an error)"""
 
+    homing_unseen_time: float = 1.0
+    """
+    A homing run that was never seen to begin is taken as done once the drive
+    shows "homing attained" in homing mode and the axis has stood still this
+    long. A run from just inside the switch is over before the first status
+    read comes back.
+    """
+
     stop_timeout: float = 5.0
     """stop(wait=True): how long to wait for the axis to come to rest"""
 

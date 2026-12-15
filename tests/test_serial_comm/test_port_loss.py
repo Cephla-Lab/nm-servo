@@ -199,3 +199,38 @@ def test_read_until_still_times_out():
 
     assert type(failure.value).__name__ == "ReadTimeoutError"
     assert port.is_open
+
+
+# ---------------------------------------------------------------- found by review
+
+
+@pytest.mark.parametrize("call", ["flush_input", "flush_output", "in_waiting"])
+def test_a_lost_port_found_by_a_flush_is_a_lost_port(call):
+    # On Linux the buffer flush before each request is the first call to fail
+    # on an unplugged adapter, with termios.error (an OSError's cousin)
+    fake = fake_serial()
+    gone = OSError(5, "Input/output error")
+    fake.reset_input_buffer.side_effect = gone
+    fake.reset_output_buffer.side_effect = gone
+    type(fake).in_waiting = property(lambda self: (_ for _ in ()).throw(gone))
+    port = open_port(fake)
+
+    with pytest.raises(PortDisconnectedError):
+        getattr(port, call)() if call != "in_waiting" else port.in_waiting
+
+    assert not port.is_open  # was: a raw OSError, and the port still "open"
+
+
+def test_a_request_on_a_port_lost_at_the_flush_raises_a_servo_error(make_service, monkeypatch):
+    service, _ = make_service()
+
+    def gone():
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(service._serial_port._serial, "reset_input_buffer", gone, raising=False)
+
+    with pytest.raises(PortDisconnectedError):
+        service.get_position()
+
+    assert not service.is_connected
+    service.disconnect()

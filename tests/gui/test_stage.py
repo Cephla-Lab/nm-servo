@@ -25,13 +25,13 @@ X1, Y2, Z3 = AxisName.X1, AxisName.Y2, AxisName.Z3
 _urls = itertools.count()
 
 
-def make_controller(qtbot, offline=(), homed=True):  # type: ignore[no-untyped-def]
+def make_controller(qtbot, offline=(), homed=True, time_scale=20.0):  # type: ignore[no-untyped-def]
     """
     homed=True marks the axes that answer homed without running a homing, so
     that a test about something else can move at once from mid-stroke
     """
     url = f"sim://stage{next(_urls)}"
-    bus = SimulatedBus([DEFAULT_AXIS_CONFIGS[a] for a in STAGE_AXES], time_scale=20.0)
+    bus = SimulatedBus([DEFAULT_AXIS_CONFIGS[a] for a in STAGE_AXES], time_scale=time_scale)
     for axis in offline:
         bus.set_online(DEFAULT_AXIS_CONFIGS[axis].slave_id, False)
     install_bus(url, bus)
@@ -415,3 +415,80 @@ def test_space_and_escape_work_while_an_error_box_is_open(  # type: ignore[no-un
 
     assert calls == ["stop", "estop"]  # was: Space closed the box
     assert box.isVisible()
+
+
+# ---------------------------------------------------------------- found by review
+
+
+@pytest.mark.parametrize("press", ["stop", "stop_all", "quick_stop_all", "jog_stop"])
+def test_a_stop_reaches_an_axis_that_went_offline_while_moving(  # type: ignore[no-untyped-def]
+    qtbot, press
+) -> None:
+    # A loose plug: X1 misses two polls during a move and is taken offline,
+    # then answers again. It is still travelling, and the operator presses Stop.
+    c, statuses, _notices, bus = make_controller(qtbot, time_scale=1.0)
+    try:
+        c._probe_timer.stop()  # the probe would bring it back online within 2 s
+        c.enable(X1)
+        idle(qtbot, c)
+        if press == "jog_stop":
+            assert c.jog_start(X1, 5.0)
+        else:
+            assert c.move_to(X1, 190.0, 10.0)
+        qtbot.waitUntil(lambda: bus.drive(1)._velocity != 0.0, timeout=5000)
+
+        bus.set_online(1, False)
+        qtbot.waitUntil(lambda: not c.is_online(X1), timeout=3000)
+        bus.set_online(1, True)
+        assert not c.is_online(X1) and bus.drive(1)._velocity != 0.0
+
+        if press == "stop":
+            c.stop(X1)
+        elif press == "jog_stop":
+            c.jog_stop(X1)  # the jog button is released
+        else:
+            getattr(c, press)()
+
+        # was: nothing was sent to an "offline" axis, and it ran on
+        qtbot.waitUntil(lambda: bus.drive(1)._velocity == 0.0, timeout=2000)
+    finally:
+        c.shutdown(stop_motion=True)
+        reset_buses()
+
+
+def test_the_stop_button_stays_usable_for_an_axis_that_went_offline(  # type: ignore[no-untyped-def]
+    qtbot,
+) -> None:
+    c, _statuses, _notices, bus = make_controller(qtbot, offline=(Z3,))
+    try:
+        c._probe_timer.stop()
+        w = StageWindow(c)
+        qtbot.addWidget(w)
+        assert w.panels[X1].stop_btn.isEnabled()
+
+        bus.set_online(1, False)
+        qtbot.waitUntil(lambda: not c.is_online(X1), timeout=3000)
+
+        # It answered on this connection: it may be moving
+        assert w.panels[X1].stop_btn.isEnabled()
+        assert not w.panels[X1].go_btn.isEnabled()
+        assert not w.panels[Z3].stop_btn.isEnabled()  # never answered: never commanded
+    finally:
+        c.shutdown(stop_motion=False)
+        reset_buses()
+
+
+def test_stop_all_is_quiet_about_an_axis_known_to_be_silent(  # type: ignore[no-untyped-def]
+    qtbot, stage_and_bus
+) -> None:
+    c, _statuses, notices, bus = stage_and_bus
+    c._probe_timer.stop()
+    bus.set_online(1, False)
+    qtbot.waitUntil(lambda: not c.is_online(X1), timeout=3000)
+    notices.clear()
+
+    c.stop_all()  # X1 is sent a stop too, in case it hears it
+    idle(qtbot, c)
+    qtbot.wait(800)  # its three attempts go unanswered
+
+    assert not [text for level, text in notices if level == "error"]

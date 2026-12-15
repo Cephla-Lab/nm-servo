@@ -51,6 +51,7 @@ def test_the_defaults_are_the_values_the_library_always_used():
         "set_point_timeout": 0.5,
         "homing_settle_time": 0.3,
         "homing_settle_timeout": 5.0,
+        "homing_unseen_time": 1.0,
         "stop_timeout": 5.0,
         "standstill_timeout": 2.0,
         "save_timeout": 5.0,

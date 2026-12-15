@@ -23,7 +23,7 @@ from .registers import (
     Registers,
     StatusWordBits,
 )
-from .state_machine import DriveState, StateMachine, get_transition_path
+from .state_machine import DriveState, StateMachine, decode_status_word, get_transition_path
 from .tracking import HomingRun, HomingState, MotionState, MoveRun
 
 logger = logging.getLogger(__name__)
@@ -166,6 +166,12 @@ class Motor:
         self._saving = False  # save_parameters() is waiting for the drive's flash
         self._answered = False  # the drive has answered a status read
         self._faults_seen = 0  # status reads that showed Fault
+        # A drive seen enabled that is later found not enabled, without this
+        # motor having switched it off, lost its power stage on its own: it
+        # was switched off and on, or something else disabled it
+        self._seen_enabled = False
+        self._commanded_off = False
+        self._drops_seen = 0
         # The move or the homing run under way, or the last one that ended well
         self._move_run: Optional[MoveRun] = None
         self._homing_run: Optional[HomingRun] = None
@@ -200,16 +206,30 @@ class Motor:
         self._answered = True
         if status_word & StatusWordBits.FAULT:
             self._faults_seen += 1
+        if decode_status_word(status_word) == DriveState.OPERATION_ENABLED:
+            self._seen_enabled = True
+        elif self._seen_enabled and not self._commanded_off:
+            self._seen_enabled = False
+            self._drops_seen += 1
         return status_word
 
-    def reference_mark(self) -> Tuple[int, int]:
+    def reference_mark(self) -> Tuple[int, ...]:
         """
         A value that changes whenever the position this drive reports may have
-        lost its meaning: a status read showed Fault, or a request got no reply
-        at all (a drive switched off and on looks like that). Compare two
-        marks for equality; the numbers themselves mean nothing.
+        lost its meaning: a status read showed Fault; the drive was found no
+        longer enabled without having been disabled through this object (it
+        was switched off and on between two requests, say); or it left a
+        whole request's worth of attempts unanswered. Compare two marks for
+        equality; the numbers themselves mean nothing.
+
+        It cannot see a drive that is switched off and on while it is
+        disabled and nobody is talking to it.
         """
-        return self._faults_seen, self._client.no_response_count(self._slave_id)
+        return (
+            self._faults_seen,
+            self._drops_seen,
+            self._client.no_response_count(self._slave_id),
+        )
 
     @property
     def has_answered(self) -> bool:
@@ -376,6 +396,10 @@ class Motor:
                 )
             current_state = self.get_state()
             logger.info(f"Enabling motor (current state: {current_state.value})")
+            if current_state != DriveState.OPERATION_ENABLED:
+                # On its way up: not "found disabled" until it has been seen enabled
+                self._seen_enabled = False
+            self._commanded_off = False
 
             if current_state == DriveState.OPERATION_ENABLED:
                 logger.info("Motor is already enabled")
@@ -438,6 +462,7 @@ class Motor:
         # A command under way on another thread gives up, as for a stop: the
         # control words it has yet to write would enable the drive again
         self.request_stop()
+        self._commanded_off = True  # not enabled from here on is this motor's doing
         with self._command_lock:
             current_state = self.get_state()
             logger.info(f"Disabling motor (current state: {current_state.value})")
@@ -474,6 +499,7 @@ class Motor:
         # As in stop(): counted once now, so that a command in its handshake
         # gives up the command lock, and once under the lock
         self.request_stop()
+        self._commanded_off = True  # not enabled from here on is this motor's doing
         with self._client.urgent(), self._command_lock:
             self._count_stop()
             self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
@@ -606,6 +632,7 @@ class Motor:
         if timeout is None:
             timeout = self._state_timeout
         self.request_stop()  # as in disable()
+        self._commanded_off = True
         with self._command_lock:
             if self.get_state() in (DriveState.SWITCH_ON_DISABLED, DriveState.FAULT):
                 return
@@ -1708,7 +1735,10 @@ class Motor:
             # Stage 1: wait for bit 12 to clear: the drive has started a new homing move
             if not attained:
                 run.started = True
-            return
+                return
+            if not self._homing_ended_unseen(run):
+                return
+            run.started = True  # and on to stage 2, with this same status word
 
         # Homing is underway. Only now is bit 13 meaningful as a homing error;
         # checking it earlier could trip on a stale following-error bit (bit 13
@@ -1726,6 +1756,42 @@ class Motor:
             run.reference = self.read_position()
             run.since = run.settling_since = time.monotonic()
             run.state = HomingState.SETTLING
+
+    def _homing_ended_unseen(self, run: HomingRun) -> bool:
+        """
+        "Homing attained" shows, and was never seen to clear. Did the run
+        begin and end between two looks?
+
+        A run that starts just inside the switch only backs off it: 20 um
+        take 20 ms, less than one exchange through some USB adapters. The bit
+        then shows exactly as the run before left it. It is taken as this
+        run's once the drive is in homing mode and the axis has stood still
+        for the timing's homing_unseen_time.
+
+        If the drive did not run at all, the reference it holds is the one
+        the earlier run set, which "homing attained" says is still good: the
+        axis is no less homed for it.
+        """
+        now = time.monotonic()
+        position = self.read_position()
+        if run.unseen_since == 0.0:
+            run.window = self._client.read_register_32bit(
+                self._slave_id, Registers.POSITION_WINDOW.address
+            )
+            run.reference, run.unseen_since = position, now
+            return False
+        if abs(position - run.reference) > run.window:
+            run.reference, run.unseen_since = position, now
+            return False
+        if now - run.unseen_since < self._timing.homing_unseen_time:
+            return False
+        if self.read_operation_mode() != OperationMode.HOMING:
+            return False
+        logger.info(
+            "Homing was not seen to run: the drive shows it attained, and the axis has "
+            f"stood still for {self._timing.homing_unseen_time:g} s"
+        )
+        return True
 
     def _poll_homing_settled(self, run: HomingRun) -> None:
         """

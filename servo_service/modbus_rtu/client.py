@@ -128,7 +128,10 @@ class ModbusClient:
         self._bus = _BusLock()
         self._last_frame_end = 0.0  # time.perf_counter() when the bus last went quiet
         self._local = threading.local()  # per thread: urgent, attempts
-        self._unanswered: Dict[int, int] = {}  # per slave: requests that got no reply at all
+        # Per slave: attempts in a row without any reply, and how many times
+        # that run has reached a whole request's worth (see no_response_count)
+        self._silent_run: Dict[int, int] = {}
+        self._unanswered: Dict[int, int] = {}
 
     @property
     def is_connected(self) -> bool:
@@ -265,7 +268,9 @@ class ModbusClient:
         for attempt in range(tries):
             self._bus.acquire(urgent)
             try:
-                return self._exchange(request, expected_length)
+                response = self._exchange(request, expected_length)
+                self._silent_run[request.slave_id] = 0
+                return response
             except (
                 ReadTimeoutError,
                 ModbusTimeoutError,
@@ -274,6 +279,10 @@ class ModbusClient:
                 ResponseError,  # a reply that is not this request's: it came late
             ) as e:
                 last_error = e
+                if isinstance(e, (ReadTimeoutError, ModbusTimeoutError)):
+                    self._note_silence(request.slave_id)
+                else:
+                    self._silent_run[request.slave_id] = 0  # it answered, if badly
                 logger.warning(f"Modbus request failed (attempt {attempt + 1}/{tries}): {e}")
             finally:
                 self._last_frame_end = time.perf_counter()
@@ -284,16 +293,27 @@ class ModbusClient:
 
         # All attempts failed
         if last_error is None or isinstance(last_error, (ReadTimeoutError, ModbusTimeoutError)):
-            slave = request.slave_id
-            self._unanswered[slave] = self._unanswered.get(slave, 0) + 1
-            raise NoResponseError(slave, tries - 1)
+            raise NoResponseError(request.slave_id, tries - 1)
         raise last_error
+
+    def _note_silence(self, slave_id: int) -> None:
+        """One attempt got no reply. Called with the bus held."""
+        run = self._silent_run.get(slave_id, 0) + 1
+        if run >= self._retries + 1:
+            self._unanswered[slave_id] = self._unanswered.get(slave_id, 0) + 1
+            run = 0
+        self._silent_run[slave_id] = run
 
     def no_response_count(self, slave_id: int) -> int:
         """
-        How many requests to a slave have ended with no reply at all on this
-        connection. A drive that was switched off and on looks like that, and
-        the position it reports afterwards is not the one it had.
+        How many times a slave has left a whole request's worth of attempts
+        (the retries plus one) in a row without any reply, on this connection.
+        A drive that was switched off looks like that, and the position it
+        reports afterwards is not the one it had.
+
+        The attempts are counted wherever they come from: three single-attempt
+        polls that all go unanswered count like one request with two retries,
+        and one lost reply among answered ones counts for nothing.
         """
         return self._unanswered.get(slave_id, 0)
 

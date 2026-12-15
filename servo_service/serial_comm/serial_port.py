@@ -348,14 +348,21 @@ class SerialPort:
         """Clear the input buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                self._serial.reset_input_buffer()
+                try:
+                    self._serial.reset_input_buffer()
+                except Exception as e:
+                    # On Linux this is the first call to fail on a port that is gone
+                    raise self._lost(e) from e
                 logger.debug("Input buffer cleared")
 
     def flush_output(self) -> None:
         """Clear the output buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                self._serial.reset_output_buffer()
+                try:
+                    self._serial.reset_output_buffer()
+                except Exception as e:
+                    raise self._lost(e) from e
                 logger.debug("Output buffer cleared")
 
     def flush(self) -> None:
@@ -368,7 +375,10 @@ class SerialPort:
         """Get the number of bytes waiting in the input buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                return self._serial.in_waiting
+                try:
+                    return self._serial.in_waiting
+                except Exception as e:
+                    raise self._lost(e) from e
             return 0
 
     @property
@@ -376,7 +386,10 @@ class SerialPort:
         """Get the number of bytes waiting in the output buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                return self._serial.out_waiting
+                try:
+                    return self._serial.out_waiting
+                except Exception as e:
+                    raise self._lost(e) from e
             return 0
 
     def set_baudrate(self, baudrate: int) -> None:

@@ -357,7 +357,8 @@ DEFAULT_AXIS_CONFIGS: Dict[AxisName, AxisConfig] = {**ISS_AXES, **XYG321A_AXES}
 
 def get_axis_config(axis: AxisName) -> AxisConfig:
     """
-    Get an axis configuration
+    The library's own configuration of an axis, from whichever table has it
+    (servo_service/rigs.py)
 
     Args:
         axis: axis name
@@ -365,7 +366,13 @@ def get_axis_config(axis: AxisName) -> AxisConfig:
     Returns:
         axis configuration
     """
-    return DEFAULT_AXIS_CONFIGS[axis]
+    from ..rigs import TILTER_AXES
+
+    if axis in DEFAULT_AXIS_CONFIGS:
+        return DEFAULT_AXIS_CONFIGS[axis]
+    if axis in TILTER_AXES:
+        return TILTER_AXES[axis]
+    raise ServoValueError(f"No table has an axis named {axis}")
 
 
 def get_all_axis_configs() -> Dict[AxisName, AxisConfig]:

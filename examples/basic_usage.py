@@ -12,7 +12,8 @@ from pathlib import Path
 # Make the repository importable when run as `python examples/basic_usage.py`
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from servo_service import AxisName, DriveState, HomingMethod, ServoService, get_axis_config
+from servo_service import AxisName, ServoService, get_axis_config  # noqa: E402
+from servo_service.rigs import ISS_AXES, TILTER_AXES, XYG321A_AXES  # noqa: E402
 
 # Configure logging
 logging.basicConfig(
@@ -50,8 +51,8 @@ def example_axis_config():
     """Axis configuration example"""
     print("\n=== Axis configuration example ===\n")
 
-    for axis in AxisName:
-        config = get_axis_config(axis)
+    # One table per stage the library knows (servo_service/rigs.py)
+    for axis, config in {**ISS_AXES, **XYG321A_AXES, **TILTER_AXES}.items():
         print(f"{axis.value} axis config:")
         print(f"  Slave address: {config.slave_id}")
         print(f"  Motor model: {config.model}")
@@ -100,40 +101,49 @@ def example_simulated_motion():
     print()
 
     code_example = """
-    # Create the service and connect
-    service = ServoService(port="/dev/ttyUSB0")
+    import dataclasses
+    from servo_service import AxisName, ServoService
+    from servo_service.rigs import XYG321A_AXES
+
+    # The axes this rig has. connect() sets up and verifies every one of them;
+    # an axis the service was not given cannot be enabled or moved.
+    service = ServoService(port="/dev/ttyUSB0", axis_configs=XYG321A_AXES)
     service.connect()
 
-    # Select the Z axis
-    service.current_axis = AxisName.Z3
+    axis = AxisName.Z3
 
     # Enable the motor
-    service.enable()
+    service.enable(axis)
 
     # Get status
-    status = service.get_axis_status()
+    status = service.get_axis_status(axis)
     print(f"Current position: {status.position_mm}mm")
     print(f"Current state: {status.state.value}")
 
-    # Home
-    service.home()
+    # Home: before it, move_to is refused and jog only creeps
+    service.home(axis)
 
     # Move to the 50mm position
-    service.move_to(50.0, velocity_mm_s=100.0)
+    service.move_to(50.0, velocity_mm_s=100.0, axis=axis)
 
-    # Move 10mm relatively
-    service.move_by(10.0)
+    # Move 5mm relatively
+    service.move_by(5.0, velocity_mm_s=20.0, axis=axis)
 
-    # Jog (velocity mode)
-    service.jog(50.0)  # 50mm/s forward
+    # Jog until stopped
+    service.jog(20.0, axis=axis)
     time.sleep(1)
-    service.stop()
+    service.stop(axis)
 
     # Disable the motor
-    service.disable()
+    service.disable(axis)
 
-    # Disconnect
+    # Disconnect (halts whatever is still enabled first)
     service.disconnect()
+
+    # A rig that differs from the table passes its own copy of the axis:
+    axes = dict(XYG321A_AXES)
+    axes[AxisName.Z3] = dataclasses.replace(axes[AxisName.Z3], stroke_max=52.0)
+    service = ServoService(port="/dev/ttyUSB0", axis_configs=axes)
     """
 
     print(code_example)
@@ -145,10 +155,11 @@ def example_context_manager():
 
     code_example = """
     # Use the with statement to manage the connection automatically
-    with ServoService(port="/dev/ttyUSB0") as service:
-        service.enable()
-        service.move_to(50.0)
-        # Disconnects automatically on exit
+    with ServoService(port="/dev/ttyUSB0", axis_configs=XYG321A_AXES) as service:
+        service.enable(AxisName.X1)
+        service.home(AxisName.X1)
+        service.move_to(50.0, axis=AxisName.X1)
+        # Halts and disconnects automatically on exit
     """
 
     print("Use the with statement to manage the connection automatically:")
@@ -160,17 +171,17 @@ def example_multi_axis():
     print("\n=== Multi-axis control example ===\n")
 
     code_example = """
-    service = ServoService(port="/dev/ttyUSB0")
+    service = ServoService(port="/dev/ttyUSB0", axis_configs=XYG321A_AXES)
     service.connect()
 
     # Enable all axes
     service.enable_all()
 
-    # Home all axes
+    # Home all axes: Z3 first, then X1 and Y2 (AxisConfig.home_order)
     service.home_all()
 
     # Control each axis individually
-    service.move_to(30.0, axis=AxisName.Z4)
+    service.move_to(100.0, axis=AxisName.X1)
     service.move_to(50.0, axis=AxisName.Y2)
     service.move_to(25.0, axis=AxisName.Z3)
 

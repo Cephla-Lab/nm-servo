@@ -173,6 +173,7 @@ def make_service(drive: FakePPDrive) -> ServoService:
     service = ServoService()
     service._modbus_client = MagicMock(is_connected=True)
     service._motors = {AxisName.Z4: Motor(drive, slave_id=4)}  # type: ignore[arg-type]
+    service._connected_axes = [AxisName.Z4]  # as after connect()
     return service
 
 

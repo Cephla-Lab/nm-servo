@@ -41,6 +41,7 @@ class DriveController(QObject):
     POLL_INTERVAL_MS = 100
     REST_POLLS = 2  # polls in a row that must show the Stop target at rest
     DRAIN_LIMIT_S = 3.0  # at exit: how long to wait for the axes to come to rest
+    WATCH_FAILURES = 3  # failed reads in a row after which a silent Stop target is dropped
 
     def __init__(
         self,
@@ -65,6 +66,7 @@ class DriveController(QObject):
         # whichever axis is selected now.
         self._moving_axis: Optional[AxisName] = None
         self._rest_polls = 0
+        self._watch_failures = 0  # reads of that axis, when it is not the selected one, that failed
         self._stops = 0  # Stop and E-stop presses: a command not yet begun gives up
         self._jog_axis: Optional[AxisName] = None  # axis being jogged
 
@@ -159,6 +161,9 @@ class DriveController(QObject):
 
     def _set_connected(self, connected: bool) -> None:
         self._connected = connected
+        # Nothing of the last connection's motion carries over
+        self._moving_axis, self._rest_polls, self._watch_failures = None, 0, 0
+        self._jog_axis = None
         if connected:
             self._poll_failures = 0
             self._poll_timer.start(self.POLL_INTERVAL_MS)
@@ -418,19 +423,36 @@ class DriveController(QObject):
         # shown: that is how its coming to rest is seen
         watched = self._moving_axis if self._moving_axis != axis else None
 
-        def read() -> Tuple[AxisName, AxisStatus, Optional[AxisStatus]]:
+        def read() -> Tuple[AxisName, AxisStatus, object]:
             status = self._service.get_axis_status(axis)
-            other = self._service.get_axis_status(watched) if watched is not None else None
+            other: object = None
+            if watched is not None:
+                # In its own try: the watched axis going silent must not cost
+                # the selected axis its status
+                try:
+                    other = self._service.get_axis_status(watched)
+                except Exception as e:  # noqa: BLE001 - counted in _polled
+                    other = e
             return axis, status, other
 
         self._runner.poll(read, on_done=self._polled, on_error=self._poll_failed)
 
-    def _polled(self, result: Tuple[AxisName, AxisStatus, Optional[AxisStatus]]) -> None:
+    def _polled(self, result: Tuple[AxisName, AxisStatus, object]) -> None:
         axis, status, other = result
         if not self.is_connected:
             return  # disconnected meanwhile
+        if isinstance(other, Exception):
+            self._watch_failures += 1
+            if self._watch_failures >= self.WATCH_FAILURES and self._moving_axis != axis:
+                logger.warning(
+                    f"Axis {self._moving_axis.value if self._moving_axis else '?'} no longer "
+                    f"answers ({other}): it is no longer the Stop target"
+                )
+                self._moving_axis = None
+        else:
+            self._watch_failures = 0
         for seen in (status, other):
-            if seen is not None:
+            if isinstance(seen, AxisStatus):
                 self._note_rest(seen)
         if axis != self.current_axis:
             return  # stale: the axis was switched meanwhile

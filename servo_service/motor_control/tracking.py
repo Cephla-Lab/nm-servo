@@ -69,3 +69,5 @@ class HomingRun:
         self.reference = 0
         self.since = 0.0
         self.settling_since = 0.0
+        self.unseen_since = 0.0
+        """Since when the axis has stood still with the run not seen to begin (0: not yet looked)"""

@@ -345,3 +345,87 @@ def test_axis_config_needs_an_encoder_resolution():
 
     with pytest.raises(TypeError, match="encoder_resolution"):
         AxisConfig(**fields)
+
+
+# ---------------------------------------------------------------- found by review
+
+
+def test_connect_does_not_change_the_speed_of_an_axis_that_is_moving(stage, monkeypatch):
+    # The program was killed during a slow move; the operator starts it again
+    first, bus = stage(axes=(Y2,))
+    first.connect()
+    first.enable()
+    first.move_to(100.0, velocity_mm_s=2.0, wait=False, require_homed=False)
+    first.disconnect(halt=False)  # as a killed process leaves it: moving
+    assert velocity_mm_s(bus, 2) == pytest.approx(2.0, abs=0.2)
+
+    second = ServoService(port=first._port, axis_configs={Y2: DEFAULT_AXIS_CONFIGS[Y2]})
+    frames = record(bus, monkeypatch)
+    try:
+        second.connect()
+
+        # was: 6081h set to the default 100 mm/s, which the move took up at once
+        assert written(frames) == []
+        assert velocity_mm_s(bus, 2) == pytest.approx(2.0, abs=0.2)
+    finally:
+        second.stop(Y2, wait=False)
+        second.disconnect(halt=False)
+
+
+def test_a_drive_holding_torque_in_quick_stop_is_not_written_its_set_up(stage):
+    # Quick Stop Active has the power stage on, like Operation Enabled
+    first, bus = stage(axes=(Y2,))
+    first.connect()
+    bus.drive(2).write(0x03BF, [6])  # 605Ah: stay in Quick Stop Active at rest
+    first.enable()
+    first.quick_stop()
+    first.disconnect(halt=False)
+    bus.drive(2).write(R.POLARITY.address, [0x00])
+
+    second = ServoService(port=first._port, axis_configs={Y2: DEFAULT_AXIS_CONFIGS[Y2]})
+    with pytest.raises(MotorStateError, match="607E"):
+        second.connect()
+
+    assert polarity(bus, 2) == 0x00  # was: written, with the motor holding torque
+
+
+def test_an_axis_that_was_not_set_up_refuses_commands(stage):
+    # Selecting an axis no longer sets it up: enabling one that was skipped
+    # would run a drive with factory polarity and no limit inputs
+    service, bus = stage()
+    service.connect(axes=[X1])
+    service.current_axis = Y2
+
+    for command in (
+        lambda: service.enable(),
+        lambda: service.home(),
+        lambda: service.move_to(10.0, require_homed=False),
+        lambda: service.move_by(1.0, require_homed=False),
+        lambda: service.jog(5.0),
+        lambda: service.set_home_position(),
+    ):
+        with pytest.raises(MotorStateError, match="not set up"):
+            command()
+    assert bus.drive(2).status_word() & 0x006F == 0x0040  # still Switch On Disabled
+
+    service.stop()  # stopping and reading are never refused
+    service.get_axis_status(Y2)
+
+    service.initialize_motor_parameters(Y2, verbose=False)
+    service.enable()
+    assert service.get_axis_status(Y2).is_enabled
+
+
+def test_a_connect_without_initialize_still_lets_the_caller_command(stage):
+    # initialize=False is the caller saying the drives are set up already
+    service, _ = stage(axes=(Y2,))
+    service.connect(initialize=False, overwrite_scaling=True)
+
+    service.initialize_motor_parameters(Y2, verbose=False)
+    service.enable()
+    service.disable()
+
+
+def velocity_mm_s(bus, slave):
+    drive = bus.drive(slave)
+    return abs(drive._velocity) / drive.config.pulses_per_mm

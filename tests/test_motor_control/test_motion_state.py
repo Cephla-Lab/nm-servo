@@ -258,3 +258,56 @@ def test_homing_again_at_the_switch_is_seen_to_finish(make_service):
     time.sleep(0.5)
 
     poll_until(lambda: service.homing_state(Y2), HomingState.DONE, timeout=3.0)
+
+
+def slow_replies(bus, monkeypatch, seconds):
+    """Every reply reaches the PC `seconds` after the drive acted on the request"""
+    handle_frame = bus.handle_frame
+
+    def late(frame):
+        reply = handle_frame(frame)
+        time.sleep(seconds)
+        return reply
+
+    monkeypatch.setattr(bus, "handle_frame", late)
+
+
+def stand_inside_the_origin_switch(bus, config, mm):
+    drive = bus.drive(config.slave_id)
+    drive._carriage = -mm * config.pulses_per_mm
+    drive._velocity = 0.0
+
+
+def test_homing_too_short_to_be_seen_is_still_done(make_service, monkeypatch):
+    # An axis standing 20 um inside its origin switch only backs off it: over
+    # before the first status read comes back through a USB adapter (16 ms).
+    # "Homing attained" then shows exactly as the last run left it.
+    service, bus = make_service(homed=False, time_scale=1.0)
+    config = service.get_axis_config(Y2)
+    service.enable()
+    stand_inside_the_origin_switch(bus, config, 0.5)
+    service.home()  # an ordinary run first: it leaves "homing attained" set
+    slow_replies(bus, monkeypatch, 0.016)
+    stand_inside_the_origin_switch(bus, config, 0.02)
+
+    start = time.monotonic()
+    service.home()  # was: MotorTimeoutError after the whole homing timeout (65 s)
+
+    assert time.monotonic() - start < 5.0
+    assert service.is_homed(Y2)
+
+
+def test_a_poller_sees_a_homing_too_short_to_be_seen(make_service, monkeypatch):
+    service, bus = make_service(homed=False, time_scale=1.0)
+    config = service.get_axis_config(Y2)
+    service.enable()
+    stand_inside_the_origin_switch(bus, config, 0.5)
+    service.home()
+    slow_replies(bus, monkeypatch, 0.016)
+    stand_inside_the_origin_switch(bus, config, 0.02)
+
+    service.home(wait=False)
+
+    # was: RUNNING for ever
+    poll_until(lambda: service.homing_state(Y2), HomingState.DONE, timeout=5.0)
+    assert service.is_homed(Y2)

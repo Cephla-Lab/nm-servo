@@ -161,7 +161,8 @@ class AxisPanel(QGroupBox):
         self.reset_btn.setEnabled(online and not busy and self._fault)
         for widget in (self.jog_minus, self.jog_plus):
             widget.setEnabled(online and not busy and self._enabled)
-        self.stop_btn.setEnabled(online)
+        # Stop stays available for an axis that went offline: it may be moving
+        self.stop_btn.setEnabled(self._c.has_answered(self._axis))
         if not online:
             self.state.setText(
                 tr("stage.no_response") if self._c.is_connected else tr("conn.disconnected")

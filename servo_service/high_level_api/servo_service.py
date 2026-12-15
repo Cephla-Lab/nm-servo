@@ -139,7 +139,7 @@ class ServoService:
 
         # Homing state: the flag, and the drive's reference mark when it was set
         self._homed_axes: Dict[AxisName, bool] = {axis: False for axis in AxisName}
-        self._homed_marks: Dict[AxisName, Tuple[int, int]] = {}
+        self._homed_marks: Dict[AxisName, Tuple[int, ...]] = {}
         # The homing run (Motor.homing_run) that homing_state() last marked homed
         self._homing_credited: Dict[AxisName, int] = {}
 
@@ -330,6 +330,20 @@ class ServoService:
                 DeprecationWarning,
                 stacklevel=2,
             )
+
+        if self.is_connected:
+            raise ConnectError(
+                f"Already connected to {self._port}: disconnect() first. A second "
+                "connect() would open the port again over the session that is running."
+            )
+        # What a connection that was lost left behind (the port closed itself):
+        # its objects, and above all its homed axes. A drive that was switched
+        # off meanwhile answers again as if nothing had happened.
+        if self._serial_port is not None or self._modbus_client is not None:
+            self.disconnect(halt=False)
+        self._homed_axes = {axis: False for axis in AxisName}
+        self._homed_marks = {}
+        self._homing_credited = {}
 
         logger.info(f"Connecting to servo system: {self._port} @ {self._baudrate}")
 
@@ -616,7 +630,11 @@ class ServoService:
         who = f"Axis {axis.value} (slave {config.slave_id})"
         planned = self._planned_writes(config)
 
-        enabled = decode_status_word(motor.read_status_word()) == DriveState.OPERATION_ENABLED
+        # With the power stage on (Operation Enabled, or holding in Quick Stop
+        # Active) the drive is written no set-up value
+        status_word = motor.read_status_word()
+        state = decode_status_word(status_word)
+        powered = state in (DriveState.OPERATION_ENABLED, DriveState.QUICK_STOP_ACTIVE)
 
         # The scaling first, before any write: 608Fh turns counts into
         # millimetres, and writing it rescales the position the drive reports
@@ -632,18 +650,30 @@ class ServoService:
             )
 
         written = []
+        left = []  # profile values that differ on an axis that is moving
+        at_rest: Optional[bool] = None
         setup_changed = False
         for register, value in planned:
             label = motor.register_label(register)
-            if enabled and register not in self._PROFILE_REGISTERS:
+            if powered:
                 on_drive = motor.read_register(register)
-                if on_drive != value:
+                if on_drive == value:
+                    continue
+                if register not in self._PROFILE_REGISTERS:
                     raise MotorStateError(
                         f"{who}: {label} is {on_drive} on the drive and {value} in the "
-                        f"configuration, and the drive is enabled. Only the motion profile "
-                        f"is written to an enabled drive: disable it, then connect again."
+                        f"configuration, and the drive's power stage is on ({state.value}). "
+                        f"Only the motion profile is written to such a drive: disable it, "
+                        f"then connect again."
                     )
-                continue
+                # The profile is safe to write to an axis that stands still. To
+                # one that is moving it is not: the move in flight would take
+                # the new speed and ramps at once.
+                if at_rest is None:
+                    at_rest = self._at_rest(motor)
+                if not at_rest:
+                    left.append(label)
+                    continue
             try:
                 if motor.ensure(register, value):
                     written.append(f"{label} = {value}")
@@ -666,11 +696,41 @@ class ServoService:
             self._clear_homed(axis, "its drive's set-up was changed")
 
         self._mark_connected(axis)
+        if left:
+            logger.warning(
+                f"{who}: the axis is moving, so its profile was left as it is ("
+                + ", ".join(left)
+                + "). The next move sets its own speed; the ramps are set the next "
+                "time the axis is set up at rest."
+            )
         if verbose:
             if written:
                 logger.info(f"{who}: wrote " + ", ".join(written))
             else:
                 logger.info(f"{who}: already set up, nothing written")
+
+    @staticmethod
+    def _at_rest(motor: Motor) -> bool:
+        """An enabled axis stands still: no speed, and its last move has ended"""
+        status = motor.get_status(fields=("state", "velocity"))
+        return status.velocity == 0 and status.is_target_reached
+
+    def _require_set_up(self, axis: AxisName) -> None:
+        """
+        Raise unless the axis was set up (or, with connect(initialize=False),
+        verified) on this connection
+
+        Selecting an axis sends nothing, so an axis that connect() was not
+        given may hold another configuration: factory polarity, no limit
+        inputs. Enabling or moving it is refused; stopping it and reading it
+        never are.
+        """
+        if axis not in self._connected_axes:
+            raise MotorStateError(
+                f"Axis {axis.value} was not set up on this connection: its drive may hold "
+                f"another configuration (polarity, limit inputs). connect() sets up the "
+                f"axes it is given; for one more, call initialize_motor_parameters(axis)."
+            )
 
     # ==================== Axis Access ====================
 
@@ -825,6 +885,7 @@ class ServoService:
 
         logger.info(f"Enabling axis {axis.value}")
         motor = self.get_motor(axis)
+        self._require_set_up(axis)
         motor.enable(reset_fault=reset_fault)
 
     def disable(self, axis: Optional[AxisName] = None) -> None:
@@ -896,9 +957,10 @@ class ServoService:
             axis = self._current_axis
 
         logger.info(f"Fault reset on axis {axis.value}")
-        motor = self.get_motor(axis)
-        self._clear_homed(axis, "its fault was reset")
-        motor.fault_reset()
+        # Homed is not cleared here: the reset looks at the drive first, and a
+        # fault it finds un-homes the axis like any fault that is seen. With
+        # nothing to reset, nothing is lost.
+        self.get_motor(axis).fault_reset()
 
     # ==================== Brake Control ====================
 
@@ -1173,6 +1235,7 @@ class ServoService:
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
+        self._require_set_up(axis)
 
         config = self.get_axis_config(axis)
 
@@ -1232,6 +1295,7 @@ class ServoService:
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
+        self._require_set_up(axis)
 
         config = self.get_axis_config(axis)
 
@@ -1285,6 +1349,7 @@ class ServoService:
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
+        self._require_set_up(axis)
 
         if velocity_mm_s == 0:
             self.stop(axis=axis, wait=False)
@@ -1349,6 +1414,7 @@ class ServoService:
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
+        self._require_set_up(axis)
 
         config = self.get_axis_config(axis)
 
@@ -1434,6 +1500,7 @@ class ServoService:
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
+        self._require_set_up(axis)
         active = self._active_home_switch_inputs(axis)
         if active:
             inputs = ", ".join(f"DI{n}" for n in active)

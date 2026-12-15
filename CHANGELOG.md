@@ -58,8 +58,16 @@ both: `servo_service.__version__`.
   `connect(overwrite_scaling=True)` restores the old behaviour.
 - A value the drive already holds is not written. Reconnecting to a rig that
   was left set up sends reads only.
-- An enabled drive is written nothing but the motion profile (6081h,
-  6083h-6085h). If another value differs, `connect()` raises `MotorStateError`.
+- A drive whose power stage is on (Operation Enabled, or holding in Quick
+  Stop Active) is written no set-up value: if one differs, `connect()` raises
+  `MotorStateError`. Its motion profile (6081h, 6083h-6085h) is written only
+  if the axis stands still; on an axis that is moving it is left as it is.
+- `connect()` on a service that is connected raises `ConnectError`. It used to
+  open the port a second time.
+- `enable`, `home`, `move_to`, `move_by`, `jog` and `set_home_position` raise
+  `MotorStateError` for an axis that was not set up on this connection.
+  `connect()` sets up the axes it is given; `initialize_motor_parameters(axis)`
+  adds one. Stopping and reading are never refused.
 - The default current axis is the first configured one (still Z4 for the
   default table).
 - Selecting an axis (`current_axis = ...`, `switch_axis()`) only selects. Both
@@ -95,10 +103,12 @@ both: `servo_service.__version__`.
   speed above the axis' `homing_velocity_high` raises `ValueError`, and
   `move_by` does not check the stroke. `require_homed=False` lifts both.
 - Homed is set by a blocking `home()` and by `set_home_position()`, as before.
-  It is now lost when the drive reports a fault, on `fault_reset()`, when a
-  request to the drive gets no reply at all (it may have been switched off),
-  when setting the axis up writes anything but the motion profile, and on
-  disconnect. It used to survive all but the last.
+  It is now lost when the drive reports a fault; when the drive is found no
+  longer enabled without having been disabled through the library (it was
+  switched off and on); when it leaves a whole request's worth of attempts in
+  a row unanswered; when setting the axis up writes anything but the motion
+  profile; and on disconnect or a new connect. It used to survive all but a
+  disconnect. `fault_reset()` with no fault present changes nothing.
 - New: `ServoService.is_homed(axis)`, which sends nothing.
 - GUI: Go and the presets are disabled until the axis is homed, and the jog
   speed is limited to the homing speed until then.
@@ -129,7 +139,8 @@ both: `servo_service.__version__`.
 ### Timing
 
 - New: `Timing`, a frozen dataclass of every wait the motor layer makes (state
-  changes, the set-point handshake, homing settle, stop, standstill, save,
+  changes, the set-point handshake, homing settle, a homing run too short to
+  be seen, stop, standstill, save,
   the move timeout's factor and margin, how long a wait rides out a silent
   bus). `ServoService(timing=Timing(stop_timeout=10.0))` sets them; the
   defaults are the values the library always used. The wait for one Modbus
@@ -171,6 +182,9 @@ both: `servo_service.__version__`.
   `Motor.poll_motion()` and `Motor.poll_homing()` are the same one layer down.
 - `home(wait=False)` can now end homed: the axis is marked homed when
   `homing_state()` first returns `DONE`.
+- A homing run that ends before anyone looks (the axis was already at its
+  switch) is seen to finish: `home()` used to wait out the whole homing
+  timeout, and a poller never saw it end.
 - `Motor.get_status(fields=("state", "position"))` reads only what is asked
   for; the fields left out are `None` in the result. The default reads
   everything, as before. (`MotorStatus.position`, `velocity`, `torque` and
@@ -227,10 +241,11 @@ both: `servo_service.__version__`.
 ### GUI
 
 - Stage window: an axis that misses two status reads in a row goes offline:
-  it leaves the poll, and Stop All and E-stop no longer wait for it. It is
-  asked every 2 s whether it is back, and is set up again when it answers
-  (also an axis that was absent at connect). Stop All and E-stop go to the
-  moving axes first. A status poll is one attempt, not three.
+  it leaves the poll and takes no commands. It is asked every 2 s whether it
+  is back, and is set up again when it answers (also an axis that was absent
+  at connect). Stop, Stop All, E-stop and the release of a jog are still sent
+  to it, after the axes that are online, and its Stop button stays enabled:
+  it may be moving. A status poll is one attempt, not three.
 - Main window: the axis last told to move stays the target of Stop until it
   has been seen at rest twice, whatever became of the command and whichever
   axis is selected. E-stop goes to every axis set up on the connection, the
