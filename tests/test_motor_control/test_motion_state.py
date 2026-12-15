@@ -1,0 +1,230 @@
+"""
+A caller that does not block asks how a move or a homing run is going:
+motion_state() and homing_state() apply the rules of the blocking waits, one
+poll at a time, and raise what the waits raise
+"""
+
+import dataclasses
+import itertools
+import time
+
+import pytest
+
+from servo_service import AxisName, HomingState, MotionState, ServoService
+from servo_service.motor_control import (
+    LimitSwitchError,
+    MotionInterruptedError,
+    MotorStateError,
+    MoveIncompleteError,
+)
+from servo_service.motor_control.registers import Registers as R
+from servo_service.rigs import TILTER_AXES, XYG321A_AXES
+from servo_service.simulation import SimulatedBus, install_bus, reset_buses
+
+Y2, T5 = AxisName.Y2, AxisName.T5
+FOLLOWING_ERROR = 0x8611
+
+_urls = itertools.count()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_buses():
+    yield
+    reset_buses()
+
+
+def poll_until(poll, wanted, timeout=10.0):
+    """Poll until `wanted` is returned; every state seen on the way"""
+    seen = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        state = poll()
+        if not seen or seen[-1] is not state:
+            seen.append(state)
+        if state is wanted:
+            return seen
+        time.sleep(0.005)
+    raise AssertionError(f"never {wanted}: saw {seen}")
+
+
+def record(bus, monkeypatch):
+    frames = []
+    handle_frame = bus.handle_frame
+
+    def recording(frame):
+        frames.append(bytes(frame))
+        return handle_frame(frame)
+
+    monkeypatch.setattr(bus, "handle_frame", recording)
+    return frames
+
+
+def test_idle_before_any_command(make_service):
+    service, _ = make_service()
+
+    assert service.motion_state(Y2) is MotionState.IDLE
+    assert service.homing_state(Y2) is HomingState.IDLE
+
+
+def test_non_blocking_move_reports_moving_then_done(make_service):
+    service, _ = make_service()
+    service.enable()
+    target = service.get_position() + 20.0
+
+    service.move_to(target, velocity_mm_s=10.0, wait=False)
+
+    assert service.motion_state(Y2) is MotionState.MOVING
+    assert poll_until(lambda: service.motion_state(Y2), MotionState.DONE) == [
+        MotionState.MOVING,
+        MotionState.DONE,
+    ]
+    assert service.get_position() == pytest.approx(target, abs=0.01)
+    assert service.motion_state(Y2) is MotionState.DONE  # until the next command
+
+
+def test_homing_state_ends_done_and_homed(make_service):
+    service, _ = make_service(homed=False)
+    service.enable()
+
+    service.home(wait=False)
+
+    assert not service.is_homed(Y2)
+    seen = poll_until(lambda: service.homing_state(Y2), HomingState.DONE)
+    assert seen[0] is HomingState.RUNNING and HomingState.SETTLING in seen
+    assert service.is_homed(Y2)  # was: only a blocking home() set it
+    service.move_to(30.0)
+    assert service.motion_state(Y2) is MotionState.DONE
+    assert service.homing_state(Y2) is HomingState.IDLE  # the move replaced the run
+
+
+def test_a_later_poll_does_not_home_the_axis_again(make_service):
+    service, bus = make_service(homed=False)
+    service.enable()
+    service.home(wait=False)
+    poll_until(lambda: service.homing_state(Y2), HomingState.DONE)
+
+    bus.inject_fault(2, FOLLOWING_ERROR)
+    assert not service.get_axis_status(Y2).is_homed
+
+    assert service.homing_state(Y2) is HomingState.DONE  # that run did end
+    assert not service.is_homed(Y2)  # and the fault since still counts
+
+
+def test_poll_raises_what_the_wait_raises():
+    # The far switch is at 110 mm; this service believes the stroke goes on to 120
+    url = f"sim://motion{next(_urls)}"
+    install_bus(url, SimulatedBus([XYG321A_AXES[Y2]], time_scale=20.0))
+    config = dataclasses.replace(XYG321A_AXES[Y2], stroke_max=120.0)
+    service = ServoService(port=url, axis_configs={Y2: config})
+    service.connect()
+    try:
+        service.enable()
+        service.move_to(118.0, velocity_mm_s=50.0, wait=False, require_homed=False)
+
+        with pytest.raises(LimitSwitchError):
+            poll_until(lambda: service.motion_state(Y2), MotionState.DONE)
+
+        assert service.motion_state(Y2) is MotionState.IDLE  # that move is over
+    finally:
+        service.disconnect(halt=False)
+
+
+def test_a_fault_ends_the_poll(make_service):
+    service, bus = make_service()
+    service.enable()
+    service.move_to(service.get_position() + 30.0, velocity_mm_s=5.0, wait=False)
+    assert service.motion_state(Y2) is MotionState.MOVING
+
+    bus.inject_fault(2, FOLLOWING_ERROR)
+
+    with pytest.raises(MotorStateError, match="8611"):
+        service.motion_state(Y2)
+    assert service.motion_state(Y2) is MotionState.IDLE
+
+
+def test_a_stop_ends_the_poll(make_service):
+    service, _ = make_service()
+    service.enable()
+    service.move_to(service.get_position() + 30.0, velocity_mm_s=5.0, wait=False)
+
+    service.stop()
+
+    with pytest.raises(MotionInterruptedError):
+        service.motion_state(Y2)
+    assert service.motion_state(Y2) is MotionState.IDLE
+
+
+def test_status_reads_only_what_was_asked(make_service, monkeypatch):
+    service, bus = make_service()
+    motor = service.get_motor(Y2)
+    frames = record(bus, monkeypatch)
+
+    state_only = motor.get_status(fields=("state",))
+    assert len(frames) == 2  # the status word and the error code
+    assert state_only.status_word is not None and state_only.error_code == 0
+    assert (state_only.position, state_only.velocity, state_only.torque) == (None, None, None)
+    assert state_only.operation_mode is None
+
+    del frames[:]
+    with_position = motor.get_status(fields=("state", "position"))
+    assert len(frames) == 3
+    assert with_position.position == motor.read_position()
+
+    del frames[:]
+    everything = motor.get_status()
+    assert len(frames) == 6  # as before
+    assert None not in dataclasses.astuple(everything)
+
+    with pytest.raises(ValueError, match="speed"):
+        motor.get_status(fields=("speed",))
+
+
+def test_stop_with_wait_on_the_tilter_waits_for_rest():
+    # 20 deg/s is 3.3 rpm: "below 10 rpm" called that at rest
+    url = f"sim://motion{next(_urls)}"
+    install_bus(url, SimulatedBus([TILTER_AXES[T5]], time_scale=1.0))
+    service = ServoService(port=url, axis_configs=TILTER_AXES)
+    service.connect()
+    try:
+        service.set_home_position()
+        service.move_to(-60.0, velocity_mm_s=20.0, wait=False)
+        time.sleep(0.5)
+
+        service.stop(wait=True)
+
+        first = service.get_motor(T5).read_position()
+        time.sleep(0.1)
+        assert service.get_motor(T5).read_position() == first
+    finally:
+        service.disconnect(halt=False)
+
+
+def test_arrival_tolerance_is_the_axis_own():
+    url = f"sim://motion{next(_urls)}"
+    bus = install_bus(url, SimulatedBus([XYG321A_AXES[Y2]], time_scale=20.0))
+    strict = dataclasses.replace(XYG321A_AXES[Y2], arrival_tolerance=0.001)  # 13 counts
+    service = ServoService(port=url, axis_configs={Y2: strict})
+    service.connect()
+    try:
+        service.enable()
+        target = strict.mm_to_pulses(60.0)
+        # The drive says it arrived, 50 counts (4 um) away
+        bus.drive(2).read_overrides[R.POSITION_ACTUAL_VALUE.address] = (target + 50) >> 16
+        bus.drive(2).read_overrides[R.POSITION_ACTUAL_VALUE.address + 1] = (target + 50) & 0xFFFF
+
+        with pytest.raises(MoveIncompleteError):
+            service.move_to(60.0, require_homed=False)  # the default allows 1000 counts
+    finally:
+        service.disconnect(halt=False)
+
+
+def test_the_default_arrival_tolerance_is_unchanged(make_service):
+    service, bus = make_service()
+    service.enable()
+    config = service.get_axis_config(Y2)
+    assert config.arrival_tolerance is None
+    target = config.mm_to_pulses(60.0)
+    bus.drive(2).read_overrides[R.POSITION_ACTUAL_VALUE.address] = (target + 50) >> 16
+    bus.drive(2).read_overrides[R.POSITION_ACTUAL_VALUE.address + 1] = (target + 50) & 0xFFFF
+
+    service.move_to(60.0)  # 50 counts is inside max(20 x window, 1000)

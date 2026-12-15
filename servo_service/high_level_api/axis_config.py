@@ -89,6 +89,13 @@ class AxisConfig:
     max_payload_vertical: Optional[float] = None
     """Maximum vertical payload (kg)"""
 
+    arrival_tolerance: Optional[float] = None
+    """
+    How far from its target an absolute move may end, axis units. Farther, and
+    the move raises MoveIncompleteError although the drive called it done.
+    None: 20 times the drive's position window, and at least 1000 counts.
+    """
+
     position_window: Optional[float] = None
     """
     6067h, axis units: the drive reports "target reached" within this distance

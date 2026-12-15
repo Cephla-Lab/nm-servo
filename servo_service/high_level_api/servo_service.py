@@ -16,6 +16,8 @@ from ..motor_control import (
     DOFunction,
     DriveState,
     HomingMethod,
+    HomingState,
+    MotionState,
     Motor,
     MotorError,
     MotorStateError,
@@ -138,6 +140,8 @@ class ServoService:
         # Homing state: the flag, and the drive's reference mark when it was set
         self._homed_axes: Dict[AxisName, bool] = {axis: False for axis in AxisName}
         self._homed_marks: Dict[AxisName, Tuple[int, int]] = {}
+        # The homing run (Motor.homing_run) that homing_state() last marked homed
+        self._homing_credited: Dict[AxisName, int] = {}
 
         # What set_velocity() last set; an axis not in here uses its configured default
         self._default_speeds: Dict[AxisName, float] = {}
@@ -445,6 +449,7 @@ class ServoService:
             # Reset homing state
             self._homed_axes = {axis: False for axis in AxisName}
             self._homed_marks = {}
+            self._homing_credited = {}
 
     def _halt_enabled_axes(self) -> None:
         """Halt every axis that has answered and is enabled. Never raises (an interrupt aside)."""
@@ -630,6 +635,12 @@ class ServoService:
         if config.has_brake:
             # Not a register: how long enable() waits for the brake to release
             motor.set_brake_release_delay(config.brake_release_delay_ms)
+        # Not a register either: how far from its target a move may end
+        motor.arrival_tolerance = (
+            None
+            if config.arrival_tolerance is None
+            else max(1, config.mm_to_pulses(config.arrival_tolerance))
+        )
 
         if setup_changed:
             # Scaling, polarity or a limit may be among them: the frame moved
@@ -718,16 +729,16 @@ class ServoService:
             axis=axis,
             connected=True,
             state=status.state,
-            position_mm=config.pulses_to_mm(status.position),
-            velocity_mm_s=config.rpm_to_mm_s(status.velocity),
+            position_mm=config.pulses_to_mm(status.position or 0),
+            velocity_mm_s=config.rpm_to_mm_s(status.velocity or 0),
             is_enabled=status.state == DriveState.OPERATION_ENABLED,
             is_fault=status.is_fault,
             is_homed=self.is_homed(axis),  # after the read: a fault it showed counts
             is_target_reached=status.is_target_reached,
             error_code=status.error_code,
             status_word=status.status_word,
-            torque=status.torque,
-            operation_mode=status.operation_mode,
+            torque=status.torque or 0,
+            operation_mode=status.operation_mode or 0,
         )
 
     def get_all_axis_status(self) -> Dict[AxisName, AxisStatus]:
@@ -1006,6 +1017,60 @@ class ServoService:
         if self._homed_axes.get(axis, False):
             logger.warning(f"Axis {axis.value} is no longer homed: {why}")
         self._homed_axes[axis] = False
+
+    # ==================== Without Waiting ====================
+
+    def motion_state(self, axis: Optional[AxisName] = None) -> MotionState:
+        """
+        How the axis' last move stands, for a caller that started it with
+        wait=False: one poll, applying the rules a blocking move applies
+
+        It does not time out. The caller owns the deadline, and calls stop()
+        when it runs out.
+
+        Args:
+            axis: axis name
+
+        Returns:
+            MotionState.IDLE (no move under way), MOVING, or DONE
+
+        Raises:
+            What a blocking move raises when it ends badly: MotorStateError on
+            a fault, LimitSwitchError, MoveIncompleteError,
+            MotionInterruptedError after a stop. The move is then over, and
+            the next call returns IDLE.
+        """
+        if axis is None:
+            axis = self._current_axis
+        return self.get_motor(axis).poll_motion()
+
+    def homing_state(self, axis: Optional[AxisName] = None) -> HomingState:
+        """
+        How the axis' last homing run stands, for a caller that started it
+        with home(wait=False): one poll, applying the rules a blocking home()
+        applies. When it first returns DONE the axis is homed.
+
+        Args:
+            axis: axis name
+
+        Returns:
+            HomingState.IDLE (no run under way), RUNNING, SETTLING, or DONE
+
+        Raises:
+            What a blocking home() raises when it ends badly: MotorStateError
+            on a fault or a homing error, MotionInterruptedError after a stop.
+            The run is then over, and the next call returns IDLE.
+        """
+        if axis is None:
+            axis = self._current_axis
+        motor = self.get_motor(axis)
+        state = motor.poll_homing()
+        # Homed once per run: a later poll of the same finished run must not
+        # give the flag back after a fault took it away
+        if state is HomingState.DONE and self._homing_credited.get(axis) != motor.homing_run:
+            self._homing_credited[axis] = motor.homing_run
+            self._mark_homed(axis)
+        return state
 
     # ==================== Motion Control ====================
 

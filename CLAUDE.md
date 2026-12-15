@@ -76,6 +76,10 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
   run. Homed is lost on a fault, a fault reset, a request that got no reply, a
   set-up that changed the drive, and disconnect (`ServoService.is_homed`).
 - 32-bit registers are big-endian on this drive (high word at the lower address).
+- A blocking wait and a polling caller share one set of rules: `Motor._poll_move` /
+  `_poll_homing` look at a run once (`motor_control/tracking.py` holds the run's state),
+  the blocking waits loop around them, and `ServoService.motion_state` /
+  `homing_state` expose them. Change a completion rule there, never in one path only.
 - Every error raised on purpose is a `ServoError` (`servo_service/errors.py`): `MotorError`,
   `ModbusError` and `SerialCommError` derive from it. Raise `ServoValueError` for a refused
   argument, never a bare `ValueError` (it is still a `ValueError` for older callers).

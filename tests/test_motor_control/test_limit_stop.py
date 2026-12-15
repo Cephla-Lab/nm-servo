@@ -60,18 +60,19 @@ def test_limit_stop_waits_for_standstill() -> None:
     """A set-point sent during the limit reaction is ignored (Y2), so raise once still"""
     regs = registers(ON_LIMIT, ABSOLUTE, 50000, 31000, error=0x8614)
     m = motor(regs)
-    speeds = [120, 40, 5, 0, 0]
+    # Still decelerating: each read is more than the position window (10) further on
+    positions = [31000, 31400, 31600, 31650]
     reads = m._client.read_register_32bit.side_effect
 
     def read32(slave: int, address: int, signed: bool = False) -> int:
-        if address == R.VELOCITY_ACTUAL_VALUE.address:
-            return speeds.pop(0) if speeds else 0
+        if address == R.POSITION_ACTUAL_VALUE.address:
+            return positions.pop(0) if positions else 31660
         return reads(slave, address, signed)
 
     m._client.read_register_32bit.side_effect = read32
-    with pytest.raises(LimitSwitchError):
+    with pytest.raises(LimitSwitchError, match="31660"):  # where it came to rest
         m._wait_for_motion_complete(timeout=30, token=m._stop_seq)
-    assert speeds == []  # waited through the deceleration
+    assert positions == []  # waited through the deceleration
 
 
 def test_move_ending_on_a_limit_input_is_an_error() -> None:

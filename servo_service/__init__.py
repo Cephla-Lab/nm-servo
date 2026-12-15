@@ -30,7 +30,16 @@ Usage example:
 from .errors import ConnectError, ServoError, ServoValueError
 from .high_level_api import AxisConfig, AxisName, AxisStatus, ServoService, get_axis_config
 from .modbus_rtu import ModbusClient, ModbusError
-from .motor_control import DriveState, HomingMethod, Motor, MotorError, MotorStatus, OperationMode
+from .motor_control import (
+    DriveState,
+    HomingMethod,
+    HomingState,
+    MotionState,
+    Motor,
+    MotorError,
+    MotorStatus,
+    OperationMode,
+)
 from .serial_comm import PortInfo, PortScanner, SerialCommError, SerialPort
 from .timing import Timing
 
@@ -58,6 +67,8 @@ __all__ = [
     "DriveState",
     "OperationMode",
     "HomingMethod",
+    "MotionState",
+    "HomingState",
     # Modbus
     "ModbusClient",
     "ModbusError",

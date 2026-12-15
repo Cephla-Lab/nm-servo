@@ -160,3 +160,28 @@ both: `servo_service.__version__`.
   catch them.
 - `modbus_rtu.TimeoutError`, which shadowed the builtin, is now
   `ModbusTimeoutError`. The old name still resolves but is no longer exported.
+
+### Without waiting
+
+- New: `ServoService.motion_state(axis)` and `homing_state(axis)`, for a
+  caller that starts a move or a homing run with `wait=False` and polls. Each
+  call is one look at the drive under the rules the blocking calls apply, and
+  raises what they raise (a fault, a limit switch, a move that ended away from
+  its target, a stop). They do not time out: the caller owns the deadline.
+  `Motor.poll_motion()` and `Motor.poll_homing()` are the same one layer down.
+- `home(wait=False)` can now end homed: the axis is marked homed when
+  `homing_state()` first returns `DONE`.
+- `Motor.get_status(fields=("state", "position"))` reads only what is asked
+  for; the fields left out are `None` in the result. The default reads
+  everything, as before. (`MotorStatus.position`, `velocity`, `torque` and
+  `operation_mode` are therefore typed `Optional[int]`.)
+- New field `AxisConfig.arrival_tolerance` (axis units): how far from its
+  target an absolute move may end before it raises `MoveIncompleteError`.
+  Default as before: 20 times the drive's position window, at least 1000
+  counts.
+- One definition of "at rest": the position stays within the drive's position
+  window (6067h) for `Timing.homing_settle_time` (0.3 s). `stop(wait=True)`
+  and the standstill wait after a limit switch use it, in place of "below
+  10 rpm" and "below 1 rpm twice". On the tilt motor, which never reaches
+  10 rpm, `stop(wait=True)` used to return while the axis was still moving.
+  A `stop(wait=True)` therefore takes about 0.3 s longer than before.

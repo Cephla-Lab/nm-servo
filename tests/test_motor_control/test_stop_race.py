@@ -185,17 +185,18 @@ def test_a_move_started_while_a_stop_waits_for_rest_is_left_alone(make_service, 
     p0 = service.get_position()
     service.jog(20.0)
     time.sleep(0.2)
-    read_velocity = motor.read_velocity
+    read_position = motor.read_position
     started = []
 
     def reading():
-        # The stop's first look at the velocity: a new move begins right then
+        # The stop's first look at the position, as it waits for rest: a new
+        # move begins right then
         if not started:
             started.append(Call(lambda: service.move_to(p0 + 30, velocity_mm_s=5, wait=False)))
             started[0].join()
-        return read_velocity()
+        return read_position()
 
-    monkeypatch.setattr(motor, "read_velocity", reading)
+    monkeypatch.setattr(motor, "read_position", reading)
 
     motor.stop(wait=True, timeout=0.5)
     time.sleep(1.0)
