@@ -5,5 +5,4 @@ per-file-ignores =
     __init__.py: F401
     # UI strings
     servo_gui/i18n.py: E501
-# Hardware scripts are one-off tools; they are formatted but not linted
-exclude = .git, __pycache__, build, dist, .venv, venv, tests/integration
+exclude = .git, __pycache__, build, dist, .venv, venv

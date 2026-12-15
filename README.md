@@ -139,16 +139,20 @@ the low end of the stroke, and 607Eh polarity is not applied
 pytest                       # unit tests, no hardware needed
 ```
 
-`tests/integration/` holds **hardware scripts**: they open a serial port and
-move motors, so pytest never collects them. Run them one at a time, directly,
-with the stage clear, e.g. `python tests/integration/test_z4_motion.py`. Most
-have a hard-coded `PORT` near the top.
+Nothing under `tests/` touches hardware. On a rig:
+
+- `examples/move_axis.py` moves one axis: `--port COM11 --axis Z4 --position 30`.
+- `bench/` holds read-only checks (no write, no enable, no motion), each taking
+  `--port` and `--axis`: `reply_time.py` (Modbus reply time), `limit_switches.py`
+  (input configuration and levels; `--watch 30` prints every change while you
+  press the switches), `alarm_history.py` (the drive's last alarms) and
+  `monitor.py` (prints the axis' state as it changes).
 
 Lint and format:
 
 ```bash
 black . && isort .
-flake8 servo_service servo_gui tests
+flake8 servo_service servo_gui tests bench
 mypy servo_service servo_gui
 ```
 

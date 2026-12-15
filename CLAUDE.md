@@ -24,13 +24,15 @@ python -m servo_gui.stage              # 3-axis stage window (X1, Y2, Z3 at once
 python -m servo_gui.tilt               # T5 tilt bring-up window (STM2851 stepper); --simulate for sim://
 pytest                                 # unit tests; never touches hardware
 black . && isort .                     # format
-flake8 servo_service servo_gui tests  # lint
+flake8 servo_service servo_gui tests bench  # lint
 mypy servo_service servo_gui           # type check
 ```
 
-`tests/integration/` contains **hardware scripts** that open a serial port and
-move motors. pytest ignores them (`tests/conftest.py`). Never run one unless the
-user asks for it and has confirmed the stage is clear.
+`bench/` holds scripts a person runs at a rig. They are **read-only** (no write,
+no enable, no motion; a test checks it) and need `--port` and `--axis`:
+`reply_time.py`, `limit_switches.py`, `alarm_history.py`, `monitor.py`. Never run
+one on a real port unless the user asks for it. The scripts that moved motors
+(`tests/integration/`) were deleted; git has them.
 
 `tools/set_encoder_resolution.py --port COM11 --axis X1` saves a drive's 608Fh
 (encoder resolution) to its flash, with a power cycle before and after so the
@@ -386,20 +388,6 @@ HALT = 0x010F              # Enable + Halt bit
 | Read-back does not match after writing parameter | 32-bit byte order error | Write using big endian |
 | Motor does not move but status is correct | Hardware not powered or encoder not configured | Check main power and encoder |
 
-### 7. Test Script Locations
-
-```
-tests/integration/
-├── test_l4_001_pp_mode.py   # PP mode position motion test
-└── test_l4_002_pv_mode.py   # PV mode velocity motion test
-```
-
-Run tests:
-```bash
-python3 tests/integration/test_l4_001_pp_mode.py --auto
-python3 tests/integration/test_l4_002_pv_mode.py --auto
-```
-
 ### 8. DI (Digital Input) Configuration Experience
 
 #### Important Register Addresses
@@ -469,30 +457,6 @@ at_negative_limit = not di2  # DI2=0 means at negative limit
 at_positive_limit = not di3  # DI3=0 means at positive limit
 ```
 
-### 9. Test Script Locations (Updated)
-
-```
-tests/integration/
-├── test_l4_001_pp_mode.py          # PP mode position motion test
-├── test_l4_002_pv_mode.py          # PV mode velocity motion test
-├── test_l4_003_homing.py           # Homing operation test
-├── test_max_average_speed.py       # Maximum average speed test
-├── test_gui_comprehensive.py       # Comprehensive GUI test
-├── test_motor_initialization.py    # Motor parameter initialization test
-├── diagnose_limit_switches.py      # Limit switch diagnostics
-└── detect_limit_switch_wiring.py   # Limit switch wiring detection
-```
-
-#### Motor Parameter Initialization Test Usage
-
-```bash
-# Initialize and verify Z axis parameters
-python3 tests/integration/test_motor_initialization.py --axis Z
-
-# Verify parameters only (do not perform initialization)
-python3 tests/integration/test_motor_initialization.py --axis Z --verify-only
-```
-
 ### 10. Homing Notes
 
 #### CiA402 Digital Input Register (60FDh)
@@ -560,12 +524,6 @@ Measured on Y2, Z3 and X1 (2026-10-12): status bit 12 (homing attained) comes on
   - Deceleration distance = 41.67mm
   - Total = 83.3mm
 - The current motion is a triangular velocity profile (no constant-speed segment)
-
-#### Test Script
-
-```bash
-python3 tests/integration/test_max_average_speed.py
-```
 
 ## Project Update History
 

@@ -13,11 +13,6 @@ from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control import Motor
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
-# tests/integration/ holds hardware scripts that open a serial port and move
-# motors. They are run directly, e.g. `python tests/integration/test_z4_motion.py`,
-# and must never be picked up by a plain `pytest` run.
-collect_ignore = ["integration"]
-
 _urls = itertools.count()
 
 
