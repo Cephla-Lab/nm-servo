@@ -85,8 +85,8 @@ class ServoService:
             baudrate: baud rate
             axis_configs: dictionary of axis configurations (defaults to the XYG321-A configuration)
             timeout: how long one request attempt waits for the reply (seconds).
-                It is also the longest a stop waits behind a request to an
-                axis that does not answer.
+                It is also the longest each of a stop's two requests waits
+                behind a request to an axis that does not answer.
             retries: number of retries
         """
         self._port = port
@@ -367,45 +367,53 @@ class ServoService:
         left enabled, halted and holding position, which is what a vertical
         axis without a brake needs.
 
-        Never raises because of the halt: an axis that does not answer, or a
-        port that is gone, is logged and the port is closed all the same.
+        Only axes that have answered on this connection are halted. One that
+        never answered was never commanded (five axes are configured by
+        default, and an instrument has one or three of them).
+
+        Never raises because of the halt: an axis that has stopped answering,
+        or a port that is gone, is logged and the port is closed all the same.
+        The port is also closed if the halt is interrupted (Ctrl-C).
 
         Args:
             halt: halt the enabled axes first. False sends nothing at all.
         """
         logger.info("Disconnecting from the servo system")
 
-        if halt:
-            self._halt_enabled_axes()
+        try:
+            if halt:
+                self._halt_enabled_axes()
+        finally:
+            self._motors.clear()
 
-        self._motors.clear()
+            if self._modbus_client is not None:
+                self._modbus_client.disconnect()
+                self._modbus_client = None
 
-        if self._modbus_client is not None:
-            self._modbus_client.disconnect()
-            self._modbus_client = None
+            if self._serial_port is not None:
+                self._serial_port.close()
+                self._serial_port = None
 
-        if self._serial_port is not None:
-            self._serial_port.close()
-            self._serial_port = None
-
-        # Reset homing state
-        self._homed_axes = {axis: False for axis in AxisName}
+            # Reset homing state
+            self._homed_axes = {axis: False for axis in AxisName}
 
     def _halt_enabled_axes(self) -> None:
-        """Halt every axis that is enabled, one attempt per request. Never raises."""
+        """Halt every axis that has answered and is enabled. Never raises (an interrupt aside)."""
         client = self._modbus_client
         if client is None or not client.is_connected:
             return
-        for axis, motor in list(self._motors.items()):
+        answered = [(axis, motor) for axis, motor in self._motors.items() if motor.has_answered]
+        # First, without touching the bus: commands under way on other threads
+        # give up, so that none of them holds an axis' command lock for long
+        for _, motor in answered:
+            motor.request_stop()
+        for axis, motor in answered:
             try:
-                # One attempt: an axis that is not there costs one timeout, not
-                # every retry. stop() writes nothing unless the drive is enabled.
-                with client.attempts(1):
-                    motor.stop(wait=False)
+                # With the usual retries: this Halt is the last chance to stop
+                # the axis. stop() writes nothing unless the drive is enabled.
+                motor.stop(wait=False)
             except Exception as e:
                 logger.error(f"Axis {axis.value} could not be halted before disconnecting: {e}")
-
-    # ==================== Motor Parameter Initialization ====================
 
     def initialize_motor_parameters(
         self,
@@ -954,6 +962,9 @@ class ServoService:
         if axis is None:
             axis = self._current_axis
 
+        motor = self.get_motor(axis)
+        token = motor.stop_token()  # before any request: a stop from here on cancels this
+
         config = self.get_axis_config(axis)
 
         # Check position validity
@@ -972,8 +983,9 @@ class ServoService:
 
         logger.info(f"Axis {axis.value} moving to {position_mm}mm")
 
-        motor = self.get_motor(axis)
-        motor.move_absolute(position_pulses, velocity_pulses, wait=wait, timeout=timeout)
+        motor.move_absolute(
+            position_pulses, velocity_pulses, wait=wait, timeout=timeout, token=token
+        )
 
     def move_by(
         self,
@@ -996,6 +1008,9 @@ class ServoService:
         if axis is None:
             axis = self._current_axis
 
+        motor = self.get_motor(axis)
+        token = motor.stop_token()  # before any request: a stop from here on cancels this
+
         config = self.get_axis_config(axis)
 
         # Check target position validity
@@ -1017,8 +1032,9 @@ class ServoService:
 
         logger.info(f"Axis {axis.value} relative move {distance_mm}mm")
 
-        motor = self.get_motor(axis)
-        motor.move_relative(distance_pulses, velocity_pulses, wait=wait, timeout=timeout)
+        motor.move_relative(
+            distance_pulses, velocity_pulses, wait=wait, timeout=timeout, token=token
+        )
 
     def jog(
         self,
@@ -1040,6 +1056,9 @@ class ServoService:
         if axis is None:
             axis = self._current_axis
 
+        motor = self.get_motor(axis)
+        token = motor.stop_token()  # before any request: a stop from here on cancels this
+
         if velocity_mm_s == 0:
             self.stop(axis=axis, wait=False)
             return
@@ -1055,11 +1074,11 @@ class ServoService:
 
         logger.info(f"Axis {axis.value} jog: {velocity_mm_s}mm/s toward {target_mm}mm")
 
-        motor = self.get_motor(axis)
         motor.move_absolute(
             config.mm_to_pulses(target_mm),
             config.velocity_mm_to_pulses(speed_mm_s),
             wait=False,
+            token=token,
         )
 
     def stop(self, axis: Optional[AxisName] = None, wait: bool = True) -> None:
@@ -1097,6 +1116,9 @@ class ServoService:
         if axis is None:
             axis = self._current_axis
 
+        motor = self.get_motor(axis)
+        token = motor.stop_token()  # before any request: a stop from here on cancels this
+
         config = self.get_axis_config(axis)
 
         # If no homing method is specified, use the default from the configuration.
@@ -1111,7 +1133,6 @@ class ServoService:
             method = HomingMethod(config.homing_method)
 
         # Set homing speeds
-        motor = self.get_motor(axis)
         motor.set_homing_speeds(
             high_speed=config.velocity_mm_to_pulses(config.homing_velocity_high),
             low_speed=config.velocity_mm_to_pulses(config.homing_velocity_low),
@@ -1120,7 +1141,7 @@ class ServoService:
 
         logger.info(f"Axis {axis.value} performing homing (method: {method})")
         # Wait as long as the drive's own homing timeout (2005h:1Ch), plus margin
-        motor.home(method=method, wait=wait, timeout=config.homing_timeout / 1000 + 5)
+        motor.home(method=method, wait=wait, timeout=config.homing_timeout / 1000 + 5, token=token)
 
         if wait:
             self._homed_axes[axis] = True
@@ -1158,6 +1179,7 @@ class ServoService:
             axis = self._current_axis
 
         motor = self.get_motor(axis)
+        token = motor.stop_token()  # before any request: a stop from here on cancels this
         active = self._active_home_switch_inputs(axis)
         if active:
             inputs = ", ".join(f"DI{n}" for n in active)
@@ -1170,7 +1192,7 @@ class ServoService:
         if offset != 0:
             raise MotorError(f"Home offset 607Ch reads {offset} after writing 0")
         motor.set_homing_method(HomingMethod.CURRENT_POSITION_AS_HOME)
-        motor.home(wait=True)
+        motor.home(wait=True, token=token)
 
         self._homed_axes[axis] = True
         logger.info(f"Axis {axis.value} current position set as origin")

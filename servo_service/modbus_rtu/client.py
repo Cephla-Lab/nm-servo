@@ -7,8 +7,9 @@ Provides Modbus RTU master communication functionality.
 import logging
 import threading
 import time
+from collections import deque
 from contextlib import contextmanager
-from typing import Iterator, List, Optional
+from typing import Deque, Iterator, List, Optional
 
 from ..serial_comm import ReadTimeoutError, SerialPort
 from .exceptions import (
@@ -35,35 +36,48 @@ class _BusLock:
     """
     The bus, for one request attempt at a time
 
-    Every axis shares it. An urgent caller (a stop) goes before every caller
-    that is already queued: a normal caller waits while the bus is in use or
-    any urgent caller is waiting, an urgent caller only while it is in use.
+    Every axis shares it. On release it is handed straight to the caller that
+    has waited longest, urgent callers (stops) before all others. A thread
+    that gives the bus up and asks for it again at once therefore goes to the
+    back of the queue: without the hand-over it would win the race for its
+    own release every time, and a thread making back-to-back requests would
+    keep everyone else, a stop included, waiting for as long as it went on.
     Not reentrant.
     """
 
     def __init__(self) -> None:
-        self._condition = threading.Condition()
+        self._mutex = threading.Lock()
         self._held = False
-        self._urgent_waiting = 0
+        self._urgent: Deque[threading.Event] = deque()
+        self._normal: Deque[threading.Event] = deque()
 
     def acquire(self, urgent: bool = False) -> None:
-        with self._condition:
-            if urgent:
-                self._urgent_waiting += 1
-                try:
-                    while self._held:
-                        self._condition.wait()
-                finally:
-                    self._urgent_waiting -= 1
-            else:
-                while self._held or self._urgent_waiting:
-                    self._condition.wait()
-            self._held = True
+        with self._mutex:
+            if not self._held:  # then nobody is queued either: release() hands over
+                self._held = True
+                return
+            turn = threading.Event()
+            (self._urgent if urgent else self._normal).append(turn)
+        try:
+            turn.wait()
+        except BaseException:
+            # Interrupted while queued (Ctrl-C): leave the queue, or pass on the
+            # bus if it was handed over in the meantime, so that it is not lost
+            with self._mutex:
+                queue = self._urgent if urgent else self._normal
+                if turn in queue:
+                    queue.remove(turn)
+                    raise
+            self.release()
+            raise
 
     def release(self) -> None:
-        with self._condition:
-            self._held = False
-            self._condition.notify_all()
+        with self._mutex:
+            queue = self._urgent or self._normal
+            if queue:
+                queue.popleft().set()  # handed over: the bus stays held
+            else:
+                self._held = False
 
 
 class ModbusClient:
@@ -74,9 +88,10 @@ class ModbusClient:
     """
 
     # Default configuration
-    # One attempt waits this long for the reply. It is also the longest an
-    # urgent request (a stop) waits behind a request to an axis that does not
-    # answer, so it is kept short; the drives reply within a few milliseconds.
+    # One attempt waits this long for the reply. It is also the longest one
+    # urgent request waits behind a request to an axis that does not answer (a
+    # stop makes two: it reads the state, then writes the Halt), so it is kept
+    # short; the drives reply within a few milliseconds.
     DEFAULT_TIMEOUT = 0.1  # 100ms
     DEFAULT_RETRIES = 2
     # Silence between two frames: 1.75 ms above 19200 baud (Modbus over serial
@@ -218,14 +233,18 @@ class ModbusClient:
         Raises:
             ModbusError: Communication error
         """
-        if not self.is_connected:
-            raise ModbusError("Not connected to slave")
+        # Nothing touches the port before the bus is ours. Even is_connected
+        # waits for the port's own lock, which another thread's attempt holds
+        # while it reads: an urgent request has to be in the queue by the time
+        # that attempt ends, not still waiting to ask.
         urgent = getattr(self._local, "urgent", False)
 
         # Broadcast requests do not require a response
         if request.is_broadcast:
             self._bus.acquire(urgent)
             try:
+                if not self.is_connected:
+                    raise ModbusError("Not connected to slave")
                 self._wait_frame_interval()
                 self._send_frame(request.to_bytes())
             finally:

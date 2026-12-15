@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-from ..modbus_rtu import ModbusClient, NoResponseError
+from ..modbus_rtu import ModbusClient, ModbusError, NoResponseError
 from .profile import profile_duration
 from .registers import (
     ControlWordBits,
@@ -106,6 +106,10 @@ class Motor:
     # its own profile, plus this margin (seconds)
     MOTION_TIMEOUT_FACTOR = 1.5
     MOTION_TIMEOUT_MARGIN = 5.0
+    # A wait for a move or for homing rides out a bus that stops answering for
+    # up to this long (seconds): the drive runs its profile on its own, and a
+    # few lost replies say nothing about the move
+    WAIT_OUTAGE_LIMIT = 2.0
     DEFAULT_POLL_INTERVAL = 0.01  # Polling interval (seconds)
     SET_POINT_TIMEOUT = 0.5  # Each step of the PP set-point handshake (seconds)
     HOMING_SETTLE_TIME = 0.3  # After homing: position within 6067h for this long (seconds)
@@ -145,6 +149,8 @@ class Motor:
         # Counts motion commands (set-points, homing runs); see stop()
         self._command_seq = 0
         self._seq_lock = threading.Lock()
+        self._saving = False  # save_parameters() is waiting for the drive's flash
+        self._answered = False  # the drive has answered a status read
         self._brake_release_delay_ms = 0  # Brake release delay (ms)
 
     @property
@@ -166,7 +172,18 @@ class Motor:
         Returns:
             Status word value
         """
-        return self._client.read_register(self._slave_id, Registers.STATUS_WORD.address)
+        status_word = self._client.read_register(self._slave_id, Registers.STATUS_WORD.address)
+        self._answered = True
+        return status_word
+
+    @property
+    def has_answered(self) -> bool:
+        """
+        Whether the drive has answered a status read on this connection. Every
+        command begins with one, so an axis that never answered was never
+        commanded.
+        """
+        return self._answered
 
     def read_control_word(self) -> int:
         """
@@ -297,6 +314,10 @@ class Motor:
             timeout = self._state_timeout
 
         with self._command_lock:
+            if self._saving:
+                raise MotorStateError(
+                    "Parameters are being saved to the drive's flash; enable when the save is over"
+                )
             current_state = self.get_state()
             logger.info(f"Enabling motor (current state: {current_state.value})")
 
@@ -319,12 +340,13 @@ class Motor:
                 self.write_control_word(control_word)
                 time.sleep(0.01)
 
-            # Wait until the target state is reached
-            self._wait_for_state(DriveState.OPERATION_ENABLED, timeout)
-            logger.info("Motor enabled successfully")
+        # The command lock is held for control-word writes only, never while
+        # waiting for the drive: a stop or quick stop must not queue behind a
+        # wait. So: wait until the target state is reached,
+        self._wait_for_state(DriveState.OPERATION_ENABLED, timeout)
+        logger.info("Motor enabled successfully")
 
-        # Wait for the brake to release (if a brake release delay is configured).
-        # Outside the command lock: a stop must not queue behind this sleep.
+        # and for the brake to release (if a brake release delay is configured)
         if hasattr(self, "_brake_release_delay_ms") and self._brake_release_delay_ms > 0:
             delay_s = self._brake_release_delay_ms / 1000.0
             logger.info(f"Waiting for brake release ({self._brake_release_delay_ms}ms)...")
@@ -342,6 +364,9 @@ class Motor:
         if timeout is None:
             timeout = self._state_timeout
 
+        # A command under way on another thread gives up, as for a stop: the
+        # control words it has yet to write would enable the drive again
+        self.request_stop()
         with self._command_lock:
             current_state = self.get_state()
             logger.info(f"Disabling motor (current state: {current_state.value})")
@@ -350,10 +375,12 @@ class Motor:
                 logger.info("Motor is already disabled")
                 return
 
-            if current_state == DriveState.OPERATION_ENABLED:
-                self.write_control_word(ControlWordBits.CMD_DISABLE_OPERATION)
-                self._wait_for_state(DriveState.SWITCHED_ON, timeout)
-                logger.info("Motor disabled successfully")
+            if current_state != DriveState.OPERATION_ENABLED:
+                return
+            self.write_control_word(ControlWordBits.CMD_DISABLE_OPERATION)
+
+        self._wait_for_state(DriveState.SWITCHED_ON, timeout)
+        logger.info("Motor disabled successfully")
 
     def quick_stop(self) -> None:
         """
@@ -377,6 +404,17 @@ class Motor:
         the drive by itself.
         """
         self._count_stop()
+
+    def stop_token(self) -> int:
+        """
+        The stop count as it is now. A caller that prepares a command with
+        requests of its own (reads the position, writes homing speeds) reads
+        this first and passes it as token= to the move or homing call: a stop
+        requested from then on cancels the command, also during the
+        preparation. Without it, a stop that arrives during the preparation
+        halts an idle axis and the command then starts.
+        """
+        return self._stop_seq
 
     def _count_stop(self) -> int:
         """Count one stop request; returns the new count"""
@@ -437,9 +475,9 @@ class Motor:
             time.sleep(0.05)
             self.write_control_word(current_cw & ~ControlWordBits.FAULT_RESET)
 
-            # Wait to leave the fault state
-            self._wait_for_state(DriveState.SWITCH_ON_DISABLED, timeout)
-            logger.info("Fault reset successful")
+        # Wait to leave the fault state (without the command lock)
+        self._wait_for_state(DriveState.SWITCH_ON_DISABLED, timeout)
+        logger.info("Fault reset successful")
 
     def reset_alarm(self) -> Tuple[int, int]:
         """
@@ -485,11 +523,12 @@ class Motor:
         """
         if timeout is None:
             timeout = self._state_timeout
+        self.request_stop()  # as in disable()
         with self._command_lock:
             if self.get_state() in (DriveState.SWITCH_ON_DISABLED, DriveState.FAULT):
                 return
             self.write_control_word(ControlWordBits.CMD_DISABLE_VOLTAGE)
-            self._wait_for_state(DriveState.SWITCH_ON_DISABLED, timeout)
+        self._wait_for_state(DriveState.SWITCH_ON_DISABLED, timeout)
 
     def _wait_for_state(
         self,
@@ -664,6 +703,7 @@ class Motor:
         velocity: Optional[int] = None,
         wait: bool = True,
         timeout: Optional[float] = None,
+        token: Optional[int] = None,
     ) -> None:
         """
         Absolute position move (Profile Position mode)
@@ -676,12 +716,16 @@ class Motor:
             wait: Whether to wait for completion
             timeout: How long to wait (seconds). Default: as long as the move's
                 own profile takes, with a margin (see _move_timeout).
+            token: see stop_token(). Default: read here, as the call begins.
 
         Raises:
             MotorStateError: Motor not enabled, fault, or a profile register at 0
             MotorTimeoutError: Set-point not acknowledged, or move not finished
                 in time (the axis is then halted)
+            MotionInterruptedError: A stop was requested since the token was read
         """
+        if token is None:
+            token = self._stop_seq  # before the first request: a stop from here on cancels
         logger.info(f"Absolute position move: target={position}")
         wait_for: Optional[float] = None
         if wait:
@@ -689,7 +733,7 @@ class Motor:
             if wait_for is None:
                 self._require_enabled()  # before the reads below: this is the error to report
                 wait_for = self._move_timeout(position - self.read_position(), velocity)
-        token = self._start_pp_move(position, velocity, relative=False)
+        self._start_pp_move(position, velocity, relative=False, token=token)
         if wait_for is not None:
             self._wait_for_motion_complete(wait_for, token)
 
@@ -699,6 +743,7 @@ class Motor:
         velocity: Optional[int] = None,
         wait: bool = True,
         timeout: Optional[float] = None,
+        token: Optional[int] = None,
     ) -> None:
         """
         Relative position move (Profile Position mode)
@@ -711,12 +756,16 @@ class Motor:
             wait: Whether to wait for completion
             timeout: How long to wait (seconds). Default: as long as the move's
                 own profile takes, with a margin (see _move_timeout).
+            token: see stop_token(). Default: read here, as the call begins.
 
         Raises:
             MotorStateError: Motor not enabled, fault, or a profile register at 0
             MotorTimeoutError: Set-point not acknowledged, or move not finished
                 in time (the axis is then halted)
+            MotionInterruptedError: A stop was requested since the token was read
         """
+        if token is None:
+            token = self._stop_seq  # before the first request: a stop from here on cancels
         logger.info(f"Relative position move: distance={distance}")
         wait_for: Optional[float] = None
         if wait:
@@ -724,7 +773,7 @@ class Motor:
             if wait_for is None:
                 self._require_enabled()  # before the reads below: this is the error to report
                 wait_for = self._move_timeout(distance, velocity)
-        token = self._start_pp_move(distance, velocity, relative=True)
+        self._start_pp_move(distance, velocity, relative=True, token=token)
         if wait_for is not None:
             self._wait_for_motion_complete(wait_for, token)
 
@@ -762,23 +811,61 @@ class Motor:
         and return the error for the caller to raise.
 
         Args:
-            commands: the command count when the wait began. If a newer
-                command has started since, the axis is that command's and is
-                left alone.
+            commands: the command count when the wait began (see _halt_if_enabled)
         """
-        message = f"Timed out waiting for {what} ({timeout:.1f}s)"
+        return MotorTimeoutError(
+            f"Timed out waiting for {what} ({timeout:.1f}s); {self._halt_if_enabled(commands)}"
+        )
+
+    def _halt_if_enabled(self, commands: Optional[int] = None) -> str:
+        """
+        For a command that can no longer vouch for its axis (its wait ran out,
+        the bus stopped answering, its handshake failed after the set-point
+        was sent): halt the axis, which may be moving with nobody waiting for
+        it. Best effort: never raises.
+
+        Args:
+            commands: the command count when the caller's wait began. If a
+                newer command has started since, the axis is that command's
+                and is left alone.
+
+        Returns:
+            What was done, for the caller's log or error message
+        """
         try:
             with self._client.urgent(), self._command_lock:
-                if self._command_seq != commands:
-                    return MotorTimeoutError(f"{message}; a newer command is running")
+                if commands is not None and self._command_seq != commands:
+                    return "a newer command is running"
                 state = self.get_state()
                 if state != DriveState.OPERATION_ENABLED:
-                    return MotorTimeoutError(f"{message}; drive state {state.value}")
+                    return f"drive state {state.value}"
                 self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.HALT)
-                return MotorTimeoutError(f"{message}; halted at position {self.read_position()}")
+                return f"halted at position {self.read_position()}"
         except Exception as e:
-            logger.error(f"Could not halt the axis after the timeout: {e}")
-            return MotorTimeoutError(f"{message}; the Halt that should follow failed: {e}")
+            logger.error(f"Could not halt the axis: {e}")
+            return f"the Halt that should follow failed: {e}"
+
+    def _ride_out(self, error: ModbusError, since: Optional[float]) -> float:
+        """
+        A poll of a wait failed on the bus. The wait goes on, for up to
+        WAIT_OUTAGE_LIMIT without an answer.
+
+        Args:
+            since: when the outage began (None: this is its first failure)
+
+        Returns:
+            When the outage began, to pass back in on the next failure
+
+        Raises:
+            The error, once the outage has lasted WAIT_OUTAGE_LIMIT
+        """
+        now = time.monotonic()
+        if since is None:
+            logger.warning(f"No answer while waiting for the axis ({error}); still trying")
+            return now
+        if now - since >= self.WAIT_OUTAGE_LIMIT:
+            raise error
+        return since
 
     def _start_pp_move(
         self,
@@ -802,29 +889,37 @@ class Motor:
 
         The three control-word writes clear Halt, so the whole handshake runs
         inside the command lock and gives up (MotionInterruptedError) before
-        each write, and on each poll in between, once a stop has been
+        every request it makes, and on each poll, once a stop has been
         requested. The stop then takes the lock and writes its Halt last.
 
+        Once the set-point has been sent the drive may be moving. If the
+        handshake then fails (no acknowledge, no answer), the axis is halted
+        before the error goes to the caller, who is not going to wait for it.
+
         Args:
-            token: the stop count this set-point belongs to (default: read here,
-                as the command begins)
+            token: the stop count this set-point belongs to: read by the caller
+                before its first request (see stop_token), or here
 
         Returns:
-            The token: what the stop count read when this command began. The
-            caller's wait for completion ends when it reads another value.
+            The token. The caller's wait for completion ends when the stop
+            count reads another value.
 
         Raises:
-            MotionInterruptedError: a stop was requested during the handshake
+            MotionInterruptedError: a stop was requested since the token was read
         """
         with self._command_lock:
             if token is None:
                 token = self._stop_seq
-            self._count_command()
+            self._raise_if_stopped(token)
             self._require_enabled()
+            self._count_command()
 
+            self._raise_if_stopped(token)
             self.set_operation_mode(OperationMode.PROFILE_POSITION)
             if velocity is not None:
+                self._raise_if_stopped(token)
                 self.set_profile_velocity(velocity)
+            self._raise_if_stopped(token)
             self.set_target_position(target)
 
             cw = ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.CHANGE_SET_IMMEDIATELY
@@ -833,6 +928,7 @@ class Motor:
 
             # Release bit 4 if an earlier command left it set, keeping Halt as it is
             # so that a halted move does not resume in between
+            self._raise_if_stopped(token)
             halt = self.read_control_word() & ControlWordBits.HALT
             self._raise_if_stopped(token)
             self.write_control_word(cw | halt)
@@ -841,13 +937,18 @@ class Motor:
             )
 
             self._raise_if_stopped(token)
-            self.write_control_word(cw | ControlWordBits.NEW_SET_POINT)
-            self._wait_for_status_bit(
-                StatusWordBits.SET_POINT_ACK, True, "set-point acknowledge", token=token
-            )
-
-            self._raise_if_stopped(token)
-            self.write_control_word(cw)
+            try:
+                self.write_control_word(cw | ControlWordBits.NEW_SET_POINT)
+                self._wait_for_status_bit(
+                    StatusWordBits.SET_POINT_ACK, True, "set-point acknowledge", token=token
+                )
+                self._raise_if_stopped(token)
+                self.write_control_word(cw)
+            except MotionInterruptedError:
+                raise  # the stop that interrupted this writes its Halt next
+            except Exception as e:
+                logger.error(f"Set-point handshake failed ({e}); {self._halt_if_enabled()}")
+                raise
             return token
 
     def _require_enabled(self) -> None:
@@ -925,8 +1026,19 @@ class Motor:
             LimitSwitchError: Stopped by a limit switch
             MoveIncompleteError: Reported finished away from the target (absolute moves)
         """
-        seen_enabled = False
         commands = self._command_seq
+        try:
+            self._watch_motion(timeout, token, commands)
+        except MotorError:
+            raise  # a verdict on the move, or a timeout that has halted the axis
+        except Exception as e:
+            # The wait has lost sight of the axis, which may still be moving
+            logger.error(f"Wait for the move failed ({e}); {self._halt_if_enabled(commands)}")
+            raise
+
+    def _watch_motion(self, timeout: float, token: int, commands: int) -> None:
+        """Body of _wait_for_motion_complete"""
+        seen_enabled = False
         start_time = time.monotonic()
         target: Optional[int] = None
         if not self.read_control_word() & ControlWordBits.ABS_REL:
@@ -936,39 +1048,48 @@ class Motor:
         window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
         tolerance = max(20 * window, 1000)
 
+        outage: Optional[float] = None  # when the bus stopped answering
+
         while time.monotonic() - start_time < timeout:
-            status_word = self.read_status_word()
+            self._raise_if_stopped(token)
+            try:
+                status_word = self.read_status_word()
 
-            # Check for a fault
-            if status_word & StatusWordBits.FAULT:
-                error_code = self.read_error_code()
-                raise MotorStateError(
-                    f"Fault occurred during motion: error code 0x{error_code:04X}"
+                # Check for a fault
+                if status_word & StatusWordBits.FAULT:
+                    error_code = self.read_error_code()
+                    raise MotorStateError(
+                        f"Fault occurred during motion: error code 0x{error_code:04X}"
+                    )
+                seen_enabled = (
+                    self._check_interrupted(status_word, seen_enabled, token) or seen_enabled
                 )
-            seen_enabled = self._check_interrupted(status_word, seen_enabled, token) or seen_enabled
 
-            if status_word & StatusWordBits.WARNING:
-                if self.read_error_code() == LIMIT_SWITCH_ALARM:
-                    self._wait_for_standstill()
-                    raise LimitSwitchError(
-                        f"Move stopped by a limit switch at position {self.read_position()}"
-                    )
-
-            # Check for target reached
-            if status_word & StatusWordBits.TARGET_REACHED:
-                if self.read_digital_inputs() & 0b11:  # 60FDh: negative / positive limit
-                    raise LimitSwitchError(
-                        f"Move ended on a limit switch at position {self.read_position()}"
-                    )
-                if target is not None:
-                    position = self.read_position()
-                    if abs(position - target) > tolerance:
-                        raise MoveIncompleteError(
-                            f"Move ended at {position}, {position - target:+d} from its target "
-                            f"{target} (stopped by a limit switch?)"
+                if status_word & StatusWordBits.WARNING:
+                    if self.read_error_code() == LIMIT_SWITCH_ALARM:
+                        self._wait_for_standstill()
+                        raise LimitSwitchError(
+                            f"Move stopped by a limit switch at position {self.read_position()}"
                         )
-                logger.info("Motion complete")
-                return
+
+                # Check for target reached
+                if status_word & StatusWordBits.TARGET_REACHED:
+                    if self.read_digital_inputs() & 0b11:  # 60FDh: negative / positive limit
+                        raise LimitSwitchError(
+                            f"Move ended on a limit switch at position {self.read_position()}"
+                        )
+                    if target is not None:
+                        position = self.read_position()
+                        if abs(position - target) > tolerance:
+                            raise MoveIncompleteError(
+                                f"Move ended at {position}, {position - target:+d} from its target "
+                                f"{target} (stopped by a limit switch?)"
+                            )
+                    logger.info("Motion complete")
+                    return
+                outage = None
+            except ModbusError as e:
+                outage = self._ride_out(e, outage)
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
@@ -1005,15 +1126,19 @@ class Motor:
         move replaces the halted target (see _start_pp_move), so the old move
         cannot resume.
 
-        Safe to call from any thread at any moment. A command that is starting
-        or waiting on another thread raises MotionInterruptedError, and the
-        Halt is written after that command's last control-word write. If a
-        newer stop, a quick stop or a newer command arrives while this call
-        waits for rest, the set-point at the actual position is left out.
+        Safe to call from any thread at any moment. A command that has been
+        called on another thread (one that read its token, see stop_token)
+        raises MotionInterruptedError, whether it is still preparing, in its
+        handshake or waiting, and the Halt is written after that command's
+        last control-word write. A command called after this stop is a new
+        command and runs. If a newer stop, a quick stop or a newer command
+        arrives while this call waits for rest, the set-point at the actual
+        position is left out.
 
-        Its requests are urgent on the bus: they go before requests that other
-        threads have queued, including the retries to an axis that has stopped
-        answering.
+        Its requests are urgent on the bus: each goes before the requests other
+        threads have queued, and waits for at most the one attempt that is on
+        the bus (0.1 s when that attempt is to an axis that does not answer).
+        A stop makes two requests: it reads the state, then writes the Halt.
 
         Args:
             wait: Whether to wait for the stop to complete
@@ -1121,6 +1246,7 @@ class Motor:
         method: Optional[HomingMethod] = None,
         wait: bool = True,
         timeout: Optional[float] = None,
+        token: Optional[int] = None,
     ) -> None:
         """
         Perform homing
@@ -1129,16 +1255,23 @@ class Motor:
             method: Homing method (optional; uses the current setting if not specified)
             wait: Whether to wait for completion
             timeout: Timeout
+            token: see stop_token(). Default: read here, as the call begins.
+
+        Raises:
+            MotionInterruptedError: A stop, or a disable, was requested since
+                the token was read: homing does not start
         """
+        if token is None:
+            # A stop requested from here on cancels this homing run, also while
+            # it is still enabling the drive or waiting for the brake
+            token = self._stop_seq
         if timeout is None:
             timeout = self._motion_timeout
 
         logger.info("Performing homing")
 
         with self._command_lock:
-            # A stop requested from here on cancels this homing run, also while
-            # it is still enabling the drive or waiting for the brake
-            token = self._stop_seq
+            self._raise_if_stopped(token)
             self._count_command()
 
             # Set homing mode
@@ -1147,6 +1280,7 @@ class Motor:
 
             # Set the homing method
             if method is not None:
+                self._raise_if_stopped(token)
                 self.set_homing_method(method)
 
             enabled = self.get_state() == DriveState.OPERATION_ENABLED
@@ -1158,17 +1292,28 @@ class Motor:
         # the brake on Z axes, and started homing 30 ms later.) It takes the
         # command lock for its own writes and sleeps the brake delay without it.
         if not enabled:
+            self._raise_if_stopped(token)
             self.enable()
 
         with self._command_lock:
-            # Start homing on a rising edge of bit 4 (this also clears Halt)
             self._raise_if_stopped(token)
+            # The start words below carry the "enable operation" bits: a drive
+            # that was disabled, or faulted, during the brake delay must not be
+            # powered up again by them
+            self._require_enabled()
+
+            # Start homing on a rising edge of bit 4 (this also clears Halt)
             self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION)
             time.sleep(0.01)
             self._raise_if_stopped(token)
-            self.write_control_word(
-                ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.NEW_SET_POINT
-            )
+            try:
+                self.write_control_word(
+                    ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.NEW_SET_POINT
+                )
+            except Exception as e:
+                # No answer does not mean the drive did not start
+                logger.error(f"Starting homing failed ({e}); {self._halt_if_enabled()}")
+                raise
 
         if wait:
             self._wait_for_homing_complete(timeout, token)
@@ -1210,42 +1355,61 @@ class Motor:
             token: the stop count home() read as it began; a stop requested
                 since then ends the wait with MotionInterruptedError
         """
-        seen_enabled = False
         commands = self._command_seq
+        try:
+            self._watch_homing(timeout, token, commands)
+        except MotorError:
+            raise  # a verdict on the homing run, or a timeout that has halted the axis
+        except Exception as e:
+            logger.error(f"Wait for homing failed ({e}); {self._halt_if_enabled(commands)}")
+            raise
+
+    def _watch_homing(self, timeout: float, token: int, commands: int) -> None:
+        """Body of _wait_for_homing_complete"""
+        seen_enabled = False
         start_time = time.monotonic()
         method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
         motion_started = method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME
 
+        outage: Optional[float] = None  # when the bus stopped answering
+
         while time.monotonic() - start_time < timeout:
-            status_word = self.read_status_word()
+            self._raise_if_stopped(token)
+            try:
+                status_word = self.read_status_word()
 
-            # Check for a fault
-            if status_word & StatusWordBits.FAULT:
-                error_code = self.read_error_code()
-                raise MotorStateError(
-                    f"Fault occurred during homing: error code 0x{error_code:04X}"
-                )
-            seen_enabled = self._check_interrupted(status_word, seen_enabled, token) or seen_enabled
-
-            attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
-
-            if not motion_started:
-                # Stage 1: wait for bit 12 to clear: the drive has started a new homing move
-                if not attained:
-                    motion_started = True
-            else:
-                # Homing is underway. Only now is bit 13 meaningful as a homing error;
-                # checking it earlier could trip on a stale following-error bit (bit 13
-                # in profile-position mode) left by a previous move.
-                if status_word & StatusWordBits.HOMING_ERROR:
+                # Check for a fault
+                if status_word & StatusWordBits.FAULT:
                     error_code = self.read_error_code()
-                    raise MotorStateError(f"Homing error: error code 0x{error_code:04X}")
+                    raise MotorStateError(
+                        f"Fault occurred during homing: error code 0x{error_code:04X}"
+                    )
+                seen_enabled = (
+                    self._check_interrupted(status_word, seen_enabled, token) or seen_enabled
+                )
 
-                # Stage 2: bit 12 set again, and the mode is still HOMING: homing complete
-                if attained and self.read_operation_mode() == OperationMode.HOMING:
-                    logger.info("Homing complete")
-                    self._wait_for_homing_settled(token)
-                    return
+                attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
+
+                if not motion_started:
+                    # Stage 1: wait for bit 12 to clear: the drive has started a new homing move
+                    if not attained:
+                        motion_started = True
+                else:
+                    # Homing is underway. Only now is bit 13 meaningful as a homing error;
+                    # checking it earlier could trip on a stale following-error bit (bit 13
+                    # in profile-position mode) left by a previous move.
+                    if status_word & StatusWordBits.HOMING_ERROR:
+                        error_code = self.read_error_code()
+                        raise MotorStateError(f"Homing error: error code 0x{error_code:04X}")
+
+                    # Stage 2: bit 12 set again, and the mode is still HOMING: homing complete
+                    if attained and self.read_operation_mode() == OperationMode.HOMING:
+                        logger.info("Homing complete")
+                        self._wait_for_homing_settled(token)
+                        return
+                outage = None
+            except ModbusError as e:
+                outage = self._ride_out(e, outage)
 
             time.sleep(self.DEFAULT_POLL_INTERVAL)
 
@@ -1317,27 +1481,38 @@ class Motor:
             MotorStateError: Motor enabled, or a fault during the save
             MotorError: Supply voltage too low, or the save was not confirmed
         """
-        # Under the command lock from the state check to the read-back: an
-        # enable() in between would make the drive refuse the save
-        with self._command_lock:
-            state = self.get_state()
-            if state in (DriveState.OPERATION_ENABLED, DriveState.QUICK_STOP_ACTIVE):
-                raise MotorStateError("Disable the motor before saving parameters")
+        # The state check and the save command are one step under the command
+        # lock: an enable() in between would make the drive refuse the save.
+        # The wait for the flash is not under the lock (a stop must not queue
+        # behind it); enable() refuses while _saving is set instead.
+        started = False
+        try:
+            with self._command_lock:
+                if self._saving:
+                    raise MotorStateError("A parameter save is already running")
+                state = self.get_state()
+                if state in (DriveState.OPERATION_ENABLED, DriveState.QUICK_STOP_ACTIVE):
+                    raise MotorStateError("Disable the motor before saving parameters")
 
-            rated_v = self._client.read_register(self._slave_id, Registers.RATED_VOLTAGE.address)
-            bus_v = self._client.read_register(self._slave_id, Registers.BUS_VOLTAGE.address) / 10
-            if rated_v and bus_v < 0.8 * rated_v:
-                raise MotorError(
-                    f"Supply voltage {bus_v:.1f} V is below 80% of the rated {rated_v} V; "
-                    "the drive will not save parameters"
+                rated_v = self._client.read_register(
+                    self._slave_id, Registers.RATED_VOLTAGE.address
                 )
+                bus_v = (
+                    self._client.read_register(self._slave_id, Registers.BUS_VOLTAGE.address) / 10
+                )
+                if rated_v and bus_v < 0.8 * rated_v:
+                    raise MotorError(
+                        f"Supply voltage {bus_v:.1f} V is below 80% of the rated {rated_v} V; "
+                        "the drive will not save parameters"
+                    )
 
-            try:
-                self._client.write_register_32bit(
-                    self._slave_id, Registers.SAVE_PARAMETERS.address, self.SAVE_COMMAND
-                )
-            except NoResponseError:
-                logger.info("No reply to the save command (drive busy writing flash)")
+                self._saving = started = True
+                try:
+                    self._client.write_register_32bit(
+                        self._slave_id, Registers.SAVE_PARAMETERS.address, self.SAVE_COMMAND
+                    )
+                except NoResponseError:
+                    logger.info("No reply to the save command (drive busy writing flash)")
             time.sleep(0.1)
 
             value = None
@@ -1361,6 +1536,9 @@ class Motor:
                     return
                 time.sleep(self.DEFAULT_POLL_INTERVAL * 5)
             raise MotorError(f"Parameter save not confirmed (1010h:01 reads {value!r})")
+        finally:
+            if started:
+                self._saving = False
 
     # ==================== Parameter initialization ====================
 

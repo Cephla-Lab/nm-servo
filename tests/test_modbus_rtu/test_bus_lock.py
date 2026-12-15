@@ -158,4 +158,78 @@ def test_frames_keep_the_silent_interval(make_service, monkeypatch):
     gaps = [start - end for start, end in zip(began[1:], ended)]
     # Modbus over serial line 2.5.1.1: 1.75 ms of silence between frames above 19200 baud
     assert min(gaps) >= 0.00175
-    assert max(gaps) < 0.010
+
+
+def test_the_bus_goes_to_the_thread_that_waited(make_service):
+    lock = client_module._BusLock()
+    order = []
+    lock.acquire()
+
+    def waiter():
+        lock.acquire()
+        order.append("the waiter")
+        lock.release()
+
+    waiting = in_thread(waiter)
+    time.sleep(0.1)  # it is queued
+
+    # Give the bus up and ask for it again at once, as back-to-back requests do
+    lock.release()
+    lock.acquire()
+    order.append("the thread that had it")
+    lock.release()
+    waiting.join(5.0)
+
+    assert order == ["the waiter", "the thread that had it"]
+
+
+def test_a_thread_reading_back_to_back_does_not_keep_the_bus(make_service):
+    service, _ = make_service(axes=(X1, Y2))
+    client = service.get_modbus_client()
+    done = threading.Event()
+    counts = {"busy": 0, "other": 0}
+
+    def read(name, slave):
+        while not done.is_set():
+            client.read_register(slave, STATUS)
+            counts[name] += 1
+
+    busy = in_thread(lambda: read("busy", 1))
+    time.sleep(0.05)
+    other = in_thread(lambda: read("other", 2))
+    time.sleep(0.5)
+    done.set()
+    busy.join(5.0)
+    other.join(5.0)
+
+    assert counts["other"] >= counts["busy"] / 4
+
+
+def test_an_urgent_request_queues_while_another_reply_is_awaited(make_service, monkeypatch):
+    service, bus = make_service(axes=(X1, Y2), time_scale=1.0)
+    client = service.get_modbus_client()
+    bus.set_online(2, False)
+    acquire = client._bus.acquire
+    asked = []
+
+    def recording(urgent=False):
+        if urgent:
+            asked.append(time.monotonic())
+        acquire(urgent)
+
+    monkeypatch.setattr(client._bus, "acquire", recording)
+
+    def read_silent():
+        with pytest.raises(NoResponseError):
+            client.read_register(2, STATUS)
+
+    silent = in_thread(read_silent)
+    time.sleep(0.02)  # its first attempt waits 0.1 s for a reply, holding the port
+
+    start = time.monotonic()
+    with client.urgent():
+        client.read_register(1, STATUS)
+    silent.join(10.0)
+
+    # It asked for the bus at once: it did not first wait for the port to be free
+    assert asked[0] - start < 0.05

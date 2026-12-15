@@ -76,11 +76,15 @@ until done unless `wait=False`. A blocking move waits 1.5 times as long as the
 move takes at its speed and acceleration, plus 5 s, or as long as `timeout=`
 says; if that runs out, the axis is halted and `MotorTimeoutError` is raised.
 Each Modbus request/response is serialized, so
-status polling from another thread is safe. `stop` and `quick_stop` are safe
-from any thread at any moment: the move or homing run they interrupt raises
-`MotionInterruptedError` in its own thread. Other commands (a move, homing,
-enable) on one axis do not interleave their control-word writes, but command a
-given axis from one thread only: a second move replaces the first.
+status polling from another thread is safe. `stop`, `quick_stop` and `disable`
+are safe from any thread at any moment: a move or homing run that has been
+called raises `MotionInterruptedError` in its own thread, also when the stop
+arrives while it is still preparing. A wait rides out a bus that stops
+answering for up to 2 s; after that, and when a move's start-up fails once the
+set-point was sent, the axis is halted before the error is raised. Other
+commands (a move, homing, enable) on one axis do not interleave their
+control-word writes, but command a given axis from one thread only: a second
+move replaces the first.
 
 GUI:
 

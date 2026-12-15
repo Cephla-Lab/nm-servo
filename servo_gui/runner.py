@@ -4,8 +4,8 @@ Drive Runner Module
 Runs drive I/O off the Qt GUI thread.
 
 Any ServoService call that talks to the drive can block: a move or homing run
-for up to a minute, and any single request for about 2 s when the drive does
-not answer (retries x timeout). DriveRunner runs such calls on worker threads
+for up to a minute, and any single request for about 0.3 s when the drive does
+not answer (attempts x timeout). DriveRunner runs such calls on worker threads
 and hands results back to callbacks on the GUI thread.
 
 Four lanes, one thread each:

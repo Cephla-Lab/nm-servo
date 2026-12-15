@@ -61,7 +61,7 @@ def test_disconnect_with_a_silent_axis_still_closes(make_service):
     start = time.monotonic()
     service.disconnect()
 
-    assert time.monotonic() - start < 0.5
+    assert time.monotonic() - start < 1.0  # Y2 gets a request's three attempts
     assert not service.is_connected
     assert bus.drive(1).read(R.CONTROL_WORD.address, 1)[0] & HALT  # the axis that answers
 
@@ -95,4 +95,71 @@ def test_disconnect_without_halt_sends_nothing(make_service, monkeypatch):
     service.disconnect(halt=False)
 
     assert frames == []
+    assert not service.is_connected
+
+
+def test_disconnect_retries_a_halt_that_gets_lost(make_service, monkeypatch):
+    service, bus = make_service(time_scale=1.0)
+    service.enable()
+    service.jog(20.0)
+    time.sleep(0.2)
+    handle_frame = bus.handle_frame
+    dropped = []
+
+    def lossy(frame):
+        halt = frame[1] == 0x06 and frame[2:4] == b"\x03\x80" and frame[4] & 0x01
+        if halt and not dropped:
+            dropped.append(frame)
+            return b""
+        return handle_frame(frame)
+
+    monkeypatch.setattr(bus, "handle_frame", lossy)
+
+    service.disconnect()
+
+    assert dropped
+    assert bus.drive(2).read(R.CONTROL_WORD.address, 1)[0] & HALT
+    time.sleep(0.3)
+    rest = bus.drive(2).position()
+    time.sleep(0.2)
+    assert bus.drive(2).position() == rest
+
+
+def test_disconnect_leaves_axes_that_never_answered_alone(monkeypatch):
+    # The ISS instrument's case: five axes configured, one on the bus
+    url = f"sim://disconnect{next(_urls)}"
+    bus = install_bus(url, SimulatedBus(time_scale=20.0))
+    service = ServoService(port=url)
+    service.current_axis = Y2
+    service.connect()
+    for slave in (1, 3, 4, 5):
+        bus.set_online(slave, False)
+    handle_frame = bus.handle_frame
+    asked = set()
+
+    def recording(frame):
+        asked.add(frame[0])
+        return handle_frame(frame)
+
+    monkeypatch.setattr(bus, "handle_frame", recording)
+
+    start = time.monotonic()
+    service.disconnect()
+
+    assert asked <= {2}
+    assert time.monotonic() - start < 0.3  # four absent axes would cost 0.4 s
+
+
+def test_disconnect_closes_the_port_when_the_halt_is_interrupted(make_service, monkeypatch):
+    service, _ = make_service()
+    service.enable()
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(service.get_motor(Y2), "stop", interrupted)
+
+    with pytest.raises(KeyboardInterrupt):
+        service.disconnect()
+
     assert not service.is_connected
