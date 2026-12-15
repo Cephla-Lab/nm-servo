@@ -154,6 +154,7 @@ mypy servo_service servo_gui
 
 ## Documentation
 
+- [`CHANGELOG.md`](CHANGELOG.md) — what changes for a caller, version by version.
 - [`CLAUDE.md`](CLAUDE.md) — working notes: verified hardware configuration,
   register-mapping gotchas, test findings.
 - [`docs/nimotion_register_reference.md`](docs/nimotion_register_reference.md) —
