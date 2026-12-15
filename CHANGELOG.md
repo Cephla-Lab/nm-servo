@@ -137,3 +137,14 @@ both: `servo_service.__version__`.
 - `Motor`'s class constants for these waits (`SET_POINT_TIMEOUT`,
   `HOMING_SETTLE_TIME`, `DEFAULT_POLL_INTERVAL` and the others) are gone;
   `DEFAULT_STATE_TIMEOUT` and `DEFAULT_MOTION_TIMEOUT` remain.
+
+### Homing order
+
+- New field `AxisConfig.home_order` (default 0). `home_all()` homes the
+  connected axes one at a time, lowest first, and stops at the first failure:
+  on the XYG321-A stage Z3 lifts clear before X1 and Y2 move. It used to home
+  them in the order they were configured, and carried on after a failure.
+- `home_all(wait=False)` raises `ValueError` when the axes have different
+  `home_order`: it cannot hold the later ones back.
+- Stage window: Home all follows `home_order` instead of the axis' name, and
+  is refused when an axis that homes earlier does not answer.

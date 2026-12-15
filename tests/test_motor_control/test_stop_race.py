@@ -14,11 +14,7 @@ import pytest
 
 from servo_service import AxisName
 from servo_service.modbus_rtu import NoResponseError
-from servo_service.motor_control import (
-    MotionInterruptedError,
-    MotorStateError,
-    MotorTimeoutError,
-)
+from servo_service.motor_control import MotionInterruptedError, MotorStateError, MotorTimeoutError
 from servo_service.motor_control.registers import Registers as R
 from servo_service.motor_control.state_machine import DriveState
 

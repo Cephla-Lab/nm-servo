@@ -1294,15 +1294,38 @@ class ServoService:
 
     def home_all(self, wait: bool = True) -> None:
         """
-        Home all connected axes
+        Home all connected axes, in the order of their home_order
+
+        One axis at a time, lowest home_order first (on the XYG321-A stage:
+        Z3, then X1 and Y2). If an axis fails, the error is raised and the
+        axes after it are not started.
 
         Args:
-            wait: whether to wait for completion
+            wait: whether to wait for completion. False starts every axis
+                and returns, which is only possible when they all have the
+                same home_order: nothing would hold the later ones back.
+
+        Raises:
+            ValueError: wait is False and the axes have different home_order
         """
+        axes = []
         for axis in self.connected_axes:
             if self._axis_configs[axis].homing_method is None:
                 logger.info(f"Axis {axis.value} has no homing method; not homed")
-                continue
+            else:
+                axes.append(axis)
+        axes.sort(key=lambda axis: self._axis_configs[axis].home_order)  # stable
+
+        if not wait and len({self._axis_configs[axis].home_order for axis in axes}) > 1:
+            orders = ", ".join(
+                f"{axis.value}: {self._axis_configs[axis].home_order}" for axis in axes
+            )
+            raise ValueError(
+                f"home_all(wait=False) cannot keep the home_order ({orders}): it would "
+                f"start every axis at once. Use wait=True, or home the axes one by one."
+            )
+
+        for axis in axes:
             self.home(axis, wait=wait)
 
     def set_home_position(self, axis: Optional[AxisName] = None) -> None:

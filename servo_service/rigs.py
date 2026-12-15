@@ -72,6 +72,7 @@ ISS_AXES: Dict[AxisName, AxisConfig] = {
 XYG321A_AXES: Dict[AxisName, AxisConfig] = {
     AxisName.X1: AxisConfig(
         name=AxisName.X1,
+        home_order=1,  # after Z3 has lifted clear
         slave_id=1,
         model="PSMP (48 V, 200 W)",
         motor_power=200,
@@ -116,6 +117,7 @@ XYG321A_AXES: Dict[AxisName, AxisConfig] = {
     ),
     AxisName.Y2: AxisConfig(
         name=AxisName.Y2,
+        home_order=1,  # after Z3 has lifted clear
         slave_id=2,
         model="CFG5",
         motor_power=100,
@@ -156,6 +158,7 @@ XYG321A_AXES: Dict[AxisName, AxisConfig] = {
     ),
     AxisName.Z3: AxisConfig(
         name=AxisName.Z3,
+        home_order=0,  # first: it lifts clear before X and Y move
         slave_id=3,
         model="CFG4",
         motor_power=100,

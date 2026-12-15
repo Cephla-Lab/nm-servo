@@ -260,3 +260,19 @@ def test_go_is_disabled_until_homed(qtbot) -> None:  # type: ignore[no-untyped-d
     finally:
         c.shutdown(stop_motion=False)
         reset_buses()
+
+
+def test_stage_home_all_refuses_when_z_is_offline(qtbot) -> None:  # type: ignore[no-untyped-def]
+    c, _statuses, notices, _bus = make_controller(qtbot, offline=(Z3,), homed=False)
+    try:
+        c.enable_all()
+        idle(qtbot, c)
+        notices.clear()
+
+        assert not c.home_all()  # was: X and Y homed together, with Z still down
+
+        assert not c.is_busy(X1) and not c.is_busy(Y2)
+        assert notices and notices[-1][0] == "error" and "Z3" in notices[-1][1]
+    finally:
+        c.shutdown(stop_motion=False)
+        reset_buses()

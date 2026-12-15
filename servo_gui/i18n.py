@@ -66,6 +66,7 @@ STRINGS: Dict[str, str] = {
     "stage.go": "Go",
     "stage.jog": "Jog",
     "stage.homed": "homed",
+    "stage.home_all_offline": "Not homing: {axes} homes first and does not answer",
     "stage.busy": "running",
     "stage.enable_all": "Enable all",
     "stage.disable_all": "Disable all",

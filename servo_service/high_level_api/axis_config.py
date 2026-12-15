@@ -138,6 +138,13 @@ class AxisConfig:
     homing_timeout: int = 60000
     """Homing timeout (ms), default 60 seconds"""
 
+    home_order: int = 0
+    """
+    Where this axis comes in home_all(): lower homes first, and a higher one is
+    not started until every lower one is home. Axes with the same value do not
+    depend on each other. On a stage whose Z carries a tip, Z is lower.
+    """
+
     driver_polarity: int = 0x00
     """Driver polarity (607Eh), used to reverse direction in hardware
     - 0x00: position forward, velocity forward

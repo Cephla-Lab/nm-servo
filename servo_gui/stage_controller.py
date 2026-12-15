@@ -204,14 +204,30 @@ class StageController(QObject):
             self.disable(axis)
 
     def home_all(self) -> bool:
-        """Home the Z axes first (they lift clear), then the others together"""
+        """
+        Home the axes group by group in the order of their home_order (Z lifts
+        clear first), the axes of one group together. Refused when an axis
+        that homes earlier than another does not answer: the later ones would
+        move with it still down.
+        """
         axes = self._online_axes()
         if not axes or any(self.is_busy(a) for a in axes):
             self.notice.emit("error", tr("msg.busy") if axes else tr("msg.not_connected"))
             return False
-        z_axes = [a for a in axes if a.value.startswith("Z")]
-        others = [a for a in axes if a not in z_axes]
-        self._home_queue = [group for group in (z_axes, others) if group]
+
+        def order(axis: AxisName) -> int:
+            return self.config(axis).home_order
+
+        last = max(order(a) for a in axes)
+        missing = [a for a in self.axes if not self.is_online(a) and order(a) < last]
+        if missing:
+            names = ", ".join(a.value for a in missing)
+            self.notice.emit("error", tr("stage.home_all_offline", axes=names))
+            return False
+
+        self._home_queue = [
+            [a for a in axes if order(a) == value] for value in sorted({order(a) for a in axes})
+        ]
         self._home_next_group()
         return True
 
