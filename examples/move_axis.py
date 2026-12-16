@@ -36,9 +36,17 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     axis = AxisName(args.axis)
+    config = AXES[axis]
+    # Checked here, before the port is opened: move_to would refuse it too,
+    # but only after the axis had been enabled and homed
+    if not config.stroke_min <= args.position <= config.stroke_max:
+        parser.error(
+            f"--position {args.position:g} is outside {axis.value}'s stroke"
+            f" ({config.stroke_min:g} to {config.stroke_max:g} {config.unit})"
+        )
 
     # The service is given the one axis it drives: connect() sets it up and verifies it
-    service = ServoService(port=args.port, axis_configs={axis: AXES[axis]})
+    service = ServoService(port=args.port, axis_configs={axis: config})
     with service:  # connects; halts and disconnects on exit
         service.enable(axis)
         if not args.no_home:

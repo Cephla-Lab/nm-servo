@@ -3,8 +3,9 @@
 Register map, operating modes and related reference material, transcribed from
 the NiMotion *Integrated Low-voltage Servo Motor Modbus Communication User
 Manual* revision A and the XYG321-A stage datasheet when this project started.
-The PDFs are in [`documents/`](../documents/README.md); the Chinese revision
-**B06** is newer and authoritative where they differ. Settings verified on the
+The manuals are listed in [`documents/`](../documents/README.md) (they are not
+in the repository); the Chinese revision **B06** is newer and authoritative
+where they differ. Settings verified on the
 hardware are in [`CLAUDE.md`](../CLAUDE.md).
 
 ## XYG321-A 3-Axis Ball Screw Drive System

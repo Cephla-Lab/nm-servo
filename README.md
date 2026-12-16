@@ -37,7 +37,8 @@ The library keeps one table per stage it knows, in
 
 Every axis reads 0 at its origin switch, with positions increasing away from it
 (Z axes: 0 at the top, positive downward). Default bus settings:
-115200 baud, 8N1. Vendor manuals are in [`documents/`](documents/README.md).
+115200 baud, 8N1. The vendor manuals are not in the repository;
+[`documents/README.md`](documents/README.md) lists them.
 
 Build the service with the axes the rig has. `connect()` then sets up and
 verifies every one of them, and the first that fails ends the connect with the
@@ -100,8 +101,9 @@ The library is headless: `servo_service` never imports Qt (a test checks this).
 
 ```python
 from servo_service import AxisName, ServoService
+from servo_service.rigs import ISS_AXES
 
-with ServoService(port="COM3") as svc:   # connects and writes the axis parameters
+with ServoService(port="COM3", axis_configs=ISS_AXES) as svc:   # connects and sets Z4 up
     svc.enable(AxisName.Z4)
     svc.home(AxisName.Z4)                # blocks until homing completes
     svc.move_to(30.0, velocity_mm_s=50, axis=AxisName.Z4)
@@ -109,6 +111,8 @@ with ServoService(port="COM3") as svc:   # connects and writes the axis paramete
 ```
 
 A runnable version: `python examples/move_axis.py --port COM3 --axis Z4 --position 30`.
+For three axes, moves started without waiting and a poll loop, see
+`examples/stage_demo.py`; it runs on the simulator unless given a port.
 
 Leaving the `with` block, or calling `disconnect()`, halts every enabled axis
 before the port closes, also when an error is passing through: once the port
@@ -169,6 +173,7 @@ library and the GUI alike:
 ```bash
 python -m servo_gui --simulate     # "Simulated drives" is the first port
 python examples/move_axis.py --port sim:// --axis Z4 --position 30
+python examples/stage_demo.py      # the XYG321-A stage, simulated unless given --port
 ```
 
 The simulated drives answer real Modbus RTU frames, so everything above the serial
@@ -188,6 +193,7 @@ pytest                       # unit tests, no hardware needed
 Nothing under `tests/` touches hardware. On a rig:
 
 - `examples/move_axis.py` moves one axis: `--port COM11 --axis Z4 --position 30`.
+- `examples/stage_demo.py --port COM11` homes the XYG321-A stage and moves its three axes.
 - `bench/` holds read-only checks (no write, no enable, no motion), each taking
   `--port` and `--axis`: `reply_time.py` (Modbus reply time), `limit_switches.py`
   (input configuration and levels; `--watch 30` prints every change while you
@@ -211,10 +217,10 @@ mypy servo_service servo_gui
   register-mapping gotchas, test findings.
 - [`docs/nimotion_register_reference.md`](docs/nimotion_register_reference.md) —
   register map and operating-mode reference distilled from the NiMotion manual.
-- [`docs/`](docs/) — original requirements, design, API reference and test
-  plan/results (written for the first version; partly out of date).
-- [`documents/`](documents/README.md) — vendor manuals (NiMotion Modbus manual
-  B06 and A, PSMP hardware manual, XYG321-A datasheet).
+- [`documents/README.md`](documents/README.md) — the vendor manuals the code
+  cites (NiMotion Modbus manuals B06, A and B03, the PSMP and STM28 hardware
+  manuals, the XYG321-A datasheet), by revision and SHA-256. The files
+  themselves are not in the repository.
 
 ## License
 

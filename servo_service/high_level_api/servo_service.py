@@ -1073,10 +1073,13 @@ class ServoService:
         Whether an axis has been homed on this connection and has kept its
         reference since. Sends nothing.
 
-        Homed is set by a blocking home() and by set_home_position(). It is
-        lost when the drive reports a fault, when a fault is reset, when a
-        request to the drive gets no reply (it may have been switched off),
-        when its set-up is changed, and on disconnect.
+        Homed is set by a blocking home(), by homing_state() first returning
+        DONE, and by set_home_position(). It is lost when the drive reports a
+        fault; when the drive is found no longer enabled without having been
+        disabled through the library (it was switched off and on); when it
+        leaves a whole request's worth of attempts in a row unanswered; when
+        setting the axis up writes anything but the motion profile; and on
+        disconnect. See Motor.reference_mark for what this cannot see.
 
         Args:
             axis: axis name

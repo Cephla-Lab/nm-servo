@@ -238,6 +238,21 @@ both: `servo_service.__version__`.
   set-up makes sure of, with its value, in order. It needs no connection.
 - `repr(motor)` shows the state last seen instead of reading it from the drive.
 
+### Examples and documents
+
+- `examples/stage_demo.py` replaces `examples/basic_usage.py`, which printed
+  code instead of running it. The demo homes the XYG321-A stage, starts a move
+  on each axis without waiting and polls them; it runs on the simulator unless
+  given `--port`.
+- `examples/move_axis.py` refuses a `--position` outside the axis' stroke
+  before it opens the port. It used to enable and home the axis first.
+- The vendor manuals are no longer in the repository: they may not be
+  reprinted without NiMotion's authorization. `documents/README.md` lists
+  each by revision and SHA-256.
+- The first version's requirements, design, API reference, test plan and test
+  results are removed: they described code that no longer exists. Git has
+  them.
+
 ### GUI
 
 - Stage window: an axis that misses two status reads in a row goes offline:

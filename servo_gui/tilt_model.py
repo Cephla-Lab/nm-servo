@@ -3,8 +3,7 @@ T5 Tilt Bring-up: readings and checks
 
 The parts of the tilt bring-up window that do not need Qt: what the drive
 reports (identity and live readings), the angle at the drive's own scaling,
-the read-back check after Apply, and the CSV log. Spec: AI-docs
-nm-servo/in-progress/2026-10-12-t5-tilt-axis-design.md, section 10.
+the read-back check after Apply, and the CSV log.
 """
 
 import csv

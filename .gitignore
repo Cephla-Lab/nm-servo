@@ -147,3 +147,6 @@ tmp/
 temp/
 *.tmp
 *.bak
+
+# Vendor manuals: not ours to distribute (documents/README.md lists them)
+documents/*.pdf
