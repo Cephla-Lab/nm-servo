@@ -309,7 +309,9 @@ def test_stop_all_is_fast_with_a_silent_axis(  # type: ignore[no-untyped-def]
     qtbot.waitUntil(lambda: not c.is_online(X1), timeout=3000)
     c.enable(Y2)
     idle(qtbot, c)
-    assert c.jog_start(Y2, 20.0)
+    # Slowly: at 20 mm/s the simulated axis could reach the end of its stroke
+    # before the first status arrived, the silent axis' polls being in the way
+    assert c.jog_start(Y2, 2.0)
     qtbot.waitUntil(lambda: abs(statuses[Y2].velocity_mm_s) > 1e-6, timeout=5000)
 
     c.stop_all()

@@ -584,3 +584,16 @@ def test_simulator_caps_speed_at_607f(service):
         assert abs(service.get_velocity()) == pytest.approx(5.0, rel=0.25)  # was: 50
     finally:
         service.stop()
+
+
+def test_simulated_time_does_not_wait_for_a_tick_of_the_system_clock(monkeypatch):
+    # Windows with Python 3.10: time.monotonic() steps every 15.6 ms. A drive on
+    # that clock stood still between two requests that fell into one step, so a
+    # move had no speed yet and a quick stop had not dropped out.
+    bus = SimulatedBus([Y2], time_scale=20.0)
+    monkeypatch.setattr(time, "monotonic", lambda: 1000.0)
+    before = bus.now()
+
+    time.sleep(0.002)
+
+    assert bus.now() > before

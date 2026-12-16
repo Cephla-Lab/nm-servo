@@ -87,7 +87,7 @@ class TiltWindow(QMainWindow):
         self._config = tilt_config()
         self._identity: Optional[Identity] = None
         self._enabled = False
-        self._last_position: Optional[Tuple[float, int]] = None  # (monotonic time, 6064h)
+        self._last_position: Optional[Tuple[float, int]] = None  # (perf_counter time, 6064h)
         title = tr("tilt.title")
         if self._c.simulate:
             title += f" [{tr('sim.title')}]"
@@ -492,7 +492,7 @@ class TiltWindow(QMainWindow):
         v["position"].setText(str(reading.position))
         v["internal"].setText(str(reading.internal))
         identity = self._identity
-        now = time.monotonic()
+        now = time.perf_counter()  # monotonic() steps every 15.6 ms on Windows
         if identity is not None:
             angle = identity.scale.angle(reading.position)
             mismatch = identity.scale.resolution != (

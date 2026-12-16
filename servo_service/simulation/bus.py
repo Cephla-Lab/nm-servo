@@ -48,13 +48,15 @@ class SimulatedBus:
         self._lock = threading.RLock()
         self._time_scale = time_scale
         self._commissioned = commissioned
-        self._wall_start = time.monotonic()
+        # perf_counter, not monotonic: on Windows before Python 3.13 the latter
+        # steps every 15.6 ms, and the drives would stand still in between
+        self._wall_start = time.perf_counter()
         self._drives: Dict[int, SimulatedDrive] = {}
         self.ensure_axes(axis_configs or DEFAULT_AXIS_CONFIGS.values())
 
     def now(self) -> float:
         """Simulated time (s)"""
-        return (time.monotonic() - self._wall_start) * self._time_scale
+        return (time.perf_counter() - self._wall_start) * self._time_scale
 
     def ensure_axes(self, axis_configs: Iterable[AxisConfig]) -> None:
         """Add a drive for every axis whose slave address has none yet"""

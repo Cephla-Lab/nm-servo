@@ -166,6 +166,19 @@ def test_speed_restarts_after_a_new_scale_or_zero(qtbot, bench, monkeypatch) -> 
     assert w.values["speed"].text() == "+0.00 °/s"
 
 
+def test_speed_shows_for_two_readings_in_one_tick_of_the_system_clock(
+    qtbot, bench, monkeypatch
+) -> None:
+    # Windows with Python 3.10: time.monotonic() steps every 15.6 ms. Two readings
+    # that fell into one step carried the same time, and the speed stayed blank.
+    w = make_window(qtbot, bench)
+    bench.connect()
+    monkeypatch.setattr(time, "monotonic", lambda: 1000.0)
+    bench.c.reading_updated.emit(reading(0))
+    bench.c.reading_updated.emit(reading(0))
+    assert w.values["speed"].text() == "+0.00 °/s"
+
+
 def test_export_failure_is_reported(qtbot, bench, dialogs, monkeypatch, tmp_path) -> None:
     w = make_window(qtbot, bench)
     bench.connect()
