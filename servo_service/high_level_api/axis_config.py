@@ -96,6 +96,14 @@ class AxisConfig:
     None: 20 times the drive's position window, and at least 1000 counts.
     """
 
+    homing_rest_distance: float = 1.0
+    """
+    How far from its home position a finished homing run may leave the axis,
+    axis units (X1 comes to rest up to 0.3 mm from it). It tells a run that
+    was over before anyone looked from a drive that never started one: see
+    Motor.home_rest_distance.
+    """
+
     position_window: Optional[float] = None
     """
     6067h, axis units: the drive reports "target reached" within this distance

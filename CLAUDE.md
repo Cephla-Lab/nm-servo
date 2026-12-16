@@ -76,7 +76,8 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
   caller vouching for the position; the tilt window does, because T5 has no homing
   run. Homed is lost on a fault, on a drive found switched off and on, on a whole
   request's worth of attempts in a row unanswered, on a set-up that wrote more than
-  the profile, and on disconnect (`ServoService.is_homed`, `Motor.reference_mark`).
+  the profile, when a homing run starts (until it ends well), and on disconnect
+  (`ServoService.is_homed`, `Motor.reference_mark`).
   It cannot see a power cycle of a drive that is disabled and not being talked to.
 - A command on an axis `connect()` was not given is refused (`MotorStateError`); stop,
   quick stop, disable, fault reset and every read never are.

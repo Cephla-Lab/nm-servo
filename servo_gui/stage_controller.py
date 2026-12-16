@@ -99,8 +99,19 @@ class StageController(QObject):
         return self.is_connected and self._online[axis]
 
     def has_answered(self, axis: AxisName) -> bool:
-        """Whether the axis has answered on this connection: it can be sent a stop"""
-        return self.is_connected and self._answered[axis]
+        """
+        Whether the axis has answered on this connection: it can be sent a
+        stop. An axis whose set-up was refused never came online, yet its
+        drive answers, and may be moving (a program that was killed left it).
+        """
+        if not self.is_connected:
+            return False
+        if self._answered[axis]:
+            return True
+        try:
+            return self._service.get_motor(axis).has_answered
+        except Exception:  # noqa: BLE001 - no motor for it on this connection
+            return False
 
     def is_busy(self, axis: AxisName) -> bool:
         return self._runners[axis].busy

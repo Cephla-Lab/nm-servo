@@ -21,7 +21,7 @@ from servo_service.motor_control.registers import Registers as R
 from servo_service.rigs import TILTER_AXES, XYG321A_AXES
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
-Y2, T5 = AxisName.Y2, AxisName.T5
+X1, Y2, Z3, T5 = AxisName.X1, AxisName.Y2, AxisName.Z3, AxisName.T5
 FOLLOWING_ERROR = 0x8611
 
 _urls = itertools.count()
@@ -311,3 +311,77 @@ def test_a_poller_sees_a_homing_too_short_to_be_seen(make_service, monkeypatch):
     # was: RUNNING for ever
     poll_until(lambda: service.homing_state(Y2), HomingState.DONE, timeout=5.0)
     assert service.is_homed(Y2)
+
+
+# ------------------------------------------------- found by the third review
+
+
+def ignore_the_homing_start(bus, slave):
+    """The drive takes the start words and does not run (an alarm locks it, say)"""
+    bus.drive(slave)._start_homing = lambda: None
+
+
+def test_a_drive_that_ignores_the_homing_start_is_not_homed(make_service):
+    # "Homing attained" shows from the run before, and never clears. The axis
+    # stands at 20 mm: no homing run has ended there.
+    service, bus = make_service(homed=False)
+    service.enable()
+    service.home()
+    service.move_to(20.0)
+    ignore_the_homing_start(bus, 2)
+
+    start = time.monotonic()
+    with pytest.raises(MotorStateError, match="did not start homing"):
+        service.home()  # was: returned within 2 s, the axis homed where it stood
+
+    assert time.monotonic() - start < 10.0  # and not the homing timeout either (65 s)
+    assert not service.is_homed(Y2)
+    assert service.get_position(Y2) == pytest.approx(20.0, abs=0.01)
+
+
+def test_a_poller_is_told_that_the_drive_ignored_the_homing_start(make_service):
+    service, bus = make_service(homed=False)
+    service.enable()
+    service.home()
+    service.move_to(20.0)
+    ignore_the_homing_start(bus, 2)
+
+    service.home(wait=False)
+
+    with pytest.raises(MotorStateError, match="did not start homing"):
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            assert service.homing_state(Y2) is not HomingState.DONE
+            time.sleep(0.01)
+    assert not service.is_homed(Y2)
+
+
+def test_home_all_stops_at_an_axis_whose_drive_ignores_the_start(make_service):
+    # Z3 homes first so that it is clear before X1 and Y2 travel
+    service, bus = make_service(axes=(X1, Y2, Z3), homed=False)
+    service.enable_all()
+    service.home_all()
+    for axis, position in ((Z3, 20.0), (X1, 50.0), (Y2, 50.0)):
+        service.move_to(position, axis=axis)
+    ignore_the_homing_start(bus, 3)
+
+    with pytest.raises(MotorStateError, match="did not start homing"):
+        service.home_all()  # was: Z3 "homed" at 20 mm, then X1 and Y2 ran
+
+    assert service.get_position(X1) == pytest.approx(50.0, abs=0.01)
+    assert service.get_position(Y2) == pytest.approx(50.0, abs=0.01)
+    assert not service.is_homed(Z3)
+
+
+def test_a_homing_run_that_was_stopped_leaves_the_axis_unhomed(make_service):
+    # The axis was homed, and is being homed again. Whether the drive keeps
+    # its old reference through a run that did not finish is not known.
+    service, _ = make_service(homed=False)
+    service.enable()
+    service.home()
+    service.move_to(40.0)
+
+    service.home(wait=False)
+    service.stop()
+
+    assert not service.is_homed(Y2)

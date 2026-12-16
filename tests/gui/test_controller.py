@@ -301,8 +301,37 @@ def test_a_silent_stop_target_does_not_blind_the_selected_axis(  # type: ignore[
     # was: every poll failed with X1's read, and Y2 showed nothing
     qtbot.waitUntil(lambda: len(shown) >= 5, timeout=5000)
     assert all(status.axis == AxisName.Y2 for status in shown)
-    # and an axis that cannot be reached does not stay the Stop target for ever
-    qtbot.waitUntil(lambda: c.active_axis() == AxisName.Y2, timeout=5000)
+    # and an axis that cannot be reached does not keep Stop from the selected one
+    stopped: List[AxisName] = []
+    stop = real.stop
+    monkeypatch.setattr(
+        real, "stop", lambda axis=None, wait=True: (stopped.append(axis), stop(axis, wait))[1]
+    )
+    c.stop()
+    qtbot.waitUntil(lambda: AxisName.Y2 in stopped, timeout=5000)
+
+
+def test_stop_reaches_the_moving_axis_after_it_missed_some_reads(  # type: ignore[no-untyped-def]
+    qtbot, sim_controller, monkeypatch
+) -> None:
+    # A loose plug: the moving axis misses its status reads for a while and
+    # answers again, still travelling, while another axis is selected
+    c, real, bus = sim_controller
+    start_a_move_that_fails(c, real, monkeypatch)  # X1 becomes the Stop target
+    qtbot.waitUntil(lambda: not c.busy, timeout=5000)
+    c.select_axis(AxisName.Y2)
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.Y2 and not c.busy, timeout=5000)
+    shown: List[AxisStatus] = []
+    c.status_updated.connect(shown.append)
+    bus.set_online(1, False)
+    qtbot.waitUntil(lambda: len(shown) >= 8, timeout=8000)  # more polls than it took to drop it
+    bus.set_online(1, True)
+    assert bus.drive(1)._velocity != 0.0
+
+    c.stop()
+
+    # was: X1 had been dropped as the Stop target, Stop went to Y2, and X1 ran on
+    qtbot.waitUntil(lambda: bus.drive(1)._velocity == 0.0, timeout=3000)
 
 
 def test_a_new_connection_forgets_the_old_stop_target(  # type: ignore[no-untyped-def]

@@ -177,6 +177,12 @@ class Motor:
         self._homing_run: Optional[HomingRun] = None
         self._homing_runs = 0
         self.arrival_tolerance: Optional[int] = None
+        self.home_rest_distance: Optional[int] = None
+        """
+        Counts: a homing run that was not seen to begin is taken as done only
+        if the axis has come to rest this close to its home position (607Ch).
+        None: such a run is never taken as done.
+        """
         """
         How far from its target an absolute move may end (counts). None: 20
         times the drive's position window (6067h), and at least 1000 counts.
@@ -223,7 +229,9 @@ class Motor:
         equality; the numbers themselves mean nothing.
 
         It cannot see a drive that is switched off and on while it is
-        disabled and nobody is talking to it.
+        disabled and nobody is talking to it. disable() and quick_stop() look
+        at the drive before they switch it off, so a drive that lost its power
+        while enabled is found by them too.
         """
         return (
             self._faults_seen,
@@ -462,9 +470,12 @@ class Motor:
         # A command under way on another thread gives up, as for a stop: the
         # control words it has yet to write would enable the drive again
         self.request_stop()
-        self._commanded_off = True  # not enabled from here on is this motor's doing
         with self._command_lock:
+            # Read first: a drive found not enabled here was not switched off
+            # by this call (its supply was cut and restored, say), and that
+            # read counts it. Only from here on is "not enabled" this motor's doing.
             current_state = self.get_state()
+            self._commanded_off = True
             logger.info(f"Disabling motor (current state: {current_state.value})")
 
             if current_state in (
@@ -499,9 +510,19 @@ class Motor:
         # As in stop(): counted once now, so that a command in its handshake
         # gives up the command lock, and once under the lock
         self.request_stop()
-        self._commanded_off = True  # not enabled from here on is this motor's doing
         with self._client.urgent(), self._command_lock:
             self._count_stop()
+            if self._seen_enabled and not self._commanded_off:
+                # One look before the drive is switched off, as in disable(): a
+                # drive found not enabled here lost its power and came back, and
+                # its position may have restarted. One attempt, and whatever it
+                # finds the stop is sent: a silent drive is counted by the client.
+                try:
+                    with self._client.attempts(1):
+                        self.read_status_word()
+                except ServoError:
+                    pass
+            self._commanded_off = True  # not enabled from here on is this motor's doing
             self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
 
     def request_stop(self) -> None:
@@ -632,9 +653,10 @@ class Motor:
         if timeout is None:
             timeout = self._state_timeout
         self.request_stop()  # as in disable()
-        self._commanded_off = True
         with self._command_lock:
-            if self.get_state() in (DriveState.SWITCH_ON_DISABLED, DriveState.FAULT):
+            state = self.get_state()  # read first, as in disable()
+            self._commanded_off = True
+            if state in (DriveState.SWITCH_ON_DISABLED, DriveState.FAULT):
                 return
             self.write_control_word(ControlWordBits.CMD_DISABLE_VOLTAGE)
         self._wait_for_state(DriveState.SWITCH_ON_DISABLED, timeout)
@@ -1768,9 +1790,15 @@ class Motor:
         run's once the drive is in homing mode and the axis has stood still
         for the timing's homing_unseen_time.
 
-        If the drive did not run at all, the reference it holds is the one
-        the earlier run set, which "homing attained" says is still good: the
-        axis is no less homed for it.
+        And only if the axis then stands at its home position (607Ch), within
+        home_rest_distance: that is where a run leaves it. A drive that took
+        the start words and did not run (an alarm locks it, say) shows the
+        same bit and leaves the axis where it was, which is an error: the
+        caller asked for a homing run, and home_all() must not go on to the
+        next axis.
+
+        Raises:
+            MotorStateError: the axis stands still away from its home position
         """
         now = time.monotonic()
         position = self.read_position()
@@ -1787,9 +1815,16 @@ class Motor:
             return False
         if self.read_operation_mode() != OperationMode.HOMING:
             return False
+        home = self.read_home_offset()
+        if self.home_rest_distance is None or abs(position - home) > self.home_rest_distance:
+            raise MotorStateError(
+                'The drive did not start homing: "homing attained" was showing from an '
+                f"earlier run and never cleared, and the axis stands still at {position}, "
+                f"not at its home position {home} (counts). Look for an alarm on the drive."
+            )
         logger.info(
             "Homing was not seen to run: the drive shows it attained, and the axis has "
-            f"stood still for {self._timing.homing_unseen_time:g} s"
+            f"stood still at its home position for {self._timing.homing_unseen_time:g} s"
         )
         return True
 

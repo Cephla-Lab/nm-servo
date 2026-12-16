@@ -107,8 +107,15 @@ both: `servo_service.__version__`.
   longer enabled without having been disabled through the library (it was
   switched off and on); when it leaves a whole request's worth of attempts in
   a row unanswered; when setting the axis up writes anything but the motion
-  profile; and on disconnect or a new connect. It used to survive all but a
-  disconnect. `fault_reset()` with no fault present changes nothing.
+  profile, also if the set-up then fails; when a homing run or
+  `set_home_position()` begins (it is homed again when that ends well); and on
+  disconnect or a new connect. It used to survive all but a disconnect.
+  `fault_reset()` with no fault present changes nothing.
+- `disable()` and `quick_stop()` look at the drive before they switch it off
+  (one read; a quick stop makes one attempt and is sent whatever it finds), so
+  a drive that lost its power while enabled is found by them too. What stays
+  unseen: a drive switched off and on while it is disabled and nobody is
+  talking to it.
 - New: `ServoService.is_homed(axis)`, which sends nothing.
 - GUI: Go and the presets are disabled until the axis is homed, and the jog
   speed is limited to the homing speed until then.
@@ -184,7 +191,11 @@ both: `servo_service.__version__`.
   `homing_state()` first returns `DONE`.
 - A homing run that ends before anyone looks (the axis was already at its
   switch) is seen to finish: `home()` used to wait out the whole homing
-  timeout, and a poller never saw it end.
+  timeout, and a poller never saw it end. It counts as done only if the axis
+  then stands at its home position (607Ch), within the new
+  `AxisConfig.homing_rest_distance` (1 mm). A drive that takes the start and
+  does not run leaves the axis where it was: `MotorStateError` after about
+  1.5 s ("did not start homing"), and `home_all()` starts no later axis.
 - `Motor.get_status(fields=("state", "position"))` reads only what is asked
   for; the fields left out are `None` in the result. The default reads
   everything, as before. (`MotorStatus.position`, `velocity`, `torque` and
@@ -259,6 +270,12 @@ both: `servo_service.__version__`.
   them.
 
 ### GUI
+
+- Stage window: Stop, Stop All and E-stop also reach an axis whose set-up was
+  refused at connect. Its drive answers, and may be moving.
+- Main window: Stop goes to the axis last told to move and, when another axis
+  is selected, to that one as well. The moving axis is no longer dropped as
+  the Stop target for missing status reads.
 
 - Stage window: an axis that misses two status reads in a row goes offline:
   it leaves the poll and takes no commands. It is asked every 2 s whether it

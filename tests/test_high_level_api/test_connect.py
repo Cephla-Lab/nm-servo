@@ -429,3 +429,57 @@ def test_a_connect_without_initialize_still_lets_the_caller_command(stage):
 def velocity_mm_s(bus, slave):
     drive = bus.drive(slave)
     return abs(drive._velocity) / drive.config.pulses_per_mm
+
+
+def test_a_jog_of_zero_is_a_stop_and_is_not_refused(stage):
+    # Stops are never refused, also on an axis this connection did not set up
+    service, bus = stage(axes=(X1, Y2))
+    service.connect(axes=[X1])
+    with pytest.raises(MotorStateError):
+        service.jog(5.0, axis=Y2)  # a move is refused
+
+    service.jog(0, axis=Y2)  # was: MotorStateError, the axis is not set up
+
+
+def test_connect_leaves_the_profile_of_an_axis_creeping_below_one_rpm(stage, monkeypatch):
+    # 606Ch is whole rpm: at 0.05 mm/s it reads 0. Only "target reached" being
+    # clear says that the axis is under way.
+    first, bus = stage(axes=(Y2,))
+    first.connect()
+    first.enable()
+    first.move_to(100.0, velocity_mm_s=0.05, wait=False, require_homed=False)
+    assert first.get_motor(Y2).read_velocity() == 0
+    first.disconnect(halt=False)
+
+    second = ServoService(port=first._port, axis_configs={Y2: DEFAULT_AXIS_CONFIGS[Y2]})
+    frames = record(bus, monkeypatch)
+    try:
+        second.connect()
+
+        assert written(frames) == []
+    finally:
+        second.stop(Y2, wait=False)
+        second.disconnect(halt=False)
+
+
+def test_connect_leaves_the_profile_of_an_axis_that_is_homing(stage, monkeypatch):
+    # These drives keep "target reached" set through a homing run: only the
+    # speed says that the axis is under way.
+    first, bus = stage(axes=(Y2,))
+    first.connect()
+    first.enable()
+    first.move_to(60.0, velocity_mm_s=5.0, require_homed=False)  # leaves 6081h at 5 mm/s
+    first.home(wait=False)
+    status = first.get_motor(Y2).get_status(fields=("state", "velocity"))
+    assert status.is_target_reached and status.velocity != 0
+    first.disconnect(halt=False)
+
+    second = ServoService(port=first._port, axis_configs={Y2: DEFAULT_AXIS_CONFIGS[Y2]})
+    frames = record(bus, monkeypatch)
+    try:
+        second.connect()
+
+        assert written(frames) == []
+    finally:
+        second.stop(Y2, wait=False)
+        second.disconnect(halt=False)

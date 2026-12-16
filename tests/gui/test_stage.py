@@ -17,6 +17,7 @@ from servo_gui.stage_controller import STAGE_AXES, StageController
 from servo_gui.stage_window import StageWindow
 from servo_service import AxisName, AxisStatus, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
+from servo_service.motor_control.registers import Registers as R
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
 pytestmark = pytest.mark.usefixtures("qapp")
@@ -494,3 +495,41 @@ def test_stop_all_is_quiet_about_an_axis_known_to_be_silent(  # type: ignore[no-
     qtbot.wait(800)  # its three attempts go unanswered
 
     assert not [text for level, text in notices if level == "error"]
+
+
+# ------------------------------------------------- found by the third review
+
+
+@pytest.mark.parametrize("press", ["stop", "stop_all", "quick_stop_all"])
+def test_a_stop_reaches_an_axis_that_answers_but_failed_its_set_up(  # type: ignore[no-untyped-def]
+    qtbot, press
+) -> None:
+    # A program was killed during a slow X1 move, and X1's drive holds one
+    # set-up value that differs: the set-up is refused, and X1 stays offline
+    url = f"sim://stage-left-moving{next(_urls)}"
+    configs = {axis: DEFAULT_AXIS_CONFIGS[axis] for axis in STAGE_AXES}
+    bus = install_bus(url, SimulatedBus(configs.values(), time_scale=1.0))
+    first = ServoService(port=url, axis_configs=configs)
+    first.connect()
+    first.enable(X1)
+    first.move_to(190.0, velocity_mm_s=3.0, axis=X1, wait=False, require_homed=False)
+    first.disconnect(halt=False)
+    bus.drive(1).write(R.HOMING_TIMEOUT.address, [1234])
+    c = StageController(simulate=True)
+    try:
+        assert c.open_port(url)
+        qtbot.waitUntil(lambda: c.is_connected and not c.any_busy, timeout=15000)
+        assert not c.is_online(X1) and bus.drive(1)._velocity != 0.0
+        w = StageWindow(c)
+        qtbot.addWidget(w)
+        assert w.panels[X1].stop_btn.isEnabled()  # was: disabled
+
+        if press == "stop":
+            c.stop(X1)
+        else:
+            getattr(c, press)()
+
+        # was: no stop was sent to X1, which had "not answered": it ran on
+        qtbot.waitUntil(lambda: bus.drive(1)._velocity == 0.0, timeout=3000)
+    finally:
+        c.shutdown(stop_motion=False)

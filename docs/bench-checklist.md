@@ -34,7 +34,8 @@ and `--axis`.
 |---|---|
 | Enable (Z4: listen for the brake) | Operation Enabled; Z4's brake releases, and the axis does not drop |
 | Jog positive at the homing speed, before homing | the axis moves away from the origin switch. A faster jog is refused until the axis is homed. |
-| Home | the axis goes to the switch the table says (see the README's axis table), backs off, and reads about 0 |
+| Home | the axis goes to the switch the table says (see the README's axis table), backs off, and reads about 0: within 1 mm, or set `homing_rest_distance` for that axis |
+| Home a second time, from mid-stroke | the axis runs to the switch again. An error "did not start homing" although the axis ran means that "homing attained" does not clear at the start on this drive: report it. |
 | Move to mid-stroke, then to each end of the stroke | arrives; no `LimitSwitchError`; the position reads the target |
 | Press each limit switch by hand during a slow move | the axis stops; the move raises `LimitSwitchError` |
 | `stop(wait=True)` during a move | returns about 0.3 s after the axis comes to rest. If it takes 5 s, the position does not settle within the drive's position window: set `position_window` for that axis. |
@@ -54,9 +55,13 @@ and `--axis`.
 
 The library drops an axis' homed flag when its drive reports a fault, stops
 answering, or is found no longer enabled without having been disabled through
-the library. It cannot see a drive that is switched off and on **while it is
-disabled** and nobody is talking to it: after that the axis still counts as
-homed, on a position that restarted. Home again after any power cycle.
+the library; `disable()` and `quick_stop()` look before they switch it off. It
+cannot see a drive that is switched off and on **while it is disabled** and
+nobody is talking to it: after that the axis still counts as homed, on a
+position that restarted. Home again after any power cycle.
+
+Worth trying once on the rig: home, cut the motor supply and restore it, then
+press Stop or E-stop and enable again. The axis must ask to be homed.
 
 ## Still to be answered on a drive
 

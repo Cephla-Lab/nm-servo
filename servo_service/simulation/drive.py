@@ -17,6 +17,9 @@ It is for exercising software without the rig, not for predicting the rig:
 - Writing 6083h stores at most 60C5h, and 6084h / 6085h at most 60C6h, as
   the X stage's drive does (factory limits 500000). A profile-position move
   runs no faster than 607Fh. 6080h is not applied.
+- During a homing run "homing attained" (bit 12) is clear and "target
+  reached" (bit 10) stays set, as measured on Y2, Z3 and X1: bit 10 does not
+  say that the axis is at rest.
 - 605Ah decides what follows a quick stop: 5 to 8 stay in Quick Stop Active
   at rest, the others (2 is the factory value) drop to Switch On Disabled.
 - A drive starts with its configuration's 608Fh, as a commissioned one does;
@@ -444,7 +447,9 @@ class SimulatedDrive:
             if self._homing_error:
                 word |= bits.HOMING_ERROR
             elif self._homing_phase is not None:
-                pass  # in progress: bits 10, 12 clear
+                # In progress: bit 12 clear. Bit 10 stays set through the whole
+                # run, as measured on Y2, Z3 and X1: it does not mean "at rest".
+                word |= bits.TARGET_REACHED
             elif self._homing_attained:
                 word |= bits.HOMING_ATTAINED | (bits.TARGET_REACHED if stopped else 0)
             else:

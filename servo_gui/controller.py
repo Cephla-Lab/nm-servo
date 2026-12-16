@@ -41,7 +41,6 @@ class DriveController(QObject):
     POLL_INTERVAL_MS = 100
     REST_POLLS = 2  # polls in a row that must show the Stop target at rest
     DRAIN_LIMIT_S = 3.0  # at exit: how long to wait for the axes to come to rest
-    WATCH_FAILURES = 3  # failed reads in a row after which a silent Stop target is dropped
 
     def __init__(
         self,
@@ -66,7 +65,6 @@ class DriveController(QObject):
         # whichever axis is selected now.
         self._moving_axis: Optional[AxisName] = None
         self._rest_polls = 0
-        self._watch_failures = 0  # reads of that axis, when it is not the selected one, that failed
         self._stops = 0  # Stop and E-stop presses: a command not yet begun gives up
         self._jog_axis: Optional[AxisName] = None  # axis being jogged
 
@@ -162,7 +160,7 @@ class DriveController(QObject):
     def _set_connected(self, connected: bool) -> None:
         self._connected = connected
         # Nothing of the last connection's motion carries over
-        self._moving_axis, self._rest_polls, self._watch_failures = None, 0, 0
+        self._moving_axis, self._rest_polls = None, 0
         self._jog_axis = None
         if connected:
             self._poll_failures = 0
@@ -294,10 +292,17 @@ class DriveController(QObject):
     # ------------------------------------------------------------ stop / jog (urgent lane)
 
     def stop(self) -> None:
-        """Halt the moving axis (does not wait behind a running command)"""
+        """
+        Halt the moving axis (does not wait behind a running command), and the
+        selected axis if that is another one: the moving axis may have gone
+        silent, and must not keep Stop from the axis on screen
+        """
         self._stops += 1
         if self.is_connected:
-            self._halt(self.active_axis())
+            target = self.active_axis()
+            self._halt(target)
+            if self.current_axis != target:
+                self._halt(self.current_axis)
 
     def quick_stop(self) -> None:
         """
@@ -427,11 +432,14 @@ class DriveController(QObject):
             status = self._service.get_axis_status(axis)
             other: object = None
             if watched is not None:
-                # In its own try: the watched axis going silent must not cost
-                # the selected axis its status
+                # In its own try, and with one attempt: the watched axis going
+                # silent must not cost the selected axis its status, nor slow it
+                client = self._service.get_modbus_client()
                 try:
-                    other = self._service.get_axis_status(watched)
-                except Exception as e:  # noqa: BLE001 - counted in _polled
+                    if client is not None:
+                        with client.attempts(1):
+                            other = self._service.get_axis_status(watched)
+                except Exception as e:  # noqa: BLE001 - a silent axis is simply not seen
                     other = e
             return axis, status, other
 
@@ -441,16 +449,8 @@ class DriveController(QObject):
         axis, status, other = result
         if not self.is_connected:
             return  # disconnected meanwhile
-        if isinstance(other, Exception):
-            self._watch_failures += 1
-            if self._watch_failures >= self.WATCH_FAILURES and self._moving_axis != axis:
-                logger.warning(
-                    f"Axis {self._moving_axis.value if self._moving_axis else '?'} no longer "
-                    f"answers ({other}): it is no longer the Stop target"
-                )
-                self._moving_axis = None
-        else:
-            self._watch_failures = 0
+        # A Stop target that misses its reads stays the target: it may be
+        # travelling and answer the stop, or answer again in a moment
         for seen in (status, other):
             if isinstance(seen, AxisStatus):
                 self._note_rest(seen)

@@ -4,12 +4,15 @@ jog or a relative move may only creep. "Homed" does not outlive a fault, a
 drive that stopped answering, or a set-up that changed the drive.
 """
 
+import dataclasses
+import time
+
 import pytest
 from serial import SerialException
 
-from servo_service import AxisName, ConnectError
+from servo_service import AxisName, ConnectError, ServoError
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
-from servo_service.motor_control import MotorStateError
+from servo_service.motor_control import MotorError, MotorStateError
 from servo_service.motor_control.motor import NotHomedError
 from servo_service.motor_control.registers import Registers as R
 from servo_service.serial_comm import PortDisconnectedError
@@ -319,3 +322,129 @@ def test_a_fault_nobody_polled_is_seen_by_the_reset(unhomed):
     service.fault_reset()  # its own look at the drive finds the fault
 
     assert not service.is_homed(Y2)
+
+
+# ------------------------------------------------- found by the third review
+
+
+@pytest.mark.parametrize("first_call", ["disable", "quick_stop"])
+def test_a_power_cycle_found_by_switching_the_axis_off_is_noticed(unhomed, first_call):
+    # The motor supply was cut and restored while nothing was polling, and the
+    # program's first call afterwards switches the axis off, as an abort does
+    service, bus = unhomed
+    service.home()
+    service.move_to(60.0)
+    power_cycle(bus, service.get_axis_config(Y2))
+
+    getattr(service, first_call)()
+
+    # was: the drive being off counted as the library's own doing, and the
+    # axis stayed homed on a position that had restarted
+    assert not service.is_homed(Y2)
+    service.enable()
+    with pytest.raises(NotHomedError):
+        service.move_to(10.0)
+
+
+def test_a_quick_stop_does_not_wait_for_a_drive_that_is_silent(unhomed):
+    # The look before a quick stop is one attempt, and the stop is sent whatever it finds
+    service, bus = unhomed
+    service.home()
+    bus.set_online(2, False)
+
+    started = time.monotonic()
+    with pytest.raises(ServoError):
+        service.quick_stop()
+
+    assert time.monotonic() - started < 0.6  # was 0.3 s: three attempts of the write
+    assert not service.is_homed(Y2)
+
+
+def lose_homed_by_power_cycle(service, bus):
+    power_cycle(bus, service.get_axis_config(Y2))
+    assert not service.get_axis_status(Y2).is_homed
+    service.enable()
+
+
+def lose_homed_by_fault(service, bus):
+    bus.inject_fault(2, 0x7305)
+    assert not service.get_axis_status(Y2).is_homed
+    service.fault_reset()
+
+
+def lose_homed_by_set_up(service, bus):
+    service.disable()
+    bus.drive(2).write(R.POLARITY.address, [0x00])  # Y2's table says 0x80
+    service.initialize_motor_parameters(Y2, verbose=False)
+    assert not service.is_homed(Y2)
+
+
+@pytest.mark.parametrize(
+    "lose", [lose_homed_by_power_cycle, lose_homed_by_fault, lose_homed_by_set_up]
+)
+@pytest.mark.parametrize("homed_by", ["home", "set_home_position"])
+def test_polling_a_finished_homing_run_does_not_give_homed_back(unhomed, lose, homed_by):
+    service, bus = unhomed
+    getattr(service, homed_by)()
+    lose(service, bus)
+
+    service.homing_state(Y2)
+
+    # was: any finished run not yet credited made the axis homed, and neither
+    # a blocking home() nor set_home_position() recorded its own
+    assert not service.is_homed(Y2)
+
+
+def test_a_refused_connect_leaves_the_port_name_alone(unhomed):
+    service, _ = unhomed
+    port = service._port
+
+    with pytest.raises(ConnectError):
+        service.connect("sim://elsewhere", baudrate=9600)
+
+    # was: the refused name, so the next plain connect() went to the other port
+    assert service._port == port
+    assert service._baudrate == 115200
+    assert port in repr(service)
+
+
+def test_a_set_up_that_changed_the_drive_and_then_failed_leaves_the_axis_unhomed(unhomed):
+    service, bus = unhomed
+    service.home()
+    service.disable()
+    config = service.get_axis_config(Y2)
+    # Polarity is written first and turns the position round; the input logic
+    # after it, and the drive refuses that write
+    other = dataclasses.replace(config, driver_polarity=0x00, di2_logic=1 - config.di2_logic)
+    bus.drive(2).rejected_writes.add(R.DI2_LOGIC.address)
+
+    with pytest.raises(MotorError):
+        service.initialize_motor_parameters(Y2, config=other, verbose=False)
+
+    assert bus.drive(2).read(R.POLARITY.address, 1)[0] == 0x00  # it was written
+    assert not service.is_homed(Y2)  # was: homed, on a position that changed sign
+
+
+def test_lost_replies_with_answers_in_between_do_not_add_up(unhomed, monkeypatch):
+    # A drive is silent when it leaves a whole request's worth of attempts in a
+    # row unanswered. An answer in between starts the count again.
+    service, bus = unhomed
+    service.home()
+    client = service.get_modbus_client()
+    handle_frame = bus.handle_frame
+    drop = []
+
+    def lossy(frame):
+        reply = handle_frame(frame)
+        return b"" if drop and drop.pop() else reply
+
+    monkeypatch.setattr(bus, "handle_frame", lossy)
+    with client.attempts(1):
+        for _ in range(6):
+            drop.append(True)
+            with pytest.raises(Exception):
+                service.get_axis_status(Y2)
+            service.get_axis_status(Y2)  # answered
+
+    assert client.no_response_count(2) == 0
+    assert service.is_homed(Y2)

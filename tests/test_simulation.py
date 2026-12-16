@@ -272,7 +272,9 @@ def test_homing_on_the_limit_switch():
     d = Drive()
     d.enable()
     home(d, 17)
-    assert not d.sw & 0x1400  # in progress
+    # In progress: "homing attained" (bit 12) is clear. "Target reached" (bit 10)
+    # stays set through the run, as measured on Y2, Z3 and X1.
+    assert d.sw & 0x1400 == 0x0400
     d.run_until(lambda: d.sw & 0x1400 == 0x1400)
     assert 0 <= d.mm < 0.2  # stops just past the switch edge
     assert d.d.error_code() == 0
