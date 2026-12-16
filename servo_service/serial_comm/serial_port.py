@@ -303,10 +303,15 @@ class SerialPort:
 
             data = b""
             start_time = time.monotonic()
+            # Port timeouts that passed without a byte. They are counted, not
+            # only timed: on Windows the clock steps every 15.6 ms and a wait
+            # may end a step early, so a read that had just timed out looked
+            # like "not yet" and the same timeout was waited out again.
+            silent_for = 0.0
 
             while len(data) < expected_length:
                 elapsed = time.monotonic() - start_time
-                if elapsed >= timeout:
+                if elapsed >= timeout or silent_for >= timeout:
                     raise ReadTimeoutError(
                         timeout=timeout,
                         expected_bytes=expected_length,
@@ -323,6 +328,8 @@ class SerialPort:
                     chunk = self._serial.read(remaining)  # type: ignore
                     if chunk:
                         data += chunk
+                    else:
+                        silent_for += self._timeout
                 except Exception as e:
                     raise self._lost(e) from e
 

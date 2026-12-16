@@ -214,6 +214,11 @@ both: `servo_service.__version__`.
 - `SerialPort.read_until` no longer reassigns the port's timeout on every
   pass. It can overrun its deadline by at most the timeout the port was
   opened with.
+- A request that gets no reply waits its timeout once. On Windows it could
+  wait twice (0.2 s per attempt instead of 0.1 s): the clock there steps
+  every 15.6 ms, so a read that had just timed out could look unfinished.
+- The simulator's clock is `time.perf_counter()`: on Windows with Python
+  before 3.13 its drives stood still between two ticks of `time.monotonic()`.
 
 ### Modbus
 

@@ -14,6 +14,7 @@ from servo_service.serial_comm import (
     PortAccessError,
     PortDisconnectedError,
     PortNotOpenError,
+    ReadTimeoutError,
     SerialPort,
     SerialPortError,
     WriteError,
@@ -234,3 +235,19 @@ def test_a_request_on_a_port_lost_at_the_flush_raises_a_servo_error(make_service
 
     assert not service.is_connected
     service.disconnect()
+
+
+def test_a_read_that_timed_out_is_not_waited_for_a_second_time(monkeypatch):
+    # Windows: the clock a program can read steps every 15.6 ms, and a wait may
+    # end a step early. A read that had just timed out then looked like "not
+    # yet" and was waited for again: a silent drive cost 0.2 s, not 0.1 s.
+    fake = fake_serial()
+    fake.read.side_effect = [b"", AssertionError("the read was waited for a second time")]
+    port = open_port(fake)  # timeout 0.05
+    clock = [100.0]  # then 47 ms later, for good: one step short of the timeout
+    monkeypatch.setattr(time, "monotonic", lambda: clock.pop() if clock else 100.047)
+
+    with pytest.raises(ReadTimeoutError):
+        port.read_until(2)
+
+    assert fake.read.call_count == 1
