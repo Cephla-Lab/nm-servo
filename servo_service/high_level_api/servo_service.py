@@ -13,6 +13,7 @@ from ..errors import ConnectError, ServoValueError
 from ..modbus_rtu import ModbusClient
 from ..motor_control import (
     AxisConfigMismatchError,
+    DIFunction,
     DOFunction,
     DriveState,
     HomingMethod,
@@ -31,8 +32,6 @@ from ..timing import Timing
 from .axis_config import DEFAULT_AXIS_CONFIGS, AxisConfig, AxisName
 
 logger = logging.getLogger(__name__)
-
-HOME_SWITCH_FUNCTION = 31  # DI function number of the home switch (2003h)
 
 
 @dataclass
@@ -1530,7 +1529,7 @@ class ServoService:
         inputs = [
             (n, getattr(config, f"di{n}_logic"))
             for n in (1, 2, 3)
-            if getattr(config, f"di{n}_function") == HOME_SWITCH_FUNCTION
+            if getattr(config, f"di{n}_function") == DIFunction.HOME_SWITCH
         ]
         if not inputs:
             return []

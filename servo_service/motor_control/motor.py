@@ -8,7 +8,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional, Tuple
+from typing import Callable, Iterable, Optional, Tuple, Union
 
 from ..errors import ServoError, ServoValueError
 from ..modbus_rtu import ModbusClient, ModbusError, NoResponseError
@@ -17,6 +17,7 @@ from .fault_codes import describe_fault
 from .profile import profile_duration
 from .registers import (
     ControlWordBits,
+    DOFunction,
     HomingMethod,
     OperationMode,
     RegisterDef,
@@ -177,15 +178,15 @@ class Motor:
         self._homing_run: Optional[HomingRun] = None
         self._homing_runs = 0
         self.arrival_tolerance: Optional[int] = None
+        """
+        How far from its target an absolute move may end (counts). None: 20
+        times the drive's position window (6067h), and at least 1000 counts.
+        """
         self.home_rest_distance: Optional[int] = None
         """
         Counts: a homing run that was not seen to begin is taken as done only
         if the axis has come to rest this close to its home position (607Ch).
         None: such a run is never taken as done.
-        """
-        """
-        How far from its target an absolute move may end (counts). None: 20
-        times the drive's position window (6067h), and at least 1000 counts.
         """
         self._brake_release_delay_ms = 0  # Brake release delay (ms)
 
@@ -444,10 +445,7 @@ class Motor:
         logger.info("Motor enabled successfully")
 
         # and for the brake to release (if a brake release delay is configured)
-        if hasattr(self, "_brake_release_delay_ms") and self._brake_release_delay_ms > 0:
-            delay_s = self._brake_release_delay_ms / 1000.0
-            logger.info(f"Waiting for brake release ({self._brake_release_delay_ms}ms)...")
-            time.sleep(delay_s)
+        self.wait_for_brake_release()
 
     def disable(self, timeout: Optional[float] = None) -> None:
         """
@@ -562,21 +560,23 @@ class Motor:
         if self._stop_seq != token:
             raise MotionInterruptedError("Motion stopped")
 
-    def _check_interrupted(self, status_word: int, seen_enabled: bool, token: int) -> bool:
+    def _check_interrupted(self, run: Union[MoveRun, HomingRun], status_word: int) -> None:
         """
-        Raise MotionInterruptedError if a stop was requested since the command
-        read `token`, or if the drive left Operation Enabled after having been
-        seen in it during this wait.
-
-        Returns:
-            Whether the drive is (now) in Operation Enabled
+        Raise MotionInterruptedError if a stop was requested since the run's
+        command read its token, or if the drive left Operation Enabled after
+        having been seen in it during this run. Notes on the run that the
+        drive was seen enabled.
         """
-        self._raise_if_stopped(token)
+        self._raise_if_stopped(run.token)
         state = self._state_machine.update(status_word)
         enabled = state == DriveState.OPERATION_ENABLED
-        if seen_enabled and not enabled:
+        if run.seen_enabled and not enabled:
             raise MotionInterruptedError(f"Motion interrupted: drive state {state.value}")
-        return enabled
+        run.seen_enabled = run.seen_enabled or enabled
+
+    def _fault_error(self, what: str) -> MotorStateError:
+        """The error for a drive found in Fault, or reporting a homing error: it names the code"""
+        return MotorStateError(f"{what}: error code 0x{self.read_error_code():04X}")
 
     def fault_reset(self, timeout: Optional[float] = None) -> None:
         """
@@ -686,8 +686,7 @@ class Motor:
                 return
 
             if current_state == DriveState.FAULT:
-                error_code = self.read_error_code()
-                raise MotorStateError(f"Motor fault: error code 0x{error_code:04X}")
+                raise self._fault_error("Motor fault")
 
             time.sleep(self._timing.poll_interval)
 
@@ -874,15 +873,7 @@ class Motor:
         if token is None:
             token = self._stop_seq  # before the first request: a stop from here on cancels
         logger.info(f"Absolute position move: target={position}")
-        wait_for: Optional[float] = None
-        if wait:
-            wait_for = timeout
-            if wait_for is None:
-                self._require_enabled()  # before the reads below: this is the error to report
-                wait_for = self._move_timeout(position - self.read_position(), velocity)
-        self._start_pp_move(position, velocity, relative=False, token=token)
-        if wait_for is not None:
-            self._wait_for_motion_complete(wait_for, token)
+        self._move(position, velocity, False, wait, timeout, token)
 
     def move_relative(
         self,
@@ -914,13 +905,24 @@ class Motor:
         if token is None:
             token = self._stop_seq  # before the first request: a stop from here on cancels
         logger.info(f"Relative position move: distance={distance}")
-        wait_for: Optional[float] = None
-        if wait:
-            wait_for = timeout
-            if wait_for is None:
-                self._require_enabled()  # before the reads below: this is the error to report
-                wait_for = self._move_timeout(distance, velocity)
-        self._start_pp_move(distance, velocity, relative=True, token=token)
+        self._move(distance, velocity, True, wait, timeout, token)
+
+    def _move(
+        self,
+        target: int,
+        velocity: Optional[int],
+        relative: bool,
+        wait: bool,
+        timeout: Optional[float],
+        token: int,
+    ) -> None:
+        """Body of move_absolute() and move_relative(): start the move, and wait if asked"""
+        wait_for = timeout if wait else None
+        if wait and wait_for is None:
+            self._require_enabled()  # before the reads below: this is the error to report
+            distance = target if relative else target - self.read_position()
+            wait_for = self._move_timeout(distance, velocity)
+        self._start_pp_move(target, velocity, relative=relative, token=token)
         if wait_for is not None:
             self._wait_for_motion_complete(wait_for, token)
 
@@ -1144,10 +1146,7 @@ class Motor:
                 self._raise_if_stopped(token)
             status_word = self.read_status_word()
             if status_word & StatusWordBits.FAULT:
-                error_code = self.read_error_code()
-                raise MotorStateError(
-                    f"Fault while waiting for {what}: error code 0x{error_code:04X}"
-                )
+                raise self._fault_error(f"Fault while waiting for {what}")
             if bool(status_word & mask) == expected:
                 return
             time.sleep(self._timing.poll_interval)
@@ -1263,11 +1262,8 @@ class Motor:
 
         # Check for a fault
         if status_word & StatusWordBits.FAULT:
-            error_code = self.read_error_code()
-            raise MotorStateError(f"Fault occurred during motion: error code 0x{error_code:04X}")
-        run.seen_enabled = (
-            self._check_interrupted(status_word, run.seen_enabled, run.token) or run.seen_enabled
-        )
+            raise self._fault_error("Fault occurred during motion")
+        self._check_interrupted(run, status_word)
 
         if status_word & StatusWordBits.WARNING:
             if self.read_error_code() == LIMIT_SWITCH_ALARM:
@@ -1725,11 +1721,8 @@ class Motor:
 
         # Check for a fault
         if status_word & StatusWordBits.FAULT:
-            error_code = self.read_error_code()
-            raise MotorStateError(f"Fault occurred during homing: error code 0x{error_code:04X}")
-        run.seen_enabled = (
-            self._check_interrupted(status_word, run.seen_enabled, run.token) or run.seen_enabled
-        )
+            raise self._fault_error("Fault occurred during homing")
+        self._check_interrupted(run, status_word)
 
         attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
 
@@ -1746,8 +1739,7 @@ class Motor:
         # checking it earlier could trip on a stale following-error bit (bit 13
         # in profile-position mode) left by a previous move.
         if status_word & StatusWordBits.HOMING_ERROR:
-            error_code = self.read_error_code()
-            raise MotorStateError(f"Homing error: error code 0x{error_code:04X}")
+            raise self._fault_error("Homing error")
 
         # Stage 2: bit 12 set again, and the mode is still HOMING: homing complete
         if attained and self.read_operation_mode() == OperationMode.HOMING:
@@ -1926,10 +1918,7 @@ class Motor:
                 try:
                     status_word = self.read_status_word()
                     if status_word & StatusWordBits.FAULT:
-                        error_code = self.read_error_code()
-                        raise MotorStateError(
-                            f"Parameter save failed: error code 0x{error_code:04X}"
-                        )
+                        raise self._fault_error("Parameter save failed")
                     value = self._client.read_register_32bit(
                         self._slave_id, Registers.SAVE_PARAMETERS.address
                     )
@@ -2142,7 +2131,9 @@ class Motor:
             logic_high_release: True=release on high level, False=release on low level
         """
         # Set to general output mode
-        self.set_do_config(do_number, function=1, logic=1 if logic_high_release else 0)
+        self.set_do_config(
+            do_number, function=DOFunction.GENERAL, logic=1 if logic_high_release else 0
+        )
         # Output the release signal
         self.set_do_output(do_number, logic_high_release)
         logger.info(f"Brake released (DO{do_number}={'high' if logic_high_release else 'low'})")

@@ -39,7 +39,7 @@ def main() -> int:
     config = AXES[axis]
     # Checked here, before the port is opened: move_to would refuse it too,
     # but only after the axis had been enabled and homed
-    if not config.stroke_min <= args.position <= config.stroke_max:
+    if not config.is_position_valid(args.position):
         parser.error(
             f"--position {args.position:g} is outside {axis.value}'s stroke"
             f" ({config.stroke_min:g} to {config.stroke_max:g} {config.unit})"

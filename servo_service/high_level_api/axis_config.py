@@ -8,12 +8,9 @@ for the stages it knows are in servo_service/rigs.py.
 import math
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Dict, Optional
+from typing import Dict, Optional
 
 from ..errors import ServoValueError
-
-if TYPE_CHECKING:
-    pass
 
 INT32_MIN = -(2**31)
 INT32_MAX = 2**31 - 1
