@@ -461,13 +461,13 @@ class ServoService:
         # give up, so that none of them holds an axis' command lock for long
         for _, motor in answered:
             motor.request_stop()
-        for axis, motor in answered:
-            try:
-                # With the usual retries: this Halt is the last chance to stop
-                # the axis. stop() writes nothing unless the drive is enabled.
-                motor.stop(wait=False)
-            except Exception as e:
-                logger.error(f"Axis {axis.value} could not be halted before disconnecting: {e}")
+        # This Halt is the last chance to stop an axis. stop() writes nothing
+        # unless the drive is enabled.
+        failed = self._stop_each(
+            [axis for axis, _ in answered], lambda axis: self._motors[axis].stop(wait=False)
+        )
+        for axis, error in failed:
+            logger.error(f"Axis {axis.value} could not be halted before disconnecting: {error}")
 
     # The motion profile. Every move writes 6081h and the rest are safe to
     # change at rest, so these are also written to an enabled drive.
@@ -892,6 +892,36 @@ class ServoService:
         if failures:
             raise MotorError(f"{what} failed on " + "; ".join(failures))
 
+    def _stop_each(
+        self, axes: List[AxisName], stop: Callable[[AxisName], None]
+    ) -> List[Tuple[AxisName, Exception]]:
+        """
+        Stop several axes on one bus. Every axis gets one attempt first, and
+        only then do the axes that failed get the usual retries: an axis that
+        does not answer costs the others one timeout, not a request's worth.
+
+        Returns:
+            The axes that could not be stopped, each with its error
+        """
+        client = self._modbus_client
+        retry = []
+        for axis in axes:
+            try:
+                if client is None:
+                    stop(axis)
+                else:
+                    with client.attempts(1):
+                        stop(axis)
+            except Exception:
+                retry.append(axis)
+        failed: List[Tuple[AxisName, Exception]] = []
+        for axis in retry:
+            try:
+                stop(axis)
+            except Exception as e:
+                failed.append((axis, e))
+        return failed
+
     def enable_all(self) -> None:
         """Enable all axes"""
         self._for_all_axes(self.enable, "Enable")
@@ -915,8 +945,20 @@ class ServoService:
         motor.quick_stop()
 
     def quick_stop_all(self) -> None:
-        """Quick stop all axes"""
-        self._for_all_axes(self.quick_stop, "Quick stop")
+        """
+        Quick stop all axes. An axis that does not answer is tried once, and
+        again only after every other axis has had its stop.
+
+        Raises:
+            MotorError: listing every axis that failed
+        """
+        failed = self._stop_each(list(self.connected_axes), self.quick_stop)
+        for axis, error in failed:
+            logger.warning(f"Quick stop failed on axis {axis.value}: {error}")
+        if failed:
+            raise MotorError(
+                "Quick stop failed on " + "; ".join(f"{axis.value}: {e}" for axis, e in failed)
+            )
 
     def fault_reset(self, axis: Optional[AxisName] = None) -> None:
         """
@@ -1476,6 +1518,17 @@ class ServoService:
         motor.set_homing_method(HomingMethod.CURRENT_POSITION_AS_HOME)
         motor.home(wait=True, token=token)
 
+        # The run involves no motion, so nothing else tells a drive that set
+        # the zero from one that took the start words and did nothing
+        position = motor.read_position()
+        config = self.get_axis_config(axis)
+        if abs(position) > max(1, abs(config.mm_to_pulses(config.homing_rest_distance))):
+            motor.clear_homed("its drive did not set the zero")
+            raise MotorStateError(
+                f"The drive did not set the zero of axis {axis.value}: the position still "
+                f"reads {config.pulses_to_mm(position):g} {config.unit}. Look for an alarm "
+                "on the drive."
+            )
         logger.info(f"Axis {axis.value} current position set as origin")
 
     def _active_home_switch_inputs(self, axis: AxisName) -> List[int]:

@@ -491,3 +491,121 @@ def test_lost_replies_with_answers_in_between_do_not_add_up(unhomed, monkeypatch
 
     assert client.no_response_count(2) == 0
     assert service.is_homed(Y2)
+
+
+# ------------------------------------------------ found by the fourth review
+
+
+@pytest.mark.parametrize("reply", ["lost", "garbled"])
+def test_a_quick_stop_that_could_not_look_at_the_drive_un_homes_the_axis(
+    unhomed, monkeypatch, reply
+):
+    # The power was cut and restored, and the one status read before the stop
+    # word gets no usable reply
+    service, bus = unhomed
+    service.home()
+    service.move_to(60.0)
+    power_cycle(bus, service.get_axis_config(Y2))
+    handle_frame = bus.handle_frame
+    spoil = [True]
+
+    def lossy(frame):
+        answer = handle_frame(frame)
+        status_read = frame[1] == 3 and int.from_bytes(frame[2:4], "big") == R.STATUS_WORD.address
+        if status_read and spoil:
+            spoil.pop()
+            return b"" if reply == "lost" else answer[:-1] + bytes([answer[-1] ^ 0xFF])
+        return answer
+
+    monkeypatch.setattr(bus, "handle_frame", lossy)
+
+    service.quick_stop()
+
+    # was: nothing counted it, and the axis stayed homed on a position that had restarted
+    assert not service.is_homed(Y2)
+    service.enable()
+    with pytest.raises(NotHomedError):
+        service.move_to(10.0)
+
+
+def test_a_quick_stop_on_a_port_that_is_gone_says_so(unhomed):
+    service, _ = unhomed
+    service.home()
+
+    def gone(size=1):
+        raise SerialException("device reports readiness to read but returned no data")
+
+    service._serial_port._serial.read = gone
+
+    # was: ModbusError "Not connected to slave", from the stop word sent after the look
+    with pytest.raises(PortDisconnectedError):
+        service.quick_stop()
+
+
+def test_a_fault_before_the_first_poll_of_a_finished_run_is_not_forgotten(unhomed):
+    service, bus = unhomed
+    service.home(wait=False)
+    time.sleep(1.5)  # 30 s simulated: the run is over on the drive, and nobody has polled
+    bus.inject_fault(2, 0x7305)
+    assert not service.get_axis_status(Y2).is_homed
+    service.fault_reset()
+    service.enable()
+
+    deadline = time.monotonic() + 15
+    while service.homing_state(Y2) is not HomingState.DONE:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+    # was: homed, although a fault had been seen since the run began
+    assert not service.is_homed(Y2)
+
+
+def test_a_zero_the_drive_did_not_set_is_not_reported_as_set(unhomed):
+    # "Homing attained" shows from an earlier zeroing, and the drive takes
+    # the start words without acting (an alarm locks it, say)
+    service, bus = unhomed
+    service.set_home_position()
+    service.move_to(20.0)
+    bus.drive(2)._start_homing = lambda: None
+
+    with pytest.raises(MotorStateError, match="did not set the zero"):
+        service.set_home_position()  # was: returned, the axis homed and reading 20 mm
+
+    assert not service.is_homed(Y2)
+    assert service.get_position(Y2) == pytest.approx(20.0, abs=0.01)
+
+
+def test_a_power_cycle_found_by_disabling_the_voltage_is_noticed(unhomed):
+    service, bus = unhomed
+    service.home()
+    power_cycle(bus, service.get_axis_config(Y2))
+
+    service.get_motor(Y2).disable_voltage()
+
+    assert not service.is_homed(Y2)
+
+
+def test_a_zero_that_could_not_be_set_leaves_the_axis_unhomed(unhomed, monkeypatch):
+    service, _ = unhomed
+    service.home()
+    monkeypatch.setattr(service.get_motor(Y2), "read_home_offset", lambda: 5)
+
+    with pytest.raises(MotorError, match="607Ch reads 5"):
+        service.set_home_position()
+
+    assert not service.is_homed(Y2)  # the old zero is gone once 607Ch is written
+
+
+def test_a_fault_on_a_drive_that_was_switched_off_un_homes_the_axis(unhomed):
+    # Disabled through the library, so "found switched off" does not apply:
+    # the fault itself must count
+    service, bus = unhomed
+    service.home()
+    service.disable()
+    bus.inject_fault(2, ENCODER_FAULT)
+
+    service.get_axis_status(Y2)  # a status read shows the fault
+    service.fault_reset()
+    service.enable()
+
+    assert not service.is_homed(Y2)

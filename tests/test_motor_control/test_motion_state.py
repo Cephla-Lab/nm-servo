@@ -339,6 +339,20 @@ def test_a_drive_that_ignores_the_homing_start_is_not_homed(make_service):
     assert service.get_position(Y2) == pytest.approx(20.0, abs=0.01)
 
 
+def test_an_axis_whose_drive_ignored_the_homing_start_is_left_halted(make_service):
+    service, bus = make_service(homed=False)
+    service.enable()
+    service.home()
+    service.move_to(20.0)
+    ignore_the_homing_start(bus, 2)
+
+    with pytest.raises(MotorStateError, match="did not start homing.*halted"):
+        service.home()
+
+    # was 0x001F: enabled in homing mode with the start bit set, and nobody watching
+    assert service.get_motor(Y2).read_control_word() == 0x010F
+
+
 def test_a_poller_is_told_that_the_drive_ignored_the_homing_start(make_service):
     service, bus = make_service(homed=False)
     service.enable()

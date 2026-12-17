@@ -177,6 +177,7 @@ class TestHomingAndZero:
         motor = MagicMock()
         motor.read_di_physical_state.return_value = 0b111  # DI1 high: inactive
         motor.read_home_offset.return_value = 0
+        motor.read_position.return_value = 0  # the zero was set
         self._run(AxisName.T5, lambda s: s.set_home_position(AxisName.T5), motor)
         names = [c[0] for c in motor.mock_calls]
         assert (
@@ -203,12 +204,14 @@ class TestHomingAndZero:
     def test_servo_axes_do_not_read_the_inputs(self) -> None:
         motor = MagicMock()
         motor.read_home_offset.return_value = 0
+        motor.read_position.return_value = 0  # the zero was set
         self._run(AxisName.Y2, lambda s: s.set_home_position(AxisName.Y2), motor)
         motor.read_di_physical_state.assert_not_called()
 
     def test_servo_axes_clear_the_home_offset_too(self) -> None:
         motor = MagicMock()
         motor.read_home_offset.return_value = 0
+        motor.read_position.return_value = 0  # the zero was set
         self._run(AxisName.Y2, lambda s: s.set_home_position(AxisName.Y2), motor)
         motor.set_home_offset.assert_called_once_with(0)
         names = [c[0] for c in motor.mock_calls]

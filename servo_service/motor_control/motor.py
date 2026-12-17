@@ -166,18 +166,17 @@ class Motor:
         self._seq_lock = threading.Lock()
         self._saving = False  # save_parameters() is waiting for the drive's flash
         self._answered = False  # the drive has answered a status read
-        self._faults_seen = 0  # status reads that showed Fault
         # A drive seen enabled that is later found not enabled, without this
         # motor having switched it off, lost its power stage on its own: it
         # was switched off and on, or something else disabled it
         self._seen_enabled = False
         self._commanded_off = False
-        self._drops_seen = 0
         # The move or the homing run under way, or the last one that ended well
         self._move_run: Optional[MoveRun] = None
         self._homing_run: Optional[HomingRun] = None
-        # The reference mark taken when the last homing run ended well; see is_homed
-        self._homed_mark: Optional[Tuple[int, ...]] = None
+        # See is_homed. The client's count of the drive's silences when it was set.
+        self._homed = False
+        self._silences_when_homed = 0
         self.arrival_tolerance: Optional[int] = None
         """
         How far from its target an absolute move may end (counts). None: 20
@@ -207,12 +206,12 @@ class Motor:
         status_word = self._client.read_register(self._slave_id, Registers.STATUS_WORD.address)
         self._answered = True
         if status_word & StatusWordBits.FAULT:
-            self._faults_seen += 1
+            self.clear_homed("its drive reported a fault")
         if decode_status_word(status_word) == DriveState.OPERATION_ENABLED:
             self._seen_enabled = True
         elif self._seen_enabled and not self._commanded_off:
             self._seen_enabled = False
-            self._drops_seen += 1
+            self.clear_homed("its drive was found switched off: it may have lost its power")
         return status_word
 
     @property
@@ -233,9 +232,12 @@ class Motor:
         at the drive before they switch it off, so a drive that lost its power
         while enabled is found by them too.
         """
-        if self._homed_mark is not None and self._homed_mark != self._reference_mark():
-            self.clear_homed("its drive reported a fault or stopped answering")
-        return self._homed_mark is not None
+        if (
+            self._homed
+            and self._client.no_response_count(self._slave_id) != self._silences_when_homed
+        ):
+            self.clear_homed("its drive stopped answering")
+        return self._homed
 
     def clear_homed(self, why: str) -> None:
         """
@@ -243,26 +245,15 @@ class Motor:
         The homing run that stands on this motor, finished or not, can no
         longer make it homed; the next run can.
         """
-        if self._homed_mark is not None:
+        if self._homed:
             logger.warning(f"The axis at slave {self._slave_id} is no longer homed: {why}")
-        self._homed_mark = None
+        self._homed = False
         if self._homing_run is not None:
             self._homing_run.spent = True
 
     def _mark_homed(self) -> None:
-        self._homed_mark = self._reference_mark()
-
-    def _reference_mark(self) -> Tuple[int, ...]:
-        """
-        A value that changes whenever the position this drive reports may have
-        lost its meaning (see is_homed). Compare two marks for equality; the
-        numbers themselves mean nothing.
-        """
-        return (
-            self._faults_seen,
-            self._drops_seen,
-            self._client.no_response_count(self._slave_id),
-        )
+        self._silences_when_homed = self._client.no_response_count(self._slave_id)
+        self._homed = True
 
     @property
     def has_answered(self) -> bool:
@@ -542,8 +533,10 @@ class Motor:
                 try:
                     with self._client.attempts(1):
                         self.read_status_word()
-                except ServoError:
-                    pass
+                except ModbusError:
+                    # No usable answer: whether it kept its power cannot be told.
+                    # (A port that is gone is not caught: nothing can be sent.)
+                    self.clear_homed("its drive did not answer the look before a quick stop")
             self._commanded_off = True  # not enabled from here on is this motor's doing
             self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
 
@@ -1583,7 +1576,7 @@ class Motor:
                 logger.error(f"Starting homing failed ({e}); {self._halt_if_enabled()}")
                 raise
             self._move_run = None
-            run = self._homing_run = HomingRun(token, rest_distance)
+            run = self._homing_run = HomingRun(token, self._command_seq, rest_distance)
 
         # Without the lock: a stop must not queue behind this
         self._see_homing_begin(run, stale)
@@ -1618,10 +1611,12 @@ class Motor:
             deadline = time.monotonic() + self._timing.set_point_timeout
             while time.monotonic() < deadline and self._stop_seq == run.token:
                 if not self.read_status_word() & StatusWordBits.HOMING_ATTAINED:
+                    logger.info('"Homing attained" from the run before cleared: this run has begun')
                     run.started = True
                     return
                 time.sleep(self._timing.poll_interval)
             run.started = False  # not seen to begin: the polls go on looking
+            logger.info('"Homing attained" from the run before has not cleared; still looking')
         except ModbusError as e:
             logger.warning(f"Could not watch the homing run begin ({e}); the polls will")
 
@@ -1675,7 +1670,7 @@ class Motor:
         """Body of _wait_for_homing_complete: poll the run until it is done"""
         run = self._homing_run
         if run is None or run.token != token:
-            run = self._homing_run = HomingRun(token)
+            run = self._homing_run = HomingRun(token, commands)
 
         start_time = time.monotonic()
         outage: Optional[float] = None  # when the bus stopped answering
@@ -1818,7 +1813,8 @@ class Motor:
             raise MotorStateError(
                 'The drive did not start homing: "homing attained" was showing from an '
                 f"earlier run and never cleared, and the axis stands still at {position}, "
-                f"not at its home position {home} (counts). Look for an alarm on the drive."
+                f"not at its home position {home} (counts). Look for an alarm on the drive. "
+                f"The start is withdrawn: {self._halt_if_enabled(run.commands)}."
             )
         logger.info(
             "Homing was not seen to run: the drive shows it attained, and the axis has "

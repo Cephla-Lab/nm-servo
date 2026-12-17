@@ -156,4 +156,5 @@ class TestAllAxes:
         with pytest.raises(MotorError, match="Z4"):
             service.quick_stop_all()
         for axis in AxisName:
-            motors[axis].quick_stop.assert_called_once()
+            # the axis that failed is tried again, after every other axis had its stop
+            assert motors[axis].quick_stop.call_count == (2 if axis is AxisName.Z4 else 1)

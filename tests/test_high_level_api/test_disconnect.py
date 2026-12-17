@@ -9,12 +9,12 @@ import time
 import pytest
 from serial import SerialException
 
-from servo_service import AxisName, ServoService
+from servo_service import AxisName, ServoError, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control.registers import Registers as R
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
-X1, Y2 = AxisName.X1, AxisName.Y2
+X1, Y2, Z3 = AxisName.X1, AxisName.Y2, AxisName.Z3
 HALT = 0x0100
 OPERATION_ENABLED = 0x0027  # status word bits 0-3, 5, 6
 
@@ -163,3 +163,59 @@ def test_disconnect_closes_the_port_when_the_halt_is_interrupted(make_service, m
         service.disconnect()
 
     assert not service.is_connected
+
+
+# ---------------------------------------------- a silent axis and the others
+
+
+def frames_to_the_silent_axis_before(bus, monkeypatch, stop_word, act):
+    """
+    X1 is moving and stops answering; act() stops every axis. How many frames
+    went to X1 before each of the other axes had its stop word?
+    """
+    log = []
+    handle_frame = bus.handle_frame
+
+    def record(frame):
+        log.append(frame)
+        return handle_frame(frame)
+
+    monkeypatch.setattr(bus, "handle_frame", record)
+    act()
+
+    def is_stop(frame, slave):
+        written = frame[1] == 6 and int.from_bytes(frame[2:4], "big") == R.CONTROL_WORD.address
+        return frame[0] == slave and written and int.from_bytes(frame[4:6], "big") == stop_word
+
+    last = max(next(i for i, f in enumerate(log) if is_stop(f, slave)) for slave in (2, 3))
+    return sum(1 for frame in log[:last] if frame[0] == 1)
+
+
+def three_axes_moving_and_x1_silent(make_service):
+    service, bus = make_service(axes=(X1, Y2, Z3))
+    service.enable_all()
+    for axis in (X1, Y2, Z3):
+        service.move_to(40.0, velocity_mm_s=5.0, axis=axis, wait=False)
+    bus.set_online(1, False)
+    return service, bus
+
+
+def test_quick_stop_all_reaches_the_other_axes_before_it_retries_a_silent_one(
+    make_service, monkeypatch
+):
+    service, bus = three_axes_moving_and_x1_silent(make_service)
+
+    def act():
+        with pytest.raises(ServoError, match="X1"):
+            service.quick_stop_all()
+
+    # One look and one stop word, an attempt each. Was 4: the word's three
+    # attempts (0.3 s) came before Y2 and Z3 were told to stop
+    assert frames_to_the_silent_axis_before(bus, monkeypatch, 0x0002, act) <= 2
+
+
+def test_disconnect_halts_the_other_axes_before_it_retries_a_silent_one(make_service, monkeypatch):
+    service, bus = three_axes_moving_and_x1_silent(make_service)
+
+    # was 3: every attempt of X1's state read came before the others' Halt
+    assert frames_to_the_silent_axis_before(bus, monkeypatch, 0x010F, service.disconnect) <= 1

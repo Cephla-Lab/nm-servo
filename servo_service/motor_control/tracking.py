@@ -53,8 +53,10 @@ class MoveRun:
 class HomingRun:
     """One homing run, from its start words to the end of its settling"""
 
-    def __init__(self, token: int, rest_distance: Optional[int] = None) -> None:
+    def __init__(self, token: int, commands: int, rest_distance: Optional[int] = None) -> None:
         self.token = token
+        self.commands = commands
+        """The command count when it started: a Halt for this run leaves a newer command alone"""
         self.rest_distance = rest_distance
         """
         Counts: if the run is not seen to begin, it is taken as done only when

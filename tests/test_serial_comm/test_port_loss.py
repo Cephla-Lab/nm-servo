@@ -251,3 +251,14 @@ def test_a_read_that_timed_out_is_not_waited_for_a_second_time(monkeypatch):
         port.read_until(2)
 
     assert fake.read.call_count == 1
+
+
+def test_a_timeout_longer_than_the_ports_own_is_waited_out(monkeypatch):
+    # The silence is counted in port timeouts (0.05 s each here), against the
+    # timeout the caller asked for: a reply after two of them is still in time
+    fake = fake_serial()
+    fake.read.side_effect = [b"", b"", b"\x01\x02"]
+    port = open_port(fake)
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)  # a clock that stands still
+
+    assert port.read_until(2, timeout=0.2) == b"\x01\x02"

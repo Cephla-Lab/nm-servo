@@ -25,6 +25,9 @@ both: `servo_service.__version__`.
   during a wait, is halted before the error is raised.
 - `disconnect()` halts the enabled axes that have answered before it closes
   the port, and leaves them enabled. `disconnect(halt=False)` sends nothing.
+- `quick_stop_all()` and the halt at `disconnect()` give every axis one
+  attempt before any axis is retried: an axis that does not answer holds the
+  others' stop back by 0.1 to 0.2 s, not by its own three attempts.
 - `enable()` is refused while `save_parameters()` is running on that axis.
 
 ### Commands are checked
@@ -121,9 +124,11 @@ both: `servo_service.__version__`.
   `fault_reset()` with no fault present changes nothing.
 - `disable()` and `quick_stop()` look at the drive before they switch it off
   (one read; a quick stop makes one attempt and is sent whatever it finds), so
-  a drive that lost its power while enabled is found by them too. What stays
-  unseen: a drive switched off and on while it is disabled and nobody is
-  talking to it.
+  a drive that lost its power while enabled is found by them too. A look that
+  gets no usable answer un-homes the axis. The look is a second request on
+  the bus: while another axis is not answering, it can hold the stop word
+  back by one more attempt (0.1 s). What stays unseen: a drive switched off
+  and on while it is disabled and nobody is talking to it.
 - New: `ServoService.is_homed(axis)`, which sends nothing. The flag is kept by
   the motor object (`Motor.is_homed`, `Motor.clear_homed(why)`).
 - GUI: Go and the presets are disabled until the axis is homed, and the jog
@@ -203,8 +208,15 @@ both: `servo_service.__version__`.
   timeout, and a poller never saw it end. It counts as done only if the axis
   then stands at its home position (607Ch), within the new
   `AxisConfig.homing_rest_distance` (1 mm). A drive that takes the start and
-  does not run leaves the axis where it was: `MotorStateError` after about
-  1.5 s ("did not start homing"), and `home_all()` starts no later axis.
+  does not run, on an axis that was homed before and stands away from home,
+  gives `MotorStateError` after about 1.5 s ("did not start homing"); the
+  axis is halted, and `home_all()` starts no later axis. Not covered: such a
+  drive on its first homing since power-up runs into the homing timeout (the
+  axis is then halted too), and one whose axis already stands within the rest
+  distance of home is taken as homed there.
+- `set_home_position()` checks that the position reads 0 afterwards (within
+  `homing_rest_distance`): a drive that took the start and did not set the
+  zero gives `MotorStateError`, and the axis is not homed.
 - `Motor.get_status(fields=("state", "position"))` reads only what is asked
   for; the fields left out are `None` in the result. The default reads
   everything, as before. (`MotorStatus.position`, `velocity`, `torque` and
