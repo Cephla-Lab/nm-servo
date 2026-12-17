@@ -564,25 +564,6 @@ class ServoService:
 
         return planned
 
-    def planned_writes(
-        self, axis: Optional[AxisName] = None, config: Optional[AxisConfig] = None
-    ) -> List[Tuple[RegisterDef, int]]:
-        """
-        Every register an axis' set-up makes sure of, with the value it must
-        hold, in order. Sends nothing, and needs no connection.
-
-        It is the list connect() and initialize_motor_parameters() work from,
-        so a tool that shows or checks what a drive should hold cannot drift
-        from what the library writes.
-
-        Args:
-            axis: axis name (None uses the current axis)
-            config: use this configuration instead of the axis' own
-        """
-        if axis is None:
-            axis = self._current_axis
-        return self._planned_writes(config if config is not None else self.get_axis_config(axis))
-
     def initialize_motor_parameters(
         self,
         axis: Optional[AxisName] = None,

@@ -94,6 +94,14 @@ class TestPlannedWrites:
         assert (Registers.SOFTWARE_LIMIT_MIN, -(2**31)) in planned
         assert (Registers.SOFTWARE_LIMIT_MAX, 2**31 - 1) in planned
 
+    def test_a_restore_mode_the_drive_does_not_have_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="0 or 1"):
+            self._planned(AxisName.T5, position_restore_mode=2)
+
+    def test_drive_limits_the_wrong_way_round_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="above the maximum"):
+            self._planned(AxisName.T5, drive_limit_min=10.0, drive_limit_max=-10.0)
+
     def test_cia402_mode_and_motion_profile(self) -> None:
         planned = self._planned(AxisName.Z4)
         assert planned[0] == (Registers.CONTROL_MODE, 0)

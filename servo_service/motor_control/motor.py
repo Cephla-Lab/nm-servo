@@ -723,26 +723,6 @@ class Motor:
             self._slave_id, Registers.TARGET_POSITION.address, position, signed=True
         )
 
-    def set_control_mode_cia402(self) -> None:
-        """
-        Select CiA402 control (2002h:01h = 0)
-
-        PP, HM and the other CiA402 modes only work in this control mode; the
-        object dictionary lists 4 (NiMotion open loop) as the factory default.
-        """
-        self._client.write_register(self._slave_id, Registers.CONTROL_MODE.address, 0)
-
-    def set_quick_stop_deceleration(self, deceleration: int) -> None:
-        """
-        Set the quick stop deceleration (6085h)
-
-        Args:
-            deceleration: Deceleration (user units/s²)
-        """
-        self._client.write_register_32bit(
-            self._slave_id, Registers.QUICK_STOP_DECELERATION.address, deceleration
-        )
-
     def set_profile_velocity(self, velocity: int) -> None:
         """
         Set the profile velocity
@@ -1875,6 +1855,15 @@ class Motor:
         """
         return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address)
 
+    def read_di_physical_state(self) -> int:
+        """
+        Read the DI physical state
+
+        Returns:
+            DI state (bit0=DI1, bit1=DI2, bit2=DI3)
+        """
+        return self._client.read_register(self._slave_id, Registers.DI_PHYSICAL_STATE.address)
+
     # ==================== Parameter storage ====================
 
     SAVE_COMMAND = 0x65766173  # ASCII "save"
@@ -1956,148 +1945,6 @@ class Motor:
             if started:
                 self._saving = False
 
-    # ==================== Parameter initialization ====================
-
-    def set_homing_timeout(self, timeout_ms: int) -> None:
-        """
-        Set the homing timeout
-
-        Args:
-            timeout_ms: Timeout (milliseconds)
-
-        Note:
-            A default value of 0ms causes homing to time out immediately;
-            60000ms (60 seconds) is recommended.
-        """
-        self._client.write_register(self._slave_id, Registers.HOMING_TIMEOUT.address, timeout_ms)
-        logger.debug(f"Set homing timeout: {timeout_ms}ms")
-
-    def set_blocking_parameters(self, torque: int, time_ms: int) -> None:
-        """
-        Set the blocking homing parameters
-
-        Args:
-            torque: Torque threshold (0.1% units, 300 = 30%)
-            time_ms: Detection time (milliseconds)
-        """
-        self._client.write_register(self._slave_id, Registers.BLOCKING_TORQUE.address, torque)
-        self._client.write_register(self._slave_id, Registers.BLOCKING_TIME.address, time_ms)
-        logger.debug(
-            f"Set blocking parameters: torque threshold={torque/10}%, detection time={time_ms}ms"
-        )
-
-    def set_di_config(
-        self,
-        di_number: int,
-        function: int,
-        logic: int = 0,
-    ) -> None:
-        """
-        Configure a digital input (DI) function
-
-        Args:
-            di_number: DI number (1, 2, or 3)
-            function: Function number (0=undefined, 14=positive limit,
-                15=negative limit, 31=home, ...)
-            logic: Logic (0=active low, 1=active high, 2=rising edge, 3=falling edge)
-
-        Note:
-            Common function numbers:
-            - 0: Undefined
-            - 1: Motor enable (NiMotion mode)
-            - 2: Alarm reset
-            - 14: Positive limit switch
-            - 15: Negative limit switch
-            - 31: Home switch
-        """
-        if di_number == 1:
-            func_reg = Registers.DI1_FUNCTION.address
-            logic_reg = Registers.DI1_LOGIC.address
-        elif di_number == 2:
-            func_reg = Registers.DI2_FUNCTION.address
-            logic_reg = Registers.DI2_LOGIC.address
-        elif di_number == 3:
-            func_reg = Registers.DI3_FUNCTION.address
-            logic_reg = Registers.DI3_LOGIC.address
-        else:
-            raise ServoValueError(f"Invalid DI number: {di_number}, must be 1, 2, or 3")
-
-        self._client.write_register(self._slave_id, func_reg, function)
-        self._client.write_register(self._slave_id, logic_reg, logic)
-        logger.debug(f"Configured DI{di_number}: function={function}, logic={logic}")
-
-    def set_encoder_resolution(self, numerator: int, denominator: int = 1) -> None:
-        """
-        Set the encoder resolution (608Fh)
-
-        Encoder resolution = numerator / denominator (pulses per motor turn)
-
-        Args:
-            numerator: Numerator - encoder pulse count (608Fh:01)
-            denominator: Denominator - motor turns (608Fh:02), default 1
-
-        Example:
-            Set 10000 pulses/turn: set_encoder_resolution(10000, 1)
-        """
-        self._client.write_register_32bit(
-            self._slave_id, Registers.ENCODER_RESOLUTION_NUM.address, numerator
-        )
-        self._client.write_register_32bit(
-            self._slave_id, Registers.ENCODER_RESOLUTION_DEN.address, denominator
-        )
-        logger.debug(f"Set encoder resolution: {numerator}/{denominator}")
-
-    def set_gear_ratio(self, numerator: int = 1, denominator: int = 1) -> None:
-        """
-        Set the electronic gear ratio (6091h)
-
-        Gear ratio = numerator / denominator (motor turns per shaft turn)
-
-        Args:
-            numerator: Numerator - motor shaft turns (6091h:01)
-            denominator: Denominator - drive shaft turns (6091h:02)
-
-        Example:
-            No reduction (1:1): set_gear_ratio(1, 1)
-            Gear ratio 10:1: set_gear_ratio(10, 1)
-        """
-        self._client.write_register_32bit(
-            self._slave_id, Registers.GEAR_RATIO_NUM.address, numerator
-        )
-        self._client.write_register_32bit(
-            self._slave_id, Registers.GEAR_RATIO_DEN.address, denominator
-        )
-        logger.debug(f"Set gear ratio: {numerator}/{denominator}")
-
-    def set_polarity(self, polarity: int) -> None:
-        """
-        Set the polarity (607Eh)
-
-        Used to invert the position and velocity directions.
-
-        Args:
-            polarity: Polarity value
-                - 0x00: position forward, velocity forward
-                - 0x40: position forward, velocity reverse
-                - 0x80: position reverse, velocity forward
-                - 0xC0: position reverse, velocity reverse
-
-        Note:
-            Bit7: position polarity (0=forward, 1=reverse)
-            Bit6: velocity polarity (0=forward, 1=reverse)
-        """
-        self._client.write_register(self._slave_id, Registers.POLARITY.address, polarity)
-        logger.debug(f"Set polarity: 0x{polarity:02X}")
-
-    def read_di_physical_state(self) -> int:
-        """
-        Read the DI physical state
-
-        Returns:
-            DI state (bit0=DI1, bit1=DI2, bit2=DI3)
-        """
-        return self._client.read_register(self._slave_id, Registers.DI_PHYSICAL_STATE.address)
-
     # ==================== Raw access and bring-up registers ====================
 
     def read_raw(self, address: int, size: int = 1, signed: bool = False) -> int:
@@ -2141,15 +1988,6 @@ class Motor:
             self.read_raw(Registers.SOFTWARE_LIMIT_MAX.address, 2, signed=True),
         )
 
-    def set_software_limits(self, minimum: int, maximum: int) -> None:
-        """607Dh:01h, :02h (user units, INT32)"""
-        if minimum > maximum:
-            raise ServoValueError(
-                f"Software limit minimum {minimum} is above the maximum {maximum}"
-            )
-        self.write_raw(Registers.SOFTWARE_LIMIT_MIN.address, minimum, 2)
-        self.write_raw(Registers.SOFTWARE_LIMIT_MAX.address, maximum, 2)
-
     def read_position_range(self) -> Tuple[int, int]:
         """607Bh:01h, :02h (user units)"""
         return (
@@ -2161,21 +1999,9 @@ class Motor:
         """2005h:18h: 0 multi-turn, 1 single turn"""
         return self.read_raw(Registers.POSITION_RESTORE_MODE.address)
 
-    def set_position_restore_mode(self, mode: int) -> None:
-        """2005h:18h: 0 multi-turn, 1 single turn"""
-        if mode not in (0, 1):
-            raise ServoValueError(f"Position restore mode must be 0 or 1, not {mode}")
-        self.write_raw(Registers.POSITION_RESTORE_MODE.address, mode)
-
     def read_restore_blocking_position(self) -> int:
         """2005h:1Dh, raw 16-bit value"""
         return self.read_raw(Registers.RESTORE_BLOCKING_POSITION.address)
-
-    def set_restore_blocking_position(self, value: int) -> None:
-        """2005h:1Dh, raw 16-bit value (units unconfirmed, spec Q4)"""
-        if not 0 <= value <= 0xFFFF:
-            raise ServoValueError(f"Blocking position {value} does not fit 16 bits")
-        self.write_raw(Registers.RESTORE_BLOCKING_POSITION.address, value)
 
     def read_encoder_bits(self) -> int:
         """2000h:19h"""
@@ -2333,29 +2159,6 @@ class Motor:
         # Output the engage signal (opposite of the release signal)
         self.set_do_output(do_number, not logic_high_release)
         logger.info(f"Brake engaged (DO{do_number}={'low' if logic_high_release else 'high'})")
-
-    def set_brake_auto_control(self, do_number: int = 1, logic: int = 1) -> None:
-        """
-        Set the brake to automatic drive-controlled mode
-
-        Args:
-            do_number: DO number that controls the brake
-            logic: Logic (0=release on low level, 1=release on high level)
-
-        Note:
-            In automatic control mode, the drive releases the brake automatically
-            when enabled and engages it automatically when disabled.
-        """
-        if do_number != 1:
-            raise ServoValueError(
-                f"Invalid DO number: {do_number}, only DO1 is currently supported"
-            )
-
-        self._client.write_register(
-            self._slave_id, Registers.DO1_FUNCTION.address, 5  # 5=brake function
-        )
-        self._client.write_register(self._slave_id, Registers.DO1_LOGIC.address, logic)
-        logger.info(f"Brake set to automatic control mode (DO{do_number}, logic={logic})")
 
     def set_brake_release_delay(self, delay_ms: int) -> None:
         """

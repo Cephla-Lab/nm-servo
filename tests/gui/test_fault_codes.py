@@ -2,7 +2,7 @@
 Fault code descriptions
 """
 
-from servo_gui.fault_codes import describe_fault
+from servo_service.motor_control import describe_fault
 
 
 def test_encoder_faults_are_described() -> None:

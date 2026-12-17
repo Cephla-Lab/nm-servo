@@ -80,6 +80,13 @@ both: `servo_service.__version__`.
 - `AxisConfig.encoder_resolution` has no default (it was 10000).
 - New: `Motor.ensure(register, value)`, `Motor.read_register(register)`,
   `ServoService.connected_axes`.
+- Removed from `Motor`, because set-up no longer calls them and each wrote
+  without reading back: `set_control_mode_cia402`, `set_quick_stop_deceleration`,
+  `set_homing_timeout`, `set_blocking_parameters`, `set_di_config`,
+  `set_encoder_resolution`, `set_gear_ratio`, `set_polarity`,
+  `set_brake_auto_control`, `set_software_limits`,
+  `set_position_restore_mode`, `set_restore_blocking_position`. Use
+  `Motor.ensure(Registers.X, value)`; `write_checked` remains as its alias.
 
 ### Faults and disabling
 
@@ -248,10 +255,8 @@ both: `servo_service.__version__`.
 
 - The fault-code table moved from the GUI into the library:
   `servo_service.motor_control.describe_fault(code)` and `FAULT_CODES`
-  (`servo_gui.fault_codes` still offers both). `MotorFaultError`'s message
-  names the fault.
-- New: `ServoService.planned_writes(axis, config=None)`: every register a
-  set-up makes sure of, with its value, in order. It needs no connection.
+  (`servo_gui.fault_codes` is gone). `MotorFaultError`'s message names the
+  fault.
 - `repr(motor)` shows the state last seen instead of reading it from the drive.
 
 ### Examples and documents
