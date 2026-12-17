@@ -109,8 +109,9 @@ both: `servo_service.__version__`.
 - `move_by()` and `jog()` on an axis that is not homed may only creep: a
   speed above the axis' `homing_velocity_high` raises `ValueError`, and
   `move_by` does not check the stroke. `require_homed=False` lifts both.
-- Homed is set by a blocking `home()` and by `set_home_position()`, as before.
-  It is now lost when the drive reports a fault; when the drive is found no
+- Homed is set where a homing run ends well: a blocking `home()`,
+  `set_home_position()`, or a run started with `home(wait=False)` and polled
+  to its end. It is now lost when the drive reports a fault; when the drive is found no
   longer enabled without having been disabled through the library (it was
   switched off and on); when it leaves a whole request's worth of attempts in
   a row unanswered; when setting the axis up writes anything but the motion
@@ -123,7 +124,8 @@ both: `servo_service.__version__`.
   a drive that lost its power while enabled is found by them too. What stays
   unseen: a drive switched off and on while it is disabled and nobody is
   talking to it.
-- New: `ServoService.is_homed(axis)`, which sends nothing.
+- New: `ServoService.is_homed(axis)`, which sends nothing. The flag is kept by
+  the motor object (`Motor.is_homed`, `Motor.clear_homed(why)`).
 - GUI: Go and the presets are disabled until the axis is homed, and the jog
   speed is limited to the homing speed until then.
 
@@ -194,8 +196,8 @@ both: `servo_service.__version__`.
   raises what they raise (a fault, a limit switch, a move that ended away from
   its target, a stop). They do not time out: the caller owns the deadline.
   `Motor.poll_motion()` and `Motor.poll_homing()` are the same one layer down.
-- `home(wait=False)` can now end homed: the axis is marked homed when
-  `homing_state()` first returns `DONE`.
+- `home(wait=False)` can now end homed: the axis is homed when a poll
+  (`homing_state()`, or `Motor.poll_homing()`) sees the run end well.
 - A homing run that ends before anyone looks (the axis was already at its
   switch) is seen to finish: `home()` used to wait out the whole homing
   timeout, and a poller never saw it end. It counts as done only if the axis

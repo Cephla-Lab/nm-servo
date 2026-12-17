@@ -77,7 +77,8 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
   run. Homed is lost on a fault, on a drive found switched off and on, on a whole
   request's worth of attempts in a row unanswered, on a set-up that wrote more than
   the profile, when a homing run starts (until it ends well), and on disconnect
-  (`ServoService.is_homed`, `Motor.reference_mark`).
+  (`ServoService.is_homed` asks `Motor.is_homed`: the motor object keeps the flag,
+  sets it where a homing run ends well and drops it on those events).
   It cannot see a power cycle of a drive that is disabled and not being talked to.
 - A command on an axis `connect()` was not given is refused (`MotorStateError`); stop,
   quick stop, disable, fault reset and every read never are.

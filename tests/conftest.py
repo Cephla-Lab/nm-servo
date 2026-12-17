@@ -42,7 +42,7 @@ def make_service():
         services.append(service)
         if homed:
             for axis in axes:
-                service._mark_homed(axis)
+                service.get_motor(axis)._mark_homed()
         return service, bus
 
     yield make

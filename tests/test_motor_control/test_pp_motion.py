@@ -38,6 +38,9 @@ class FakePPDrive:
 
     is_connected = True
 
+    def no_response_count(self, slave_id: int) -> int:
+        return 0
+
     def __init__(self, enabled: bool = True, position: int = 0) -> None:
         self.enabled = enabled
         self.position = position

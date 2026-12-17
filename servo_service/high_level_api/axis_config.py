@@ -98,7 +98,7 @@ class AxisConfig:
     How far from its home position a finished homing run may leave the axis,
     axis units (X1 comes to rest up to 0.3 mm from it). It tells a run that
     was over before anyone looked from a drive that never started one: see
-    Motor.home_rest_distance.
+    Motor.home(rest_distance=...).
     """
 
     position_window: Optional[float] = None

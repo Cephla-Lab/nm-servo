@@ -10,7 +10,7 @@ import time
 import pytest
 from serial import SerialException
 
-from servo_service import AxisName, ConnectError, ServoError
+from servo_service import AxisName, ConnectError, HomingState, ServoError
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control import MotorError, MotorStateError
 from servo_service.motor_control.motor import NotHomedError
@@ -393,6 +393,49 @@ def test_polling_a_finished_homing_run_does_not_give_homed_back(unhomed, lose, h
     # was: any finished run not yet credited made the axis homed, and neither
     # a blocking home() nor set_home_position() recorded its own
     assert not service.is_homed(Y2)
+
+
+def poll_the_motor_until_done(service):
+    motor = service.get_motor(Y2)
+    deadline = time.monotonic() + 30
+    while motor.poll_homing() is not HomingState.DONE:  # the caller polls the motor itself
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+def test_a_homing_run_homes_the_axis_whoever_polls_it(unhomed):
+    service, _ = unhomed
+    service.home(wait=False)
+
+    poll_the_motor_until_done(service)
+
+    # was: not homed until homing_state() was called on the finished run
+    assert service.is_homed(Y2)
+
+
+def test_a_run_polled_on_the_motor_does_not_give_homed_back_after_a_power_cycle(unhomed):
+    service, bus = unhomed
+    service.home(wait=False)
+    poll_the_motor_until_done(service)
+    power_cycle(bus, service.get_axis_config(Y2))
+    assert not service.get_axis_status(Y2).is_enabled
+
+    service.homing_state(Y2)  # the old run still stands finished
+
+    # was: homed, on a run the service had not credited before the power went
+    assert not service.is_homed(Y2)
+
+
+def test_a_run_under_way_when_homed_was_cleared_does_not_home_the_axis(unhomed):
+    service, _ = unhomed
+    service.home(wait=False)
+
+    service.get_motor(Y2).clear_homed("its set-up was changed meanwhile")
+    poll_the_motor_until_done(service)
+
+    assert not service.is_homed(Y2)
+    service.home()  # the next run does
+    assert service.is_homed(Y2)
 
 
 def test_a_refused_connect_leaves_the_port_name_alone(unhomed):

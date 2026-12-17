@@ -136,12 +136,6 @@ class ServoService:
         # verified) on this connection
         self._connected_axes: List[AxisName] = []
 
-        # Homing state: the flag, and the drive's reference mark when it was set
-        self._homed_axes: Dict[AxisName, bool] = {axis: False for axis in AxisName}
-        self._homed_marks: Dict[AxisName, Tuple[int, ...]] = {}
-        # The homing run (Motor.homing_run) that homing_state() last marked homed
-        self._homing_credited: Dict[AxisName, int] = {}
-
         # What set_velocity() last set; an axis not in here uses its configured default
         self._default_speeds: Dict[AxisName, float] = {}
 
@@ -336,13 +330,11 @@ class ServoService:
             )
 
         # What a connection that was lost left behind (the port closed itself):
-        # its objects, and above all its homed axes. A drive that was switched
-        # off meanwhile answers again as if nothing had happened.
+        # its objects, and above all its motors, which know what was homed. A
+        # drive that was switched off meanwhile answers again as if nothing
+        # had happened.
         if self._serial_port is not None or self._modbus_client is not None:
             self.disconnect(halt=False)
-        self._homed_axes = {axis: False for axis in AxisName}
-        self._homed_marks = {}
-        self._homing_credited = {}
 
         logger.info(f"Connecting to servo system: {self._port} @ {self._baudrate}")
 
@@ -458,11 +450,6 @@ class ServoService:
             if self._serial_port is not None:
                 self._serial_port.close()
                 self._serial_port = None
-
-            # Reset homing state
-            self._homed_axes = {axis: False for axis in AxisName}
-            self._homed_marks = {}
-            self._homing_credited = {}
 
     def _halt_enabled_axes(self) -> None:
         """Halt every axis that has answered and is enabled. Never raises (an interrupt aside)."""
@@ -668,7 +655,7 @@ class ServoService:
             if setup_changed:
                 # Scaling, polarity or a limit may be among them: the frame
                 # moved, also if a later value then failed
-                self._clear_homed(axis, "its drive's set-up was changed")
+                motor.clear_homed("its drive's set-up was changed")
 
         if config.has_brake:
             # Not a register: how long enable() waits for the brake to release
@@ -679,7 +666,6 @@ class ServoService:
             if config.arrival_tolerance is None
             else max(1, config.mm_to_pulses(config.arrival_tolerance))
         )
-        motor.home_rest_distance = self._home_rest_distance(config)
 
         self._mark_connected(axis)
         if left:
@@ -1059,46 +1045,23 @@ class ServoService:
         Whether an axis has been homed on this connection and has kept its
         reference since. Sends nothing.
 
-        Homed is set by a blocking home(), by homing_state() first returning
-        DONE, and by set_home_position(). It is lost when the drive reports a
-        fault; when the drive is found no longer enabled without having been
+        The axis is homed when a homing run on it ends well: a blocking
+        home(), a run started with home(wait=False) and polled to its end, or
+        set_home_position(). That is lost when the drive reports a fault;
+        when the drive is found no longer enabled without having been
         disabled through the library (it was switched off and on); when it
-        leaves a whole request's worth of attempts in a row unanswered; when
-        setting the axis up writes anything but the motion profile; and on
-        disconnect. See Motor.reference_mark for what this cannot see.
+        leaves a whole request's worth of attempts in a row unanswered; when a
+        homing run starts or the zero is being set; when setting the axis up
+        writes anything but the motion profile; and on disconnect. The motor
+        keeps it: see Motor.is_homed for what this cannot see.
 
         Args:
             axis: axis name
         """
         if axis is None:
             axis = self._current_axis
-        if not self._homed_axes.get(axis, False) or not self.is_connected:
-            return False
-        if self.get_motor(axis).reference_mark() != self._homed_marks.get(axis):
-            self._clear_homed(axis, "its drive reported a fault or stopped answering")
-            return False
-        return True
-
-    @staticmethod
-    def _home_rest_distance(config: AxisConfig) -> int:
-        """AxisConfig.homing_rest_distance in counts, for Motor.home_rest_distance"""
-        return max(1, abs(config.mm_to_pulses(config.homing_rest_distance)))
-
-    def _mark_homed(self, axis: AxisName) -> None:
-        motor = self.get_motor(axis)
-        self._homed_marks[axis] = motor.reference_mark()
-        self._homed_axes[axis] = True
-        self._homing_credited[axis] = motor.homing_run
-
-    def _clear_homed(self, axis: AxisName, why: str) -> None:
-        if self._homed_axes.get(axis, False):
-            logger.warning(f"Axis {axis.value} is no longer homed: {why}")
-        self._homed_axes[axis] = False
-        # The homing run that stands finished on the motor is spent: a later
-        # homing_state() must not make the axis homed on it again
         motor = self._motors.get(axis)
-        if motor is not None:
-            self._homing_credited[axis] = motor.homing_run
+        return motor is not None and self.is_connected and motor.is_homed
 
     # ==================== Without Waiting ====================
 
@@ -1130,7 +1093,7 @@ class ServoService:
         """
         How the axis' last homing run stands, for a caller that started it
         with home(wait=False): one poll, applying the rules a blocking home()
-        applies. When it first returns DONE the axis is homed.
+        applies. When the run ends well the axis is homed.
 
         Args:
             axis: axis name
@@ -1145,13 +1108,7 @@ class ServoService:
         """
         if axis is None:
             axis = self._current_axis
-        motor = self.get_motor(axis)
-        state = motor.poll_homing()
-        # Homed once per run: a later poll of the same finished run must not
-        # give the flag back after a fault took it away
-        if state is HomingState.DONE and self._homing_credited.get(axis) != motor.homing_run:
-            self._mark_homed(axis)
-        return state
+        return self.get_motor(axis).poll_homing()
 
     # ==================== Motion Control ====================
 
@@ -1436,16 +1393,15 @@ class ServoService:
             acceleration=config.velocity_mm_to_pulses(config.homing_acceleration),
         )
 
-        # From the start words on the axis is being homed, not homed: a run
-        # that is stopped or fails leaves it without a reference to trust
-        self._clear_homed(axis, "a homing run was started")
-        motor.home_rest_distance = self._home_rest_distance(config)
         logger.info(f"Axis {axis.value} performing homing (method: {method})")
-        # Wait as long as the drive's own homing timeout (2005h:1Ch), plus margin
-        motor.home(method=method, wait=wait, timeout=config.homing_timeout / 1000 + 5, token=token)
-
-        if wait:
-            self._mark_homed(axis)
+        motor.home(
+            method=method,
+            wait=wait,
+            # as long as the drive's own homing timeout (2005h:1Ch), plus margin
+            timeout=config.homing_timeout / 1000 + 5,
+            token=token,
+            rest_distance=max(1, abs(config.mm_to_pulses(config.homing_rest_distance))),
+        )
 
     def home_all(self, wait: bool = True) -> None:
         """
@@ -1512,7 +1468,7 @@ class ServoService:
                 f"Home switch input {inputs} reads active on axis {axis.value}; "
                 "the zero was not set"
             )
-        self._clear_homed(axis, "its zero is being set")  # the old one is gone from here on
+        motor.clear_homed("its zero is being set")  # the old one is gone from here on
         motor.set_home_offset(0)
         offset = motor.read_home_offset()
         if offset != 0:
@@ -1520,7 +1476,6 @@ class ServoService:
         motor.set_homing_method(HomingMethod.CURRENT_POSITION_AS_HOME)
         motor.home(wait=True, token=token)
 
-        self._mark_homed(axis)
         logger.info(f"Axis {axis.value} current position set as origin")
 
     def _active_home_switch_inputs(self, axis: AxisName) -> List[int]:

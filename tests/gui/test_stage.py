@@ -46,7 +46,7 @@ def make_controller(qtbot, offline=(), homed=True, time_scale=20.0):  # type: ig
     if homed:
         for axis in STAGE_AXES:
             if c.is_online(axis):
-                c._service._mark_homed(axis)
+                c._service.get_motor(axis)._mark_homed()
     return c, statuses, notices, bus
 
 
