@@ -25,7 +25,8 @@ def stop_and_drain(
     """
     Halt the given axes, in the order given, and wait until each is at rest
 
-    Give the axis that is moving first: the halts are sent one after another.
+    Give the axis that is moving first: the halts are sent one after another,
+    and an axis that does not answer is retried only after the others have theirs.
     An axis is at rest when its position has stayed within the drive's
     position window (6067h) for REST_TIME. Axes that were not set up on this
     connection are left alone. The axes stay enabled.
@@ -45,11 +46,10 @@ def stop_and_drain(
     connected = service.connected_axes
     pending = [axis for axis in axes if axis in connected]
 
-    for axis in pending:
-        try:
-            service.stop(axis=axis, wait=False)
-        except Exception as e:  # noqa: BLE001 - the others must still be halted
-            logger.error(f"Axis {axis.value} could not be halted: {e}")
+    try:
+        service.stop_all(pending)  # one attempt each before any axis is retried
+    except Exception as e:  # noqa: BLE001 - not at rest is what the wait below finds
+        logger.error(f"Not every axis could be halted: {e}")
 
     windows: Dict[AxisName, int] = {}
     seen: Dict[AxisName, Tuple[int, float]] = {}  # position, and since when it has stayed there
@@ -64,6 +64,9 @@ def stop_and_drain(
                         windows[axis] = motor.read_register(Registers.POSITION_WINDOW)
                     position = motor.read_position()
             except Exception:  # noqa: BLE001 - not seen at rest: it stays pending
+                # and what it did while it was silent is not known: rest is
+                # counted from its next answer
+                seen.pop(axis, None)
                 continue
             now = time.monotonic()
             reference = seen.get(axis)

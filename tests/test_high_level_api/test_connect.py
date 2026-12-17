@@ -10,7 +10,7 @@ import itertools
 
 import pytest
 
-from servo_service import AxisConfig, AxisName, ServoService
+from servo_service import AxisConfig, AxisName, ConnectError, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control import MotorError
 from servo_service.motor_control.motor import AxisConfigMismatchError, MotorStateError
@@ -483,3 +483,26 @@ def test_connect_leaves_the_profile_of_an_axis_that_is_homing(stage, monkeypatch
     finally:
         second.stop(Y2, wait=False)
         second.disconnect(halt=False)
+
+
+def test_a_scale_mismatch_on_a_later_axis_leaves_the_earlier_ones_alone(stage, monkeypatch):
+    service, bus = stage()  # the right 608Fh, everything else as from the factory
+    bus.drive(3).write(R.ENCODER_RESOLUTION_NUM.address, [0, 10000])  # Z3 was never commissioned
+    frames = record(bus, monkeypatch)
+
+    with pytest.raises(AxisConfigMismatchError, match="Z3"):
+        service.connect()
+
+    # was: X1 and Y2 had been set up by then, under an error saying nothing was written
+    assert written(frames) == []
+
+
+def test_a_later_axis_that_does_not_answer_leaves_the_earlier_ones_alone(stage, monkeypatch):
+    service, bus = stage()
+    bus.set_online(3, False)
+    frames = record(bus, monkeypatch)
+
+    with pytest.raises(ConnectError, match="Z3"):
+        service.connect()
+
+    assert written(frames) == []

@@ -190,6 +190,15 @@ class ServoService:
         """
         return list(self._connected_axes)
 
+    @property
+    def answered_axes(self) -> List[AxisName]:
+        """
+        The axes whose drives have answered on this connection, set up or not:
+        the ones a stop can reach. Does not touch the port, so it never waits
+        behind a request (a GUI thread may ask).
+        """
+        return [axis for axis, motor in list(self._motors.items()) if motor.has_answered]
+
     def verify_axis_connection(self, axis: Optional[AxisName] = None) -> bool:
         """
         Verify whether the motor on the specified axis is reachable
@@ -372,8 +381,14 @@ class ServoService:
                     timing=self._timing,
                 )
 
+            # Every axis is looked at before any axis is written: a connect
+            # that is refused leaves the whole bus as it found it
             for axis in touched:
                 self._verify_motor_communication(axis)
+            if initialize and not overwrite_scaling:
+                for axis in touched:
+                    self._require_scaling(axis, self._axis_configs[axis])
+            for axis in touched:
                 if initialize:
                     self.initialize_motor_parameters(
                         axis, verbose=True, overwrite_scaling=overwrite_scaling
@@ -408,6 +423,25 @@ class ServoService:
             f"Motor communication verified: axis={axis.value}, "
             f"slave address={config.slave_id}, status word=0x{status_word:04X}"
         )
+
+    def _require_scaling(self, axis: AxisName, config: AxisConfig) -> None:
+        """
+        Refuse a drive whose encoder resolution (608Fh) is not the configuration's
+
+        Raises:
+            AxisConfigMismatchError
+        """
+        wanted = (config.encoder_resolution, config.encoder_resolution_denominator)
+        held = self._motors[axis].read_encoder_resolution()
+        if held != wanted:
+            raise AxisConfigMismatchError(
+                f"Axis {axis.value} (slave {config.slave_id}): the drive's encoder resolution "
+                f"(608Fh) is {held[0]}/{held[1]}, and the configuration says "
+                f"{wanted[0]}/{wanted[1]}. Nothing was written. "
+                f"Either the configuration is for another motor, or the drive was never "
+                f"commissioned: tools/set_encoder_resolution.py saves 608Fh to the drive. "
+                f"connect(overwrite_scaling=True) writes it for this session."
+            )
 
     def _mark_connected(self, axis: AxisName) -> None:
         if axis not in self._connected_axes:
@@ -605,16 +639,8 @@ class ServoService:
 
         # The scaling first, before any write: 608Fh turns counts into
         # millimetres, and writing it rescales the position the drive reports
-        wanted = (config.encoder_resolution, config.encoder_resolution_denominator)
-        held = motor.read_encoder_resolution()
-        if held != wanted and not overwrite_scaling:
-            raise AxisConfigMismatchError(
-                f"{who}: the drive's encoder resolution (608Fh) is {held[0]}/{held[1]}, and "
-                f"the configuration says {wanted[0]}/{wanted[1]}. Nothing was written. "
-                f"Either the configuration is for another motor, or the drive was never "
-                f"commissioned: tools/set_encoder_resolution.py saves 608Fh to the drive. "
-                f"connect(overwrite_scaling=True) writes it for this session."
-            )
+        if not overwrite_scaling:
+            self._require_scaling(axis, config)
 
         written = []
         left = []  # profile values that differ on an axis that is moving
@@ -944,20 +970,44 @@ class ServoService:
         motor = self.get_motor(axis)
         motor.quick_stop()
 
-    def quick_stop_all(self) -> None:
+    def quick_stop_all(self, axes: Optional[Sequence[AxisName]] = None) -> None:
         """
-        Quick stop all axes. An axis that does not answer is tried once, and
-        again only after every other axis has had its stop.
+        Quick stop several axes. An axis that does not answer is tried once,
+        and again only after every other axis has had its stop.
+
+        Args:
+            axes: the axes, in the order to stop them (name the one that is
+                moving first). None: every connected axis.
 
         Raises:
             MotorError: listing every axis that failed
         """
-        failed = self._stop_each(list(self.connected_axes), self.quick_stop)
+        self._stop_all(axes, lambda axis: self.quick_stop(axis), "Quick stop")
+
+    def stop_all(self, axes: Optional[Sequence[AxisName]] = None) -> None:
+        """
+        Halt several axes, without waiting for them to come to rest (each gets
+        the Halt of stop(wait=False)). An axis that does not answer is tried
+        once, and again only after every other axis has had its Halt.
+
+        Args:
+            axes: the axes, in the order to stop them (name the one that is
+                moving first). None: every connected axis.
+
+        Raises:
+            MotorError: listing every axis that failed
+        """
+        self._stop_all(axes, lambda axis: self.stop(axis=axis, wait=False), "Stop")
+
+    def _stop_all(
+        self, axes: Optional[Sequence[AxisName]], stop: Callable[[AxisName], None], what: str
+    ) -> None:
+        failed = self._stop_each(list(self.connected_axes if axes is None else axes), stop)
         for axis, error in failed:
-            logger.warning(f"Quick stop failed on axis {axis.value}: {error}")
+            logger.warning(f"{what} failed on axis {axis.value}: {error}")
         if failed:
             raise MotorError(
-                "Quick stop failed on " + "; ".join(f"{axis.value}: {e}" for axis, e in failed)
+                f"{what} failed on " + "; ".join(f"{axis.value}: {e}" for axis, e in failed)
             )
 
     def fault_reset(self, axis: Optional[AxisName] = None) -> None:
@@ -1272,11 +1322,17 @@ class ServoService:
         require_homed: bool = True,
     ) -> None:
         """
-        Relative move
+        Relative move: by a distance from where the axis is when this is called
+
+        On a homed axis the target is worked out here, checked against the
+        stroke and sent as an absolute position. (The drive adds a relative
+        set-point to the move in progress, not to where the axis is: a target
+        that had passed the check could lie beyond the stroke.)
 
         An axis that is not homed may only creep (no faster than its
         homing_velocity_high), and its target is not checked against the
-        stroke, which means nothing before homing.
+        stroke, which means nothing before homing. It gets a relative
+        set-point.
 
         Args:
             distance_mm: movement distance (axis units)
@@ -1302,23 +1358,22 @@ class ServoService:
         velocity_pulses = self._speed_counts(axis, velocity_mm_s, unhomed=not homed)
 
         distance_pulses = config.mm_to_pulses(distance_mm)
-        if homed:
-            # Check the target in pulses, where the drive adds the distance: a
-            # position read back at the end of the stroke is still inside it
-            target_pulses = motor.read_position() + distance_pulses
-            if not config.is_pulses_valid(target_pulses):
-                raise ServoValueError(
-                    f"Target position {config.pulses_to_mm(target_pulses):.4f}mm is outside "
-                    f"the stroke range [{config.stroke_min}, {config.stroke_max}]"
-                )
-        else:
-            logger.info(f"Axis {axis.value} is not homed: the stroke is not checked")
-
         logger.info(f"Axis {axis.value} relative move {distance_mm}mm")
-
-        motor.move_relative(
-            distance_pulses, velocity_pulses, wait=wait, timeout=timeout, token=token
-        )
+        if not homed:
+            logger.info(f"Axis {axis.value} is not homed: the stroke is not checked")
+            motor.move_relative(
+                distance_pulses, velocity_pulses, wait=wait, timeout=timeout, token=token
+            )
+            return
+        # Check the target in pulses: a position read back at the end of the
+        # stroke is still inside it
+        target_pulses = motor.read_position() + distance_pulses
+        if not config.is_pulses_valid(target_pulses):
+            raise ServoValueError(
+                f"Target position {config.pulses_to_mm(target_pulses):.4f}mm is outside "
+                f"the stroke range [{config.stroke_min}, {config.stroke_max}]"
+            )
+        motor.move_absolute(target_pulses, velocity_pulses, wait=wait, timeout=timeout, token=token)
 
     def jog(
         self,
@@ -1519,10 +1574,12 @@ class ServoService:
         motor.home(wait=True, token=token)
 
         # The run involves no motion, so nothing else tells a drive that set
-        # the zero from one that took the start words and did nothing
+        # the zero from one that took the start words and did nothing. The
+        # position must read 0 as closely as the drive itself calls "there"
+        # (its position window, 6067h).
         position = motor.read_position()
         config = self.get_axis_config(axis)
-        if abs(position) > max(1, abs(config.mm_to_pulses(config.homing_rest_distance))):
+        if abs(position) > max(1, motor.read_register(Registers.POSITION_WINDOW)):
             motor.clear_homed("its drive did not set the zero")
             raise MotorStateError(
                 f"The drive did not set the zero of axis {axis.value}: the position still "

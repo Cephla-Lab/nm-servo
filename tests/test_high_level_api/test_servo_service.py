@@ -27,6 +27,7 @@ class TestConnect:
                 "servo_service.high_level_api.servo_service.SerialPort", return_value=serial_port
             ),
             patch.object(ServoService, "_verify_motor_communication"),
+            patch.object(ServoService, "_require_scaling"),
             patch.object(
                 ServoService,
                 "initialize_motor_parameters",
@@ -178,6 +179,7 @@ class TestHomingAndZero:
         motor.read_di_physical_state.return_value = 0b111  # DI1 high: inactive
         motor.read_home_offset.return_value = 0
         motor.read_position.return_value = 0  # the zero was set
+        motor.read_register.return_value = 20  # the position window
         self._run(AxisName.T5, lambda s: s.set_home_position(AxisName.T5), motor)
         names = [c[0] for c in motor.mock_calls]
         assert (
@@ -205,6 +207,7 @@ class TestHomingAndZero:
         motor = MagicMock()
         motor.read_home_offset.return_value = 0
         motor.read_position.return_value = 0  # the zero was set
+        motor.read_register.return_value = 20  # the position window
         self._run(AxisName.Y2, lambda s: s.set_home_position(AxisName.Y2), motor)
         motor.read_di_physical_state.assert_not_called()
 
@@ -212,6 +215,7 @@ class TestHomingAndZero:
         motor = MagicMock()
         motor.read_home_offset.return_value = 0
         motor.read_position.return_value = 0  # the zero was set
+        motor.read_register.return_value = 20  # the position window
         self._run(AxisName.Y2, lambda s: s.set_home_position(AxisName.Y2), motor)
         motor.set_home_offset.assert_called_once_with(0)
         names = [c[0] for c in motor.mock_calls]

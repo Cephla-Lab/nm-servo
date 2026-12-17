@@ -4,6 +4,7 @@ can stop an axis any more. Axes are left enabled and holding, never disabled.
 """
 
 import itertools
+import threading
 import time
 
 import pytest
@@ -13,6 +14,7 @@ from servo_service import AxisName, ServoError, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control.registers import Registers as R
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
+from tests.simtools import frames_to_a_silent_axis_before_the_others_stop
 
 X1, Y2, Z3 = AxisName.X1, AxisName.Y2, AxisName.Z3
 HALT = 0x0100
@@ -168,29 +170,6 @@ def test_disconnect_closes_the_port_when_the_halt_is_interrupted(make_service, m
 # ---------------------------------------------- a silent axis and the others
 
 
-def frames_to_the_silent_axis_before(bus, monkeypatch, stop_word, act):
-    """
-    X1 is moving and stops answering; act() stops every axis. How many frames
-    went to X1 before each of the other axes had its stop word?
-    """
-    log = []
-    handle_frame = bus.handle_frame
-
-    def record(frame):
-        log.append(frame)
-        return handle_frame(frame)
-
-    monkeypatch.setattr(bus, "handle_frame", record)
-    act()
-
-    def is_stop(frame, slave):
-        written = frame[1] == 6 and int.from_bytes(frame[2:4], "big") == R.CONTROL_WORD.address
-        return frame[0] == slave and written and int.from_bytes(frame[4:6], "big") == stop_word
-
-    last = max(next(i for i, f in enumerate(log) if is_stop(f, slave)) for slave in (2, 3))
-    return sum(1 for frame in log[:last] if frame[0] == 1)
-
-
 def three_axes_moving_and_x1_silent(make_service):
     service, bus = make_service(axes=(X1, Y2, Z3))
     service.enable_all()
@@ -211,11 +190,66 @@ def test_quick_stop_all_reaches_the_other_axes_before_it_retries_a_silent_one(
 
     # One look and one stop word, an attempt each. Was 4: the word's three
     # attempts (0.3 s) came before Y2 and Z3 were told to stop
-    assert frames_to_the_silent_axis_before(bus, monkeypatch, 0x0002, act) <= 2
+    assert frames_to_a_silent_axis_before_the_others_stop(bus, monkeypatch, 0x0002, act) <= 2
 
 
 def test_disconnect_halts_the_other_axes_before_it_retries_a_silent_one(make_service, monkeypatch):
     service, bus = three_axes_moving_and_x1_silent(make_service)
 
     # was 3: every attempt of X1's state read came before the others' Halt
-    assert frames_to_the_silent_axis_before(bus, monkeypatch, 0x010F, service.disconnect) <= 1
+    assert (
+        frames_to_a_silent_axis_before_the_others_stop(bus, monkeypatch, 0x010F, service.disconnect)
+        <= 1
+    )
+
+
+def test_stop_all_halts_the_other_axes_before_it_retries_a_silent_one(make_service, monkeypatch):
+    service, bus = three_axes_moving_and_x1_silent(make_service)
+
+    def act():
+        with pytest.raises(ServoError, match="X1"):
+            service.stop_all()
+
+    assert frames_to_a_silent_axis_before_the_others_stop(bus, monkeypatch, 0x010F, act) <= 1
+
+
+def test_quick_stop_all_takes_the_axes_in_the_order_given(make_service, monkeypatch):
+    # The caller knows which axis is moving, and names it first
+    service, _ = make_service(axes=(X1, Y2, Z3))
+    service.enable_all()
+    order = []
+    quick_stop = service.quick_stop
+    monkeypatch.setattr(
+        service, "quick_stop", lambda axis=None: (order.append(axis), quick_stop(axis))[1]
+    )
+
+    service.quick_stop_all([Z3, X1])
+
+    assert order == [Z3, X1]
+    assert service.get_axis_status(Y2).is_enabled  # not named, not stopped
+
+
+def test_which_axes_have_answered_is_known_without_waiting_for_the_port(make_service):
+    # A GUI thread asks this before it sends a stop: it must not wait behind
+    # a request that holds the port while a silent axis times out
+    service, _ = make_service(axes=(X1, Y2))
+    release = threading.Event()
+    held = threading.Event()
+
+    def hold_the_port():
+        with service._serial_port._lock:
+            held.set()
+            release.wait(2.0)
+
+    thread = threading.Thread(target=hold_the_port)
+    thread.start()
+    held.wait(2.0)
+    try:
+        start = time.monotonic()
+        answered = service.answered_axes
+        took = time.monotonic() - start
+    finally:
+        release.set()
+        thread.join()
+
+    assert answered == [X1, Y2] and took < 0.1

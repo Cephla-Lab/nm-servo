@@ -533,3 +533,32 @@ def test_a_stop_reaches_an_axis_that_answers_but_failed_its_set_up(  # type: ign
         qtbot.waitUntil(lambda: bus.drive(1)._velocity == 0.0, timeout=3000)
     finally:
         c.shutdown(stop_motion=False)
+
+
+def test_asking_whether_an_axis_answered_does_not_wait_for_the_port(  # type: ignore[no-untyped-def]
+    qtbot, stage_and_bus
+) -> None:
+    # Stop All asks this on the GUI thread, before it sends anything
+    c, _statuses, _notices, _bus = stage_and_bus
+    c._answered[X1] = False  # as for an axis whose set-up was refused
+    port = c.service._serial_port
+    release = threading.Event()
+    held = threading.Event()
+
+    def hold_the_port() -> None:
+        with port._lock:  # a request waiting out a silent axis holds it like this
+            held.set()
+            release.wait(2.0)
+
+    thread = threading.Thread(target=hold_the_port)
+    thread.start()
+    held.wait(2.0)
+    try:
+        start = time.monotonic()
+        answered = c.has_answered(X1)
+        took = time.monotonic() - start
+    finally:
+        release.set()
+        thread.join()
+
+    assert answered and took < 0.1  # was: as long as the port was held

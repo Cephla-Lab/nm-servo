@@ -399,3 +399,16 @@ def test_a_homing_run_that_was_stopped_leaves_the_axis_unhomed(make_service):
     service.stop()
 
     assert not service.is_homed(Y2)
+
+
+def test_a_relative_move_during_a_move_ends_where_its_check_said(make_service):
+    service, _ = make_service()
+    service.enable()
+    service.move_to(10.0)
+    service.move_to(105.0, velocity_mm_s=5.0, wait=False)
+
+    service.move_by(8.0, velocity_mm_s=50.0)  # checked against where the axis is: about 18 mm
+
+    # was: the drive added the distance to the move in progress and went for
+    # 113 mm, past the end of the stroke (109 mm)
+    assert service.get_position(Y2) == pytest.approx(18.5, abs=1.5)

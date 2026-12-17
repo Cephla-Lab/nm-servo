@@ -9,12 +9,13 @@ import time
 import pytest
 
 from servo_gui.controller import DriveController
-from servo_gui.shutdown import stop_and_drain
+from servo_gui.shutdown import REST_TIME, stop_and_drain
 from servo_gui.stage_controller import StageController
-from servo_service import AxisName, ServoService
+from servo_service import AxisName, ServoError, ServoService
 from servo_service.motor_control.registers import Registers as R
 from servo_service.rigs import XYG321A_AXES
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
+from tests.simtools import frames_to_a_silent_axis_before_the_others_stop
 
 X1, Y2, Z3 = AxisName.X1, AxisName.Y2, AxisName.Z3
 HALT = 0x0100
@@ -132,3 +133,40 @@ def test_close_during_connect_leaves_the_port_closed(qtbot):
     qtbot.wait(1000)  # was: the connect finished afterwards, and the port was open again
     assert not c.service.is_connected
     assert not c.is_connected
+
+
+def test_drain_does_not_count_a_silence_as_rest(make_service, monkeypatch):
+    service, _ = make_service(axes=(Y2,), time_scale=1.0)
+    service.enable(Y2)
+    motor = service.get_motor(Y2)
+    read_position = motor.read_position
+    start = time.monotonic()
+
+    def flaky():
+        # It answers, is silent from 0.1 s to 0.35 s, and answers again from the same place
+        if 0.1 < time.monotonic() - start < 0.35:
+            raise ServoError("no reply")
+        return read_position()
+
+    monkeypatch.setattr(motor, "read_position", flaky)
+
+    assert stop_and_drain(service, [Y2]) == []
+
+    # Rest is REST_TIME of answers in a row. Was confirmed at 0.35 s, on two
+    # readings with the silence between them
+    assert time.monotonic() - start >= 0.35 + REST_TIME - 0.05
+
+
+def test_drain_halts_the_other_axes_before_it_retries_a_silent_one(make_service, monkeypatch):
+    service, bus = make_service(axes=(X1, Y2), time_scale=1.0)
+    service.enable(X1)
+    service.enable(Y2)
+    service.jog(5.0, axis=X1)
+    service.jog(5.0, axis=Y2)
+    bus.set_online(1, False)
+
+    frames = frames_to_a_silent_axis_before_the_others_stop(
+        bus, monkeypatch, 0x010F, lambda: stop_and_drain(service, [X1, Y2], limit=0.5), others=(2,)
+    )
+
+    assert frames <= 1  # was 3: every attempt of X1's state read came before Y2's Halt

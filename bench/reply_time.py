@@ -19,7 +19,7 @@ import sys
 import time
 from typing import Dict, List, Optional
 
-from servo_service import AxisName, ServoService
+from servo_service import AxisName, ServoService, get_axis_config
 from servo_service.modbus_rtu import ModbusClient, ModbusError
 
 
@@ -73,7 +73,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     axis = AxisName(args.axis)
-    service = ServoService(port=args.port, baudrate=args.baud)
+    # The one axis asked for, from whichever table has it (T5 is in no default table)
+    service = ServoService(
+        port=args.port, baudrate=args.baud, axis_configs={axis: get_axis_config(axis)}
+    )
     service.current_axis = axis
     service.connect(initialize=False)  # checks that the axis answers; writes nothing
     try:

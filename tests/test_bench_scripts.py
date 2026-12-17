@@ -96,3 +96,19 @@ def test_bench_scripts_disconnect_without_a_halt():
     for path in sorted(BENCH.glob("*.py")):
         source = path.read_text(encoding="utf-8")
         assert source.count(".disconnect(") == source.count(".disconnect(halt=False)"), path.name
+
+
+@pytest.mark.parametrize(
+    "script, extra",
+    [
+        ("reply_time.py", ("--count", "5")),
+        ("limit_switches.py", ()),
+        ("alarm_history.py", ()),
+        ("monitor.py", ("--seconds", "0.2")),
+    ],
+)
+def test_the_tilt_axis_can_be_named(script, extra):
+    # T5 is in no default table: was "Axis T5 is not configured", before the port was opened
+    result = run(script, "--port", "sim://", "--axis", "T5", *extra)
+
+    assert result.returncode == 0, result.stderr

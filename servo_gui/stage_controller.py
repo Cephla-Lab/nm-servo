@@ -106,12 +106,9 @@ class StageController(QObject):
         """
         if not self.is_connected:
             return False
-        if self._answered[axis]:
-            return True
-        try:
-            return self._service.get_motor(axis).has_answered
-        except Exception:  # noqa: BLE001 - no motor for it on this connection
-            return False
+        # answered_axes does not touch the port: this runs on the GUI thread,
+        # which must not wait behind a request to an axis that is silent
+        return self._answered[axis] or axis in self._service.answered_axes
 
     def is_busy(self, axis: AxisName) -> bool:
         return self._runners[axis].busy

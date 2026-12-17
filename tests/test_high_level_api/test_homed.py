@@ -609,3 +609,17 @@ def test_a_fault_on_a_drive_that_was_switched_off_un_homes_the_axis(unhomed):
     service.enable()
 
     assert not service.is_homed(Y2)
+
+
+def test_a_zero_not_set_close_to_the_old_one_is_not_reported_as_set(unhomed):
+    # 0.6 mm from the old zero: inside the 1 mm a switch homing may rest from
+    # home, which says nothing about whether this drive reset its position
+    service, bus = unhomed
+    service.set_home_position()
+    service.move_to(0.6)
+    bus.drive(2)._start_homing = lambda: None
+
+    with pytest.raises(MotorStateError, match="did not set the zero"):
+        service.set_home_position()
+
+    assert not service.is_homed(Y2)

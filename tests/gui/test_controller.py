@@ -11,6 +11,7 @@ import pytest
 from servo_gui.controller import DriveController
 from servo_gui.register_catalog import BY_NAME
 from servo_service import AxisName, AxisStatus, MotorError, ServoService
+from servo_service.motor_control import Registers
 from servo_service.rigs import XYG321A_AXES
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
@@ -152,7 +153,8 @@ def test_shutdown_stops_a_running_command(qtbot, controller, service: FakeServic
     qtbot.waitUntil(lambda: bool(service.called("home")), timeout=3000)
     controller.shutdown(stop_motion=True)
     assert service.called("stop")
-    assert service.called("disable_all")
+    # Which axes are then disabled is for the simulator to show (see
+    # test_closing_leaves_an_axis_enabled_that_was_not_seen_at_rest)
     assert service.called("disconnect")
 
 
@@ -350,3 +352,40 @@ def test_a_new_connection_forgets_the_old_stop_target(  # type: ignore[no-untype
     qtbot.waitUntil(lambda: not c.is_connected and not c.busy, timeout=5000)
 
     assert c.active_axis() == AxisName.Y2  # was: still X1, across the reconnect
+
+
+def test_estop_gives_every_axis_one_attempt_before_it_retries_one(  # type: ignore[no-untyped-def]
+    qtbot, sim_controller, monkeypatch
+) -> None:
+    # The library's Stop All does that; the window used to stop the axes one
+    # by one, each with its retries
+    c, real, _bus = sim_controller
+    c.select_axis(AxisName.Y2)  # selecting sets the axis up
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.Y2 and not c.busy, timeout=5000)
+    calls = []
+    monkeypatch.setattr(real, "quick_stop_all", lambda axes=None: calls.append(list(axes)))
+
+    c.quick_stop()
+
+    qtbot.waitUntil(lambda: bool(calls), timeout=3000)
+    assert calls == [[AxisName.Y2, AxisName.X1]]  # the active axis first
+
+
+def test_closing_leaves_an_axis_enabled_that_was_not_seen_at_rest(  # type: ignore[no-untyped-def]
+    qtbot, sim_controller, monkeypatch
+) -> None:
+    c, real, bus = sim_controller
+    c.select_axis(AxisName.Y2)  # selecting sets the axis up; X1 stays enabled
+    qtbot.waitUntil(lambda: c.current_axis == AxisName.Y2 and not c.busy, timeout=5000)
+    c.enable()
+    qtbot.waitUntil(lambda: not c.busy, timeout=5000)
+    monkeypatch.setattr(
+        "servo_gui.controller.stop_and_drain", lambda service, axes, limit: [AxisName.X1]
+    )
+    status = Registers.STATUS_WORD.address
+
+    c.shutdown()
+
+    # was: every axis disabled, the holding torque of one still travelling among them
+    assert bus.drive(1).read(status, 1)[0] & 0x006F == 0x0027  # X1: still Operation Enabled
+    assert bus.drive(2).read(status, 1)[0] & 0x006F != 0x0027  # Y2 was at rest: disabled

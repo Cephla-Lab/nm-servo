@@ -53,11 +53,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         for axis, position in TARGETS_MM.items():
             service.move_to(position, velocity_mm_s=SPEED_MM_S, axis=axis, wait=False)
         deadline = time.monotonic() + MOVE_TIMEOUT_S
-        # motion_state raises what a blocking move would raise (a fault, a limit switch)
-        while any(service.motion_state(axis) is MotionState.MOVING for axis in TARGETS_MM):
+        # motion_state raises what a blocking move would raise (a fault, a limit
+        # switch). Every axis is asked on every pass: a fault on one must not
+        # wait until the others have arrived.
+        while MotionState.MOVING in [service.motion_state(axis) for axis in TARGETS_MM]:
             if time.monotonic() > deadline:  # the poller owns the deadline
-                for axis in TARGETS_MM:  # every Halt first; leaving the block holds them
-                    service.stop(axis, wait=False)
+                service.stop_all()  # every Halt first; leaving the block holds the axes
                 raise TimeoutError("the moves did not finish; every axis was stopped")
             time.sleep(POLL_INTERVAL_S)
         for axis in TARGETS_MM:

@@ -315,17 +315,12 @@ class DriveController(QObject):
         first = self.active_axis()
         axes = [first] + [a for a in self._service.connected_axes if a != first]
 
-        def estop() -> None:
-            failures = []
-            for axis in axes:  # one that fails must not keep the others from stopping
-                try:
-                    self._service.quick_stop(axis)
-                except Exception as e:  # noqa: BLE001 - reported below
-                    failures.append(f"{axis.value}: {e}")
-            if failures:
-                raise RuntimeError("; ".join(failures))
-
-        self._runner.run_urgent(estop, on_error=lambda e: self._report(tr("msg.stop_failed"), e))
+        # Every axis gets one attempt before any is retried: one that does not
+        # answer must not keep the others from stopping
+        self._runner.run_urgent(
+            lambda: self._service.quick_stop_all(axes),
+            on_error=lambda e: self._report(tr("msg.stop_failed"), e),
+        )
 
     def jog_start(self, velocity_mm_s: float) -> bool:
         """
@@ -541,7 +536,9 @@ class DriveController(QObject):
         """
         Close down for exit: stop a running command, stop polling, halt the
         axes and wait for them to come to rest, disable them (engaging
-        brakes), disconnect.
+        brakes), disconnect. An axis that was not seen at rest is left
+        enabled and halted: disabling it would take its holding torque away
+        while it may still be travelling.
         """
         if self._runner.busy and stop_motion:
             self.stop()
@@ -551,17 +548,22 @@ class DriveController(QObject):
         self._runner.wait_idle(3.0)
         self._runner.shutdown()
         if self._service.is_connected:
+            unsettled: List[AxisName] = []
             if stop_motion:
                 # Halt first, and see every axis at rest: a jog is not a
                 # running command, and nothing above has stopped one. A drive
                 # must not be disabled while its axis is travelling.
                 first = self.active_axis()
                 axes = [first] + [a for a in self._service.connected_axes if a != first]
-                stop_and_drain(self._service, axes, limit=self.DRAIN_LIMIT_S)
-            try:
-                self._service.disable_all()
-            except Exception as e:
-                logger.warning(f"Disabling motors on exit failed: {e}")
+                unsettled = stop_and_drain(self._service, axes, limit=self.DRAIN_LIMIT_S)
+            for axis in self._service.connected_axes:
+                if axis in unsettled:
+                    logger.warning(f"Axis {axis.value} was not seen at rest: left enabled")
+                    continue
+                try:
+                    self._service.disable(axis)
+                except Exception as e:
+                    logger.warning(f"Disabling axis {axis.value} on exit failed: {e}")
             try:
                 self._service.disconnect()
             except Exception as e:

@@ -28,6 +28,10 @@ both: `servo_service.__version__`.
 - `quick_stop_all()` and the halt at `disconnect()` give every axis one
   attempt before any axis is retried: an axis that does not answer holds the
   others' stop back by 0.1 to 0.2 s, not by its own three attempts.
+- New: `stop_all(axes=None)` halts several axes the same way, without waiting
+  for rest. It and `quick_stop_all(axes=None)` take the axes in the order
+  given (name the moving one first). `ServoService.answered_axes` lists the
+  axes a stop can reach, without touching the port.
 - `enable()` is refused while `save_parameters()` is running on that axis.
 
 ### Commands are checked
@@ -44,6 +48,12 @@ both: `servo_service.__version__`.
   checked in counts. `stroke_min` and `stroke_max` themselves are inside the
   stroke, and `move_by(0)` at either end is accepted. A target can differ
   from the earlier one by one count.
+- `move_by()` on a homed axis sends the target it checked, as an absolute
+  position: the distance counts from where the axis is when it is called. It
+  used to send a relative set-point, which the drive adds to the move in
+  progress: called during a move, a target that had passed the stroke check
+  could lie beyond the stroke. An unhomed axis still gets a relative set-point
+  (creep speed, no stroke check).
 - `ModbusClient.write_register_32bit` raises `ValueError` for a value that
   does not fit the register.
 
@@ -58,7 +68,9 @@ both: `servo_service.__version__`.
 - `connect()` refuses a drive whose encoder scaling (608Fh) differs from the
   configuration (`AxisConfigMismatchError`) before writing anything. It used
   to overwrite it, which rescales the position the drive reports.
-  `connect(overwrite_scaling=True)` restores the old behaviour.
+  `connect(overwrite_scaling=True)` restores the old behaviour. Every axis is
+  looked at (does it answer, is its scaling right) before any axis is
+  written, so a refused connect leaves the whole bus as it found it.
 - A value the drive already holds is not written. Reconnecting to a rig that
   was left set up sends reads only.
 - A drive whose power stage is on (Operation Enabled, or holding in Quick
@@ -215,8 +227,8 @@ both: `servo_service.__version__`.
   axis is then halted too), and one whose axis already stands within the rest
   distance of home is taken as homed there.
 - `set_home_position()` checks that the position reads 0 afterwards (within
-  `homing_rest_distance`): a drive that took the start and did not set the
-  zero gives `MotorStateError`, and the axis is not homed.
+  the drive's position window, 6067h): a drive that took the start and did
+  not set the zero gives `MotorStateError`, and the axis is not homed.
 - `Motor.get_status(fields=("state", "position"))` reads only what is asked
   for; the fields left out are `None` in the result. The default reads
   everything, as before. (`MotorStatus.position`, `velocity`, `torque` and
@@ -316,7 +328,12 @@ both: `servo_service.__version__`.
   windows, so they work while the box has the focus. A modal box used to take
   the keyboard: Space closed it and stopped nothing.
 - Main window: at exit the axes are halted and seen at rest before the drives
-  are disabled. A jog that was running used to be disabled in mid-travel.
+  are disabled. A jog that was running used to be disabled in mid-travel. An
+  axis that is not seen at rest in time is left enabled and halted, not
+  disabled. E-stop and the halts at exit give every axis one attempt before
+  any is retried, and a silence does not count towards "at rest".
+- Stage window: asking whether an axis has answered no longer waits for the
+  serial port (Stop All asked on the GUI thread).
 - Stage window: closing it while a connect was running left the port open
   once the connect finished. The close now waits for the connect.
 - Main window: "Move by" has its own distance box (negative values, and steps
