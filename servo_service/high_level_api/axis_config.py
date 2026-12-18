@@ -280,15 +280,7 @@ class AxisConfig:
         return max(INT32_MIN, min(INT32_MAX, self.mm_to_pulses(value)))
 
     def velocity_mm_to_pulses(self, velocity_mm_s: float) -> int:
-        """
-        Velocity: convert mm/s to pulse/s, rounded to the nearest pulse/s
-
-        Args:
-            velocity_mm_s: velocity (mm/s)
-
-        Returns:
-            velocity (pulse/s)
-        """
+        """Velocity: convert mm/s to pulse/s, rounded to the nearest pulse/s"""
         return round(velocity_mm_s * self.pulses_per_mm)
 
     def velocity_pulses_to_mm(self, velocity_pulses_s: int) -> float:
@@ -297,9 +289,6 @@ class AxisConfig:
 
         Args:
             velocity_pulses_s: velocity (pulse/s)
-
-        Returns:
-            velocity (mm/s)
         """
         return velocity_pulses_s * self.mm_per_pulse
 
@@ -329,12 +318,6 @@ class AxisConfig:
 
         Compared in pulses, as the drive holds it: the two ends of the stroke
         are inside it, and so is a position read back from the drive there.
-
-        Args:
-            position_mm: position (mm)
-
-        Returns:
-            whether the position is valid
         """
         return self.is_pulses_valid(self.mm_to_pulses(position_mm))
 
@@ -344,9 +327,6 @@ class AxisConfig:
 
         Args:
             pulses: position (pulses)
-
-        Returns:
-            whether the position is valid
         """
         return self.mm_to_pulses(self.stroke_min) <= pulses <= self.mm_to_pulses(self.stroke_max)
 
@@ -364,12 +344,6 @@ def get_axis_config(axis: AxisName) -> AxisConfig:
     """
     The library's own configuration of an axis, from whichever table has it
     (servo_service/rigs.py)
-
-    Args:
-        axis: axis name
-
-    Returns:
-        axis configuration
     """
     from ..rigs import TILTER_AXES
 

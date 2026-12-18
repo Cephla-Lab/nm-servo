@@ -88,7 +88,6 @@ class ModbusResponse:
 
         Args:
             raw_data: Raw response data (including CRC)
-            validate_crc: Whether to validate the CRC
 
         Returns:
             ModbusResponse instance
@@ -207,7 +206,6 @@ class FrameBuilder:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             quantity: Number of registers to read (1-125)
 
         Returns:
@@ -234,7 +232,6 @@ class FrameBuilder:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             quantity: Number of registers to read (1-125)
 
         Returns:
@@ -288,7 +285,6 @@ class FrameBuilder:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             values: List of register values (each value 0-65535)
 
         Returns:
@@ -319,7 +315,6 @@ def calculate_response_length(function_code: int, quantity: int = 0) -> int:
     Calculate the expected response length
 
     Args:
-        function_code: Function code
         quantity: Requested quantity (used for read requests)
 
     Returns:

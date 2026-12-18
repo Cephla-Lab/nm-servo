@@ -58,7 +58,6 @@ class ModbusExceptionResponse(ModbusError):
 
         Args:
             function_code: Function code (with exception flag)
-            exception_code: Exception code
             slave_id: Slave address
         """
         original_fc = function_code & 0x7F
@@ -90,7 +89,6 @@ class CRCError(ModbusError):
         Initialize
 
         Args:
-            expected_crc: Expected CRC
             received_crc: Actually received CRC
             slave_id: Slave address
         """
@@ -114,7 +112,6 @@ class FrameError(ModbusError):
 
         Args:
             message: Error message
-            raw_data: Raw data
             slave_id: Slave address
         """
         super().__init__(message, slave_id)

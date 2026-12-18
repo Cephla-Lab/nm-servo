@@ -59,12 +59,6 @@ def decode_status_word(status_word: int) -> DriveState:
     | xxxx xxxx x00x 0111 | Quick stop active      |
     | xxxx xxxx x0xx 1111 | Fault reaction active  |
     | xxxx xxxx x0xx 1000 | Fault                  |
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Current drive state
     """
     # Extract the state-relevant bits (bits 0-3, 5, 6)
     state_bits = status_word & StatusWordBits.STATE_MASK
@@ -118,10 +112,6 @@ def get_transition_path(
 ) -> List[Tuple[DriveCommand, int]]:
     """
     Get the transition path from the current state to the target state
-
-    Args:
-        current_state: Current state
-        target_state: Target state
 
     Returns:
         List of commands and control words [(command, control_word), ...]
@@ -192,28 +182,12 @@ def get_transition_path(
 
 # Kept for programs that embed the library and decode a status word they read themselves
 def is_target_reached(status_word: int) -> bool:
-    """
-    Check whether the target has been reached
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether the target has been reached
-    """
+    """Check whether the target has been reached"""
     return bool(status_word & StatusWordBits.TARGET_REACHED)
 
 
 def is_fault(status_word: int) -> bool:
-    """
-    Check whether a fault is present
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether a fault is present
-    """
+    """Check whether a fault is present"""
     return bool(status_word & StatusWordBits.FAULT)
 
 

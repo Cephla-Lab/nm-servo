@@ -59,7 +59,6 @@ class SerialPort:
             port: Serial port name (e.g. /dev/ttyUSB0 or COM1)
             baudrate: Baud rate
             bytesize: Data bits
-            parity: Parity
             stopbits: Stop bits
             timeout: Read timeout (seconds)
             write_timeout: Write timeout (seconds)
@@ -195,9 +194,6 @@ class SerialPort:
         """
         Write data
 
-        Args:
-            data: Data to write
-
         Returns:
             Number of bytes actually written
 
@@ -258,9 +254,6 @@ class SerialPort:
         Args:
             expected_length: Number of bytes expected to read
             timeout: Timeout duration (seconds); None uses the default timeout
-
-        Returns:
-            Data read
 
         Raises:
             PortNotOpenError: Serial port not open

@@ -285,6 +285,30 @@ both: `servo_service.__version__`.
   fault.
 - `repr(motor)` shows the state last seen instead of reading it from the drive.
 
+### Removed because nothing called them
+
+Not the library, the GUI, the examples or the bench scripts. If a program of
+yours used one, the replacement is in brackets.
+
+- `ServoService`: `get_all_axis_status` (loop over `get_axis_status`),
+  `is_brake_released`, `planned_writes`; `get_all_axis_configs`.
+- `Motor`: `set_target_velocity`, `read_digital_outputs`,
+  `read_do_physical_state` (`read_register(Registers.X)` reads any register),
+  `DEFAULT_STATE_TIMEOUT` (`Timing.state_timeout`), and the twelve setters
+  listed under Connecting.
+- State decoding: `STATE_TRANSITIONS`, `get_command_control_word`,
+  `StateMachine.get_path_to` and its properties other than `current_state`,
+  `decode_status_word_flags`, `is_warning`, `is_operation_enabled`
+  (`decode_status_word`, `is_fault` and `is_target_reached` remain).
+- Modbus: `ModbusClient.connect` and its use as a context manager (the service
+  opens the port), `parse_write_response`, `FunctionCode.is_read` / `is_write`,
+  `extract_crc`, `BroadcastError`, `ModbusExceptionResponse.is_illegal_*`.
+- Serial: `SerialPort.read_all`, `set_baudrate`, `configure`, `send_break`,
+  `out_waiting`, `PortConfigError`; `PortScanner.find_port`,
+  `find_rs485_adapters`, `find_by_vid_pid`, `find_by_serial_number`,
+  `is_port_available`, `get_platform_port_prefix`, `refresh`;
+  `PortInfo.is_usb`.
+
 ### Examples and documents
 
 - `examples/stage_demo.py` replaces `examples/basic_usage.py`, which printed

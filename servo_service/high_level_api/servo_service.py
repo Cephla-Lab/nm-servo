@@ -82,7 +82,8 @@ class ServoService:
     """
     Servo motor service class
 
-    Provides a unified interface for multi-axis control.
+    Provides a unified interface for multi-axis control. Every method that
+    takes `axis` acts on the current axis when it is None or left out.
     """
 
     def __init__(
@@ -205,17 +206,13 @@ class ServoService:
 
         Attempts to read the status word to confirm the motor is responding normally.
 
-        Args:
-            axis: axis name (None uses the current axis)
-
         Returns:
             True if the motor responds normally, False if communication fails
         """
         if not self.is_connected:
             return False
 
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         if axis not in self._motors:
             return False
@@ -605,7 +602,6 @@ class ServoService:
         receives no write.
 
         Args:
-            axis: axis name (None uses the current axis)
             verbose: whether to log what was written
             config: use this configuration instead of the axis' own (the bring-up
                 window uses it for open drive limits)
@@ -622,8 +618,7 @@ class ServoService:
         if not self.is_connected:
             raise MotorError("Not connected to the servo system")
 
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         motor = self.get_motor(axis)
         if config is None:
@@ -733,20 +728,11 @@ class ServoService:
     # ==================== Axis Access ====================
 
     def get_motor(self, axis: Optional[AxisName] = None) -> Motor:
-        """
-        Get a motor instance
-
-        Args:
-            axis: axis name (None uses the current axis)
-
-        Returns:
-            Motor instance
-        """
+        """Get a motor instance"""
         if not self.is_connected:
             raise MotorError("Not connected to the servo system")
 
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         if axis not in self._motors:
             raise ServoValueError(f"Axis {axis.value} is not configured")
@@ -757,14 +743,10 @@ class ServoService:
         """
         Get an axis configuration
 
-        Args:
-            axis: axis name (None uses the current axis)
-
         Returns:
             AxisConfig
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
         return self._axis_configs[axis]
 
     # ==================== Status Reading ====================
@@ -773,14 +755,10 @@ class ServoService:
         """
         Get the axis status
 
-        Args:
-            axis: axis name (None uses the current axis)
-
         Returns:
             AxisStatus
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
 
@@ -819,17 +797,8 @@ class ServoService:
         )
 
     def get_position(self, axis: Optional[AxisName] = None) -> float:
-        """
-        Get the current position (mm)
-
-        Args:
-            axis: axis name
-
-        Returns:
-            position (mm)
-        """
-        if axis is None:
-            axis = self._current_axis
+        """Get the current position (mm)"""
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         motor = self.get_motor(axis)
@@ -838,17 +807,8 @@ class ServoService:
         return config.pulses_to_mm(position_pulses)
 
     def get_velocity(self, axis: Optional[AxisName] = None) -> float:
-        """
-        Get the current velocity (mm/s)
-
-        Args:
-            axis: axis name
-
-        Returns:
-            velocity (mm/s)
-        """
-        if axis is None:
-            axis = self._current_axis
+        """Get the current velocity (mm/s)"""
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         motor = self.get_motor(axis)
@@ -861,7 +821,6 @@ class ServoService:
         Enable an axis
 
         Args:
-            axis: axis name
             reset_fault: reset a drive that is in Fault, then enable it. By
                 default a drive in Fault is refused (MotorFaultError, carrying
                 the drive's error code), so that a fault is never cleared unseen.
@@ -869,8 +828,7 @@ class ServoService:
         Raises:
             MotorFaultError: the drive is in Fault and reset_fault is False
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         logger.info(f"Enabling axis {axis.value}")
         motor = self.get_motor(axis)
@@ -878,14 +836,8 @@ class ServoService:
         motor.enable(reset_fault=reset_fault)
 
     def disable(self, axis: Optional[AxisName] = None) -> None:
-        """
-        Disable an axis
-
-        Args:
-            axis: axis name
-        """
-        if axis is None:
-            axis = self._current_axis
+        """Disable an axis"""
+        axis = axis or self._current_axis
 
         logger.info(f"Disabling axis {axis.value}")
         motor = self.get_motor(axis)
@@ -954,8 +906,7 @@ class ServoService:
         Args:
             axis: axis name (None stops the current axis)
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         logger.warning(f"Quick stop on axis {axis.value}")
         motor = self.get_motor(axis)
@@ -1002,14 +953,8 @@ class ServoService:
             )
 
     def fault_reset(self, axis: Optional[AxisName] = None) -> None:
-        """
-        Fault reset
-
-        Args:
-            axis: axis name
-        """
-        if axis is None:
-            axis = self._current_axis
+        """Fault reset"""
+        axis = axis or self._current_axis
 
         logger.info(f"Fault reset on axis {axis.value}")
         # Homed is not cleared here: the reset looks at the drive first, and a
@@ -1023,14 +968,10 @@ class ServoService:
         """
         Release the brake
 
-        Args:
-            axis: axis name
-
         Note:
             Only valid for axes configured with a brake (has_brake=True)
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         if not config.has_brake:
@@ -1047,14 +988,10 @@ class ServoService:
         """
         Engage the brake
 
-        Args:
-            axis: axis name
-
         Note:
             Only valid for axes configured with a brake (has_brake=True)
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         if not config.has_brake:
@@ -1074,15 +1011,13 @@ class ServoService:
         Wait for the brake to release
 
         Args:
-            axis: axis name
             delay_ms: delay time (milliseconds); if None, uses the axis configuration's delay time
 
         Note:
             In automatic brake mode, call this function after enabling the motor to wait
             for the brake to fully release
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         if not config.has_brake:
@@ -1110,12 +1045,8 @@ class ServoService:
         homing run starts or the zero is being set; when setting the axis up
         writes anything but the motion profile; and on disconnect. The motor
         keeps it: see Motor.is_homed for what this cannot see.
-
-        Args:
-            axis: axis name
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
         motor = self._motors.get(axis)
         return motor is not None and self.is_connected and motor.is_homed
 
@@ -1129,9 +1060,6 @@ class ServoService:
         It does not time out. The caller owns the deadline, and calls stop()
         when it runs out.
 
-        Args:
-            axis: axis name
-
         Returns:
             MotionState.IDLE (no move under way), MOVING, or DONE
 
@@ -1141,8 +1069,7 @@ class ServoService:
             MotionInterruptedError after a stop. The move is then over, and
             the next call returns IDLE.
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
         return self.get_motor(axis).poll_motion()
 
     def homing_state(self, axis: Optional[AxisName] = None) -> HomingState:
@@ -1150,9 +1077,6 @@ class ServoService:
         How the axis' last homing run stands, for a caller that started it
         with home(wait=False): one poll, applying the rules a blocking home()
         applies. When the run ends well the axis is homed.
-
-        Args:
-            axis: axis name
 
         Returns:
             HomingState.IDLE (no run under way), RUNNING, SETTLING, or DONE
@@ -1162,8 +1086,7 @@ class ServoService:
             on a fault or a homing error, MotionInterruptedError after a stop.
             The run is then over, and the next call returns IDLE.
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
         return self.get_motor(axis).poll_homing()
 
     # ==================== Motion Control ====================
@@ -1175,7 +1098,6 @@ class ServoService:
         A speed as the drive takes it, checked first
 
         Args:
-            axis: axis name
             velocity: speed (axis units/s). None is the axis' default: what
                 set_velocity() last set, or the configuration's default_velocity.
             unhomed: the axis is not homed, so it may only creep: no faster
@@ -1232,7 +1154,6 @@ class ServoService:
             position_mm: target position (axis units)
             velocity_mm_s: movement velocity (axis units/s); None is the axis'
                 default speed, not the speed of the move before
-            axis: axis name
             wait: whether to wait for completion
             timeout: how long to wait (seconds). Default: 1.5 times what the
                 move takes at its speed and acceleration, plus 5 s. When the
@@ -1243,8 +1164,7 @@ class ServoService:
         Raises:
             NotHomedError: the axis is not homed (and require_homed is True)
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
@@ -1302,15 +1222,13 @@ class ServoService:
             distance_mm: movement distance (axis units)
             velocity_mm_s: movement velocity (axis units/s); None is the axis'
                 default speed, not the speed of the move before
-            axis: axis name
             wait: whether to wait for completion
             timeout: how long to wait (seconds); see move_to
             require_homed: False treats the axis as homed (full speed, the
                 stroke checked): the caller vouches that the drive's position
                 is the axis' position
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
@@ -1358,12 +1276,10 @@ class ServoService:
 
         Args:
             velocity_mm_s: velocity (axis units/s, positive=forward, negative=reverse)
-            axis: axis name
             require_homed: False treats the axis as homed (no creep limit):
                 the caller vouches that the drive's position is the axis' position
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         if velocity_mm_s == 0:
             self.stop(axis=axis, wait=False)  # a stop: never refused
@@ -1400,11 +1316,9 @@ class ServoService:
         Stop motion
 
         Args:
-            axis: axis name
             wait: whether to wait for the stop to complete
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         logger.info(f"Stopping axis {axis.value}")
         motor = self.get_motor(axis)
@@ -1423,12 +1337,10 @@ class ServoService:
         Perform homing
 
         Args:
-            axis: axis name
             method: homing method (if not specified, uses the default from the axis configuration)
             wait: whether to wait for completion
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
@@ -1509,15 +1421,11 @@ class ServoService:
         "here" reads 0 rather than an offset left in the drive. The homing run
         enables the drive, and it stays enabled.
 
-        Args:
-            axis: axis name
-
         Raises:
             MotorStateError: a home switch input reads active
             MotorError: 607Ch did not read back 0
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         motor = self.get_motor(axis)
         token = motor.stop_token()  # before any request: a stop from here on cancels this
@@ -1576,12 +1484,8 @@ class ServoService:
         """
         Save the drive's current parameters to its flash, so they survive a
         power cycle. The motor must be disabled.
-
-        Args:
-            axis: axis name
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         logger.info(f"Saving parameters on axis {axis.value}")
         self.get_motor(axis).save_parameters()
@@ -1598,14 +1502,12 @@ class ServoService:
 
         Args:
             velocity_mm_s: velocity (axis units/s)
-            axis: axis name
 
         Raises:
             ValueError: the speed is not positive, is above the axis'
                 max_velocity, or is less than one pulse per second
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         velocity_pulses = self._speed_counts(axis, velocity_mm_s)
 
@@ -1623,10 +1525,8 @@ class ServoService:
 
         Args:
             acceleration_mm_s2: acceleration (mm/s²)
-            axis: axis name
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         acceleration_pulses = config.velocity_mm_to_pulses(acceleration_mm_s2)
@@ -1644,10 +1544,8 @@ class ServoService:
 
         Args:
             deceleration_mm_s2: deceleration (mm/s²)
-            axis: axis name
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         deceleration_pulses = config.velocity_mm_to_pulses(deceleration_mm_s2)
@@ -1662,14 +1560,10 @@ class ServoService:
         """
         Read the profile velocity
 
-        Args:
-            axis: axis name
-
         Returns:
             velocity (mm/s)
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         motor = self.get_motor(axis)
@@ -1684,14 +1578,10 @@ class ServoService:
         """
         Read the profile acceleration
 
-        Args:
-            axis: axis name
-
         Returns:
             acceleration (mm/s²)
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         motor = self.get_motor(axis)
@@ -1706,14 +1596,10 @@ class ServoService:
         """
         Read the profile deceleration
 
-        Args:
-            axis: axis name
-
         Returns:
             deceleration (mm/s²)
         """
-        if axis is None:
-            axis = self._current_axis
+        axis = axis or self._current_axis
 
         config = self.get_axis_config(axis)
         motor = self.get_motor(axis)

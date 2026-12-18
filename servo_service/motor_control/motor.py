@@ -134,7 +134,6 @@ class Motor:
         Initialize motor control
 
         Args:
-            modbus_client: Modbus client
             slave_id: Slave address
             state_timeout: State transition timeout (seconds); None takes the
                 timing's state_timeout
@@ -195,12 +194,7 @@ class Motor:
     # ==================== State reading ====================
 
     def read_status_word(self) -> int:
-        """
-        Read the status word
-
-        Returns:
-            Status word value
-        """
+        """Read the status word"""
         status_word = self._client.read_register(self._slave_id, Registers.STATUS_WORD.address)
         self._answered = True
         if status_word & StatusWordBits.FAULT:
@@ -263,12 +257,7 @@ class Motor:
         return self._answered
 
     def read_control_word(self) -> int:
-        """
-        Read the control word
-
-        Returns:
-            Control word value
-        """
+        """Read the control word"""
         return self._client.read_register(self._slave_id, Registers.CONTROL_WORD.address)
 
     def write_control_word(self, value: int) -> None:
@@ -314,33 +303,18 @@ class Motor:
         )
 
     def read_operation_mode(self) -> int:
-        """
-        Read the current operation mode
-
-        Returns:
-            Operation mode value
-        """
+        """Read the current operation mode"""
         # 6061h is an INT8 register
         return _to_signed16(
             self._client.read_register(self._slave_id, Registers.MODES_OF_OPERATION_DISPLAY.address)
         )
 
     def read_error_code(self) -> int:
-        """
-        Read the error code
-
-        Returns:
-            Error code
-        """
+        """Read the error code"""
         return self._client.read_register(self._slave_id, Registers.ERROR_CODE.address)
 
     def get_state(self) -> DriveState:
-        """
-        Get the current drive state
-
-        Returns:
-            Drive state
-        """
+        """Get the current drive state"""
         status_word = self.read_status_word()
         return self._state_machine.update(status_word)
 
@@ -684,10 +658,6 @@ class Motor:
         """
         Wait until the target state is reached
 
-        Args:
-            target_state: Target state
-            timeout: Timeout
-
         Raises:
             MotorTimeoutError: Timed out
             MotorStateError: Entered a fault state
@@ -738,12 +708,7 @@ class Motor:
         )
 
     def set_profile_velocity(self, velocity: int) -> None:
-        """
-        Set the profile velocity
-
-        Args:
-            velocity: Velocity value
-        """
+        """Set the profile velocity"""
         self._client.write_register_32bit(
             self._slave_id, Registers.PROFILE_VELOCITY.address, velocity
         )
@@ -758,12 +723,7 @@ class Motor:
         return self._client.read_register_32bit(self._slave_id, Registers.PROFILE_VELOCITY.address)
 
     def set_profile_acceleration(self, acceleration: int) -> None:
-        """
-        Set the profile acceleration
-
-        Args:
-            acceleration: Acceleration value
-        """
+        """Set the profile acceleration"""
         self._client.write_register_32bit(
             self._slave_id, Registers.PROFILE_ACCELERATION.address, acceleration
         )
@@ -780,12 +740,7 @@ class Motor:
         )
 
     def set_profile_deceleration(self, deceleration: int) -> None:
-        """
-        Set the profile deceleration
-
-        Args:
-            deceleration: Deceleration value
-        """
+        """Set the profile deceleration"""
         self._client.write_register_32bit(
             self._slave_id, Registers.PROFILE_DECELERATION.address, deceleration
         )
@@ -822,7 +777,6 @@ class Motor:
         drive held the factory 500000).
 
         Args:
-            register: Register to set
             value: Value it must hold
 
         Returns:
@@ -1172,7 +1126,6 @@ class Motor:
         Wait for the motion to complete
 
         Args:
-            timeout: Timeout
             token: what _start_pp_move returned for this move; a stop requested
                 since then ends the wait with MotionInterruptedError
 
@@ -1184,9 +1137,6 @@ class Motor:
         A marginal switch can also let a move finish short of its target, or
         drive through to it (both seen on the X stage), so an absolute move
         must end at its target and no move may end on an active limit input.
-
-        Args:
-            timeout: Timeout
 
         Raises:
             MotorTimeoutError: Timed out
@@ -1467,7 +1417,6 @@ class Motor:
         Args:
             high_speed: High speed (search for switch)
             low_speed: Low speed (search for home)
-            acceleration: Acceleration
         """
         self._client.write_register_32bit(
             self._slave_id, Registers.HOMING_SPEED_HIGH.address, high_speed
@@ -1496,7 +1445,6 @@ class Motor:
         Args:
             method: Homing method (optional; uses the current setting if not specified)
             wait: Whether to wait for completion
-            timeout: Timeout
             token: see stop_token(). Default: read here, as the call begins.
             rest_distance: Counts. How close to its home position (607Ch) the
                 axis comes to rest after a run; see _homing_ended_unseen.
@@ -1640,7 +1588,6 @@ class Motor:
         first read and there is no 1 -> 0 edge to wait for. Stage 1 is skipped.
 
         Args:
-            timeout: Timeout
             token: the stop count home() read as it began; a stop requested
                 since then ends the wait with MotionInterruptedError
         """

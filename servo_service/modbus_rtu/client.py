@@ -466,7 +466,6 @@ class ModbusClient:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             quantity: Number of registers to read
 
         Returns:
@@ -489,7 +488,6 @@ class ModbusClient:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             quantity: Number of registers to read
 
         Returns:
@@ -531,7 +529,6 @@ class ModbusClient:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             values: List of register values
         """
         request = FrameBuilder.build_write_multiple_registers(slave_id, start_address, values)
@@ -546,9 +543,6 @@ class ModbusClient:
         Args:
             slave_id: Slave address
             address: Register address
-
-        Returns:
-            Register value
         """
         values = self.read_holding_registers(slave_id, address, 1)
         return values[0]
@@ -572,9 +566,6 @@ class ModbusClient:
             slave_id: Slave address
             address: Start register address
             signed: Whether the value is a signed integer
-
-        Returns:
-            32-bit value
         """
         values = self.read_holding_registers(slave_id, address, 2)
         # NiMotion actually uses big-endian: low address = high word, high address = low word
