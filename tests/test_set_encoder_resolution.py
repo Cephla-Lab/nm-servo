@@ -32,7 +32,7 @@ _urls = itertools.count()
 def bus_client(monkeypatch):
     monkeypatch.setattr(tool, "POLL", 0.01)
     url = f"sim://encoder{next(_urls)}"
-    bus = install_bus(url, SimulatedBus())
+    bus = install_bus(url, SimulatedBus(commissioned=False))  # factory drives: 608Fh = 10000
     port = SerialPort(port=url, timeout=0.05)
     port.open()
     yield bus, ModbusClient(serial_port=port, timeout=0.05, retries=0)

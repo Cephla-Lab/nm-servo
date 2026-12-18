@@ -29,8 +29,9 @@ from PyQt5.QtWidgets import (
 )
 
 from servo_service import AxisName, AxisStatus
+from servo_service.motor_control import describe_fault
 
-from .fault_codes import describe_fault
+from .error_box import ErrorBox
 from .i18n import tr
 from .stage_controller import StageController
 
@@ -54,6 +55,7 @@ class AxisPanel(QGroupBox):
         config = controller.config(axis)
         self._enabled = False
         self._fault = False
+        self._homed = False  # as the last polled status said
 
         layout = QVBoxLayout(self)
         info = QLabel(
@@ -146,12 +148,21 @@ class AxisPanel(QGroupBox):
         """Enable the controls that make sense now"""
         online = self._c.is_online(self._axis)
         busy = self._c.is_busy(self._axis)
-        for widget in (self.enable_btn, self.home_btn, self.go_btn):
+        for widget in (self.enable_btn, self.home_btn):
             widget.setEnabled(online and not busy)
+        # Before homing a position means nothing: no absolute move, and a jog
+        # only creeps (the library refuses a faster one)
+        homed = online and self._homed
+        self.go_btn.setEnabled(homed and not busy)
+        self.go_btn.setToolTip("" if homed else tr("motion.home_first"))
+        config = self._c.config(self._axis)
+        creep = min(config.homing_velocity_high, config.max_velocity)
+        self.jog_speed.setMaximum(config.max_velocity if homed else creep)
         self.reset_btn.setEnabled(online and not busy and self._fault)
         for widget in (self.jog_minus, self.jog_plus):
             widget.setEnabled(online and not busy and self._enabled)
-        self.stop_btn.setEnabled(online)
+        # Stop stays available for an axis that went offline: it may be moving
+        self.stop_btn.setEnabled(self._c.has_answered(self._axis))
         if not online:
             self.state.setText(
                 tr("stage.no_response") if self._c.is_connected else tr("conn.disconnected")
@@ -166,6 +177,9 @@ class AxisPanel(QGroupBox):
         self.velocity.setText(f"{velocity:+.1f} mm/s" if velocity else "0.0 mm/s")
         self._enabled = status.is_enabled
         self._fault = status.is_fault
+        if status.is_homed != self._homed:
+            self._homed = status.is_homed
+            self.sync()
         self.enable_btn.setText(tr("motion.disable") if status.is_enabled else tr("motion.enable"))
         parts = [status.state.value]
         if status.is_homed:
@@ -202,6 +216,7 @@ class StageWindow(QMainWindow):
         if self._c.simulate:
             title += f" [{tr('sim.title')}]"
         self.setWindowTitle(title)
+        self.error_box = ErrorBox(self)
         self._c.notice.connect(self._on_notice)
         self._c.connected_changed.connect(lambda _c: self._sync())
         self._c.busy_changed.connect(lambda _a, _b: self._sync())
@@ -259,8 +274,7 @@ class StageWindow(QMainWindow):
         layout.addLayout(actions)
         self.setCentralWidget(central)
 
-        self._stop_shortcut = QShortcut(QKeySequence(Qt.Key_Space), self, self._c.stop_all)
-        QShortcut(QKeySequence(Qt.Key_Escape), self, self._c.quick_stop_all)
+        self._bind_shortcuts()
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.focusChanged.connect(self._on_focus_changed)
@@ -311,9 +325,23 @@ class StageWindow(QMainWindow):
         typing = isinstance(new, (QLineEdit, QAbstractSpinBox))
         self._stop_shortcut.setEnabled(not typing)
 
+    def _bind_shortcuts(self) -> None:
+        """
+        Space stops every axis and Esc E-stops them, for the whole application:
+        they must fire whichever window has the focus, the error box included
+        """
+        for old in getattr(self, "_shortcuts", ()):
+            old.setParent(None)
+        stop = QShortcut(QKeySequence(Qt.Key_Space), self, self._c.stop_all)
+        estop = QShortcut(QKeySequence(Qt.Key_Escape), self, self._c.quick_stop_all)
+        for shortcut in (stop, estop):
+            shortcut.setContext(Qt.ApplicationShortcut)
+        self._stop_shortcut = stop
+        self._shortcuts = (stop, estop)
+
     def _on_notice(self, level: str, text: str) -> None:
         if level == "error":
-            QMessageBox.warning(self, tr("app.error"), text)
+            self.error_box.show(text)  # never modal: Space must still stop the axes
         else:
             self.statusBar().showMessage(text, 8000)
 

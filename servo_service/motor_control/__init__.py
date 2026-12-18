@@ -5,18 +5,24 @@ Provides servo motor control functionality, including the state machine,
 register definitions, motion control, and more.
 """
 
+from .fault_codes import FAULT_CODES, describe_fault
 from .motor import (
+    AxisConfigMismatchError,
     LimitSwitchError,
     MotionInterruptedError,
     Motor,
     MotorError,
+    MotorFaultError,
     MotorStateError,
     MotorStatus,
     MotorTimeoutError,
     MoveIncompleteError,
+    NotHomedError,
 )
 from .registers import (
     ControlWordBits,
+    DIFunction,
+    DOFunction,
     HomingMethod,
     OperationMode,
     RegisterAccess,
@@ -37,6 +43,7 @@ from .state_machine import (
     is_target_reached,
     is_warning,
 )
+from .tracking import HomingState, MotionState
 
 __all__ = [
     # Motor
@@ -44,18 +51,29 @@ __all__ = [
     "MotorStatus",
     "MotorError",
     "MotorStateError",
+    "MotorFaultError",
     "MotorTimeoutError",
     "MotionInterruptedError",
     "LimitSwitchError",
     "MoveIncompleteError",
+    "NotHomedError",
+    "AxisConfigMismatchError",
     # Registers
     "Registers",
     "RegisterDef",
     "RegisterAccess",
     "ControlWordBits",
+    "DIFunction",
+    "DOFunction",
     "StatusWordBits",
     "OperationMode",
     "HomingMethod",
+    # Fault codes
+    "FAULT_CODES",
+    "describe_fault",
+    # Runs
+    "MotionState",
+    "HomingState",
     # State Machine
     "DriveState",
     "DriveCommand",

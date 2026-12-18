@@ -10,8 +10,9 @@ import logging
 import sys
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication, QMessageBox
+from PyQt5.QtWidgets import QApplication
 
+from .error_box import ErrorBox
 from .main_window import MainWindow
 
 STYLE = """
@@ -29,11 +30,12 @@ def install_excepthook() -> None:
     application when a slot raises, leaving a moving axis without its GUI.
     """
     logger = logging.getLogger(__name__)
+    box = ErrorBox(None)  # non-modal: the window must stay usable to stop the axis
 
     def hook(exc_type, exc, tb) -> None:  # type: ignore[no-untyped-def]
         logger.critical("Unhandled exception", exc_info=(exc_type, exc, tb))
         if QApplication.instance() is not None:
-            QMessageBox.critical(None, "Error", f"{exc_type.__name__}: {exc}")
+            box.show(f"{exc_type.__name__}: {exc}")
 
     sys.excepthook = hook
 

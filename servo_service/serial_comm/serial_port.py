@@ -5,16 +5,18 @@ Provides thread-safe serial port read/write operations.
 """
 
 import logging
+import os
 import threading
 import time
 from typing import Optional, cast
 
 import serial
-from serial import SerialException
+from serial import SerialException, SerialTimeoutException
 
 from .exceptions import (
     PortAccessError,
     PortConfigError,
+    PortDisconnectedError,
     PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
@@ -139,6 +141,10 @@ class SerialPort:
                 logger.info(f"Simulated serial port {self._port_name} opened")
                 return
 
+            # One program per port: two on one RS-485 adapter corrupt each
+            # other's frames. Windows opens a COM port exclusively anyway;
+            # elsewhere pyserial has to be asked (and knows the option only there).
+            options = {"exclusive": True} if os.name == "posix" else {}
             try:
                 self._serial = serial.Serial(
                     port=self._port_name,
@@ -148,6 +154,7 @@ class SerialPort:
                     stopbits=self._stopbits,
                     timeout=self._timeout,
                     write_timeout=self._write_timeout,
+                    **options,
                 )
                 self._is_open = True
                 logger.info(
@@ -159,7 +166,8 @@ class SerialPort:
                 error_msg = str(e).lower()
                 if "no such file" in error_msg or "filenotfounderror" in error_msg:
                     raise PortNotFoundError(self._port_name) from e
-                elif "permission" in error_msg or "access" in error_msg:
+                elif "permission" in error_msg or "access" in error_msg or "lock" in error_msg:
+                    # "lock": another program holds the port
                     raise PortAccessError(self._port_name) from e
                 else:
                     raise PortOpenError(self._port_name, str(e)) from e
@@ -196,7 +204,8 @@ class SerialPort:
 
         Raises:
             PortNotOpenError: Serial port not open
-            WriteError: Write failed
+            WriteError: The write timed out
+            PortDisconnectedError: The port was lost; it has been closed
         """
         with self._lock:
             if not self.is_open:
@@ -208,10 +217,10 @@ class SerialPort:
                 logger.debug(f"Wrote {bytes_written} bytes: {data.hex()}")
                 return bytes_written or 0
 
-            except SerialException as e:
-                raise WriteError(str(e), len(data)) from e
+            except SerialTimeoutException as e:
+                raise WriteError(str(e), len(data)) from e  # the port is still there
             except Exception as e:
-                raise WriteError(str(e), len(data)) from e
+                raise self._lost(e) from e
 
     def read(self, size: int = 1) -> bytes:
         """
@@ -237,8 +246,7 @@ class SerialPort:
                 return data
 
             except Exception as e:
-                logger.error(f"Error reading data: {e}")
-                return b""
+                raise self._lost(e) from e
 
     def read_all(self) -> bytes:
         """
@@ -265,8 +273,7 @@ class SerialPort:
                 return b""
 
             except Exception as e:
-                logger.error(f"Error reading data: {e}")
-                return b""
+                raise self._lost(e) from e
 
     def read_until(
         self,
@@ -295,11 +302,16 @@ class SerialPort:
                 timeout = self._timeout
 
             data = b""
-            start_time = time.time()
+            start_time = time.monotonic()
+            # Port timeouts that passed without a byte. They are counted, not
+            # only timed: on Windows the clock steps every 15.6 ms and a wait
+            # may end a step early, so a read that had just timed out looked
+            # like "not yet" and the same timeout was waited out again.
+            silent_for = 0.0
 
             while len(data) < expected_length:
-                elapsed = time.time() - start_time
-                if elapsed >= timeout:
+                elapsed = time.monotonic() - start_time
+                if elapsed >= timeout or silent_for >= timeout:
                     raise ReadTimeoutError(
                         timeout=timeout,
                         expected_bytes=expected_length,
@@ -307,37 +319,57 @@ class SerialPort:
                     )
 
                 remaining = expected_length - len(data)
-                # Set the remaining timeout
-                self._serial.timeout = max(0.001, timeout - elapsed)  # type: ignore
+                # The port keeps the timeout it was opened with: assigning it
+                # reconfigures the port, a system call per pass. A read blocks
+                # for at most that long, so the deadline above can be overrun
+                # by one port timeout.
 
                 try:
                     chunk = self._serial.read(remaining)  # type: ignore
                     if chunk:
                         data += chunk
+                    else:
+                        silent_for += self._timeout
                 except Exception as e:
-                    logger.error(f"Error reading data: {e}")
-                    break
-
-            # Restore the original timeout
-            self._serial.timeout = self._timeout  # type: ignore
+                    raise self._lost(e) from e
 
             if data:
                 logger.debug(f"Read {len(data)} bytes: {data.hex()}")
 
             return data
 
+    def _lost(self, cause: Exception) -> PortDisconnectedError:
+        """
+        The port failed under a read or a write: close it, and return the
+        error to raise. Called with the lock held (it is reentrant).
+
+        A port that fails like this is gone (the adapter was unplugged). It
+        used to be reported as a read of nothing, which the Modbus client
+        retried and then called "no response from the slave".
+        """
+        logger.error(f"Serial port {self._port_name} was lost: {cause}")
+        self.close()
+        return PortDisconnectedError(self._port_name, str(cause))
+
     def flush_input(self) -> None:
         """Clear the input buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                self._serial.reset_input_buffer()
+                try:
+                    self._serial.reset_input_buffer()
+                except Exception as e:
+                    # On Linux this is the first call to fail on a port that is gone
+                    raise self._lost(e) from e
                 logger.debug("Input buffer cleared")
 
     def flush_output(self) -> None:
         """Clear the output buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                self._serial.reset_output_buffer()
+                try:
+                    self._serial.reset_output_buffer()
+                except Exception as e:
+                    raise self._lost(e) from e
                 logger.debug("Output buffer cleared")
 
     def flush(self) -> None:
@@ -350,7 +382,10 @@ class SerialPort:
         """Get the number of bytes waiting in the input buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                return self._serial.in_waiting
+                try:
+                    return self._serial.in_waiting
+                except Exception as e:
+                    raise self._lost(e) from e
             return 0
 
     @property
@@ -358,7 +393,10 @@ class SerialPort:
         """Get the number of bytes waiting in the output buffer"""
         with self._lock:
             if self._serial is not None and self._serial.is_open:
-                return self._serial.out_waiting
+                try:
+                    return self._serial.out_waiting
+                except Exception as e:
+                    raise self._lost(e) from e
             return 0
 
     def set_baudrate(self, baudrate: int) -> None:

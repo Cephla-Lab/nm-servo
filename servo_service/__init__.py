@@ -27,21 +27,38 @@ Usage example:
     service.disconnect()
 """
 
+from .errors import ConnectError, ServoError, ServoValueError
 from .high_level_api import AxisConfig, AxisName, AxisStatus, ServoService, get_axis_config
 from .modbus_rtu import ModbusClient, ModbusError
-from .motor_control import DriveState, HomingMethod, Motor, MotorError, MotorStatus, OperationMode
+from .motor_control import (
+    DriveState,
+    HomingMethod,
+    HomingState,
+    MotionState,
+    Motor,
+    MotorError,
+    MotorStatus,
+    OperationMode,
+)
 from .serial_comm import PortInfo, PortScanner, SerialCommError, SerialPort
+from .timing import Timing
 
-__version__ = "0.1.0"
+# The one place the version is written: pyproject.toml and servo_gui read it
+__version__ = "0.3.0"
 
 __all__ = [
     # Version
     "__version__",
+    # Errors: everything the library raises on purpose is a ServoError
+    "ServoError",
+    "ServoValueError",
+    "ConnectError",
     # High-level API
     "ServoService",
     "AxisStatus",
     "AxisConfig",
     "AxisName",
+    "Timing",
     "get_axis_config",
     # Motor control
     "Motor",
@@ -50,6 +67,8 @@ __all__ = [
     "DriveState",
     "OperationMode",
     "HomingMethod",
+    "MotionState",
+    "HomingState",
     # Modbus
     "ModbusClient",
     "ModbusError",

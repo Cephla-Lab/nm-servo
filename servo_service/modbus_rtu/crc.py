@@ -6,6 +6,8 @@ Implements the CRC-16 checksum algorithm used by the Modbus RTU protocol.
 
 from typing import Union
 
+from ..errors import ServoValueError
+
 # CRC-16 Modbus lookup table (polynomial: 0xA001, initial value: 0xFFFF)
 CRC16_TABLE = [
     0x0000,
@@ -354,7 +356,9 @@ def extract_crc(data: Union[bytes, bytearray]) -> tuple[bytes, int]:
         ValueError: Data length is insufficient
     """
     if len(data) < 3:
-        raise ValueError(f"Data length insufficient: need at least 3 bytes, got {len(data)} bytes")
+        raise ServoValueError(
+            f"Data length insufficient: need at least 3 bytes, got {len(data)} bytes"
+        )
 
     payload = bytes(data[:-2])
     crc = data[-2] | (data[-1] << 8)

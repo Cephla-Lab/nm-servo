@@ -177,13 +177,14 @@ class TestSerialPortWrite:
             port.write(b"\x01")
 
     def test_write_error(self) -> None:
-        """Test write error"""
+        """A write that times out is a WriteError (tests/test_serial_comm/test_port_loss.py
+        has the write that fails because the port is gone)"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
             mock_instance = MagicMock()
             mock_instance.is_open = True
-            mock_instance.write.side_effect = serial.SerialException("write error")
+            mock_instance.write.side_effect = serial.SerialTimeoutException("Write timeout")
             mock_serial.return_value = mock_instance
 
             port.open()

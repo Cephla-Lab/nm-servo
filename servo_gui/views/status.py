@@ -19,9 +19,9 @@ from PyQt5.QtWidgets import (
 )
 
 from servo_service import AxisName, AxisStatus, DriveState, OperationMode
+from servo_service.motor_control import describe_fault
 
 from ..controller import DriveController
-from ..fault_codes import describe_fault
 from ..i18n import tr
 
 STATE_COLORS = {

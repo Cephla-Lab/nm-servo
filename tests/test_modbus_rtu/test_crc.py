@@ -35,6 +35,12 @@ class TestCalculateCRC:
         assert isinstance(crc, int)
         assert 0 <= crc <= 0xFFFF
 
+    def test_known_vector(self) -> None:
+        """Read 10 holding registers from slave 1: the frame ends C5 CD (low byte first)"""
+        request = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x0A])
+        assert calculate_crc(request) == 0xCDC5
+        assert append_crc(request)[-2:] == bytes([0xC5, 0xCD])
+
 
 class TestCalculateCRCBytes:
     """Test CRC byte calculation"""

@@ -41,10 +41,11 @@ def _fresh_buses():
 
 def connect(initialize=False):
     url = f"sim://tilt-model{next(_urls)}"
-    bus = install_bus(url, SimulatedBus([tilt_config()], time_scale=20.0))
+    bus = install_bus(url, SimulatedBus([tilt_config()], time_scale=20.0, commissioned=False))
     service = ServoService(port=url, axis_configs={T5: tilt_config()})
     service.current_axis = T5
-    service.connect(initialize=initialize)
+    # A factory drive, as the bring-up window meets it: its Apply writes the scaling too
+    service.connect(initialize=initialize, overwrite_scaling=True)
     return service, bus
 
 

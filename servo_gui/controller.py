@@ -20,6 +20,7 @@ from servo_service.simulation import SIMULATOR_PORT, SimulatedBus, get_bus, is_s
 from .i18n import tr
 from .register_catalog import RegisterInfo
 from .runner import DriveRunner
+from .shutdown import stop_and_drain
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,8 @@ class DriveController(QObject):
     notice = pyqtSignal(str, str)  # level ("info" / "error"), text
 
     POLL_INTERVAL_MS = 100
+    REST_POLLS = 2  # polls in a row that must show the Stop target at rest
+    DRAIN_LIMIT_S = 3.0  # at exit: how long to wait for the axes to come to rest
 
     def __init__(
         self,
@@ -49,12 +52,20 @@ class DriveController(QObject):
         self._service = service if service is not None else ServoService()
         self._simulate = simulate  # offer the simulated drives as a port
         self._port = ""
+        self._connected = False  # see is_connected
         self._runner = DriveRunner(self)
         self._runner.busy_changed.connect(self.busy_changed)
         self._poll_timer = QTimer(self)
         self._poll_timer.timeout.connect(self._poll)
         self._poll_failures = 0
         self._command_axis: Optional[AxisName] = None  # axis of the running command
+        # The axis last told to move (a move, a jog, homing). It stays the
+        # target of Stop, and stays polled, until it has been seen at rest
+        # REST_POLLS times in a row: whatever became of the command, and
+        # whichever axis is selected now.
+        self._moving_axis: Optional[AxisName] = None
+        self._rest_polls = 0
+        self._stops = 0  # Stop and E-stop presses: a command not yet begun gives up
         self._jog_axis: Optional[AxisName] = None  # axis being jogged
 
     # ------------------------------------------------------------ state
@@ -69,7 +80,12 @@ class DriveController(QObject):
 
     @property
     def is_connected(self) -> bool:
-        return self._service.is_connected
+        """
+        Whether the port is open, as of the last connect or disconnect that
+        finished. Kept on the GUI thread: asking the service takes the serial
+        port's lock, which a request holds while it waits for its reply.
+        """
+        return self._connected
 
     @property
     def busy(self) -> bool:
@@ -83,11 +99,16 @@ class DriveController(QObject):
         return self._service.get_axis_config(axis)
 
     def active_axis(self) -> AxisName:
-        """Axis being jogged or moved, else the selected axis (target of Stop / E-stop)"""
+        """
+        The target of Stop: the axis being jogged or moved, or the one last
+        told to move while it has not been seen at rest, else the selected axis
+        """
         if self._jog_axis is not None:
             return self._jog_axis
         if self._runner.busy and self._command_axis is not None:
             return self._command_axis
+        if self._moving_axis is not None:
+            return self._moving_axis
         return self._service.current_axis
 
     # ------------------------------------------------------------ connection
@@ -109,17 +130,24 @@ class DriveController(QObject):
             return get_bus(self._port)
         return None
 
+    @property
+    def axes(self) -> List[AxisName]:
+        """The axes this window offers: those the service was built with"""
+        return self._service.configured_axes
+
     def open_port(self, port: str, baudrate: int) -> bool:
-        """Connect (also checks the drive answers and writes the axis parameters)"""
+        """Connect (also checks the current axis answers and writes its parameters)"""
         self._port = port
+        axis = self._service.current_axis
         return self._command(
-            lambda: self._service.connect(port, baudrate),
+            # Only the current axis: the others are set up when they are selected
+            lambda: self._service.connect(port, baudrate, axes=[axis]),
             tr("msg.connect_failed"),
             on_done=lambda _: self._set_connected(True),
         )
 
     def close_port(self) -> bool:
-        if self._runner.busy:
+        if self._runner.busy or self._jog_axis is not None:  # a jog counts as busy
             self.notice.emit("error", tr("msg.busy"))
             return False
         self._poll_timer.stop()
@@ -130,6 +158,10 @@ class DriveController(QObject):
         )
 
     def _set_connected(self, connected: bool) -> None:
+        self._connected = connected
+        # Nothing of the last connection's motion carries over
+        self._moving_axis, self._rest_polls = None, 0
+        self._jog_axis = None
         if connected:
             self._poll_failures = 0
             self._poll_timer.start(self.POLL_INTERVAL_MS)
@@ -154,8 +186,18 @@ class DriveController(QObject):
                 self.notice.emit("error", tr("msg.axis_no_response", axis=axis.value, slave=slave))
                 self.axis_changed.emit(self._service.current_axis)
 
+        def switch() -> bool:
+            service = self._service
+            if not service.verify_axis_connection(axis):
+                return False
+            # An axis whose drive did not take its parameters (a profile capped
+            # by the drive's limits, say) must not become current
+            service.initialize_motor_parameters(axis=axis, verbose=True)
+            service.current_axis = axis
+            return True
+
         return self._command(
-            lambda: self._service.switch_axis(axis),
+            switch,
             tr("msg.axis_failed"),
             on_done=switched,
             # e.g. the drive did not keep its parameters: the axis did not change
@@ -178,7 +220,8 @@ class DriveController(QObject):
 
     def home(self) -> bool:
         axis = self.current_axis
-        return self._command(
+        return self._motion(
+            axis,
             lambda: self._service.home(axis),
             tr("msg.home_failed"),
             on_done=lambda _: self.notice.emit("info", tr("msg.homed", axis=axis.value)),
@@ -194,14 +237,16 @@ class DriveController(QObject):
 
     def move_to(self, position_mm: float, velocity_mm_s: float) -> bool:
         axis = self.current_axis
-        return self._command(
+        return self._motion(
+            axis,
             lambda: self._service.move_to(position_mm, velocity_mm_s, axis=axis),
             tr("msg.move_failed"),
         )
 
     def move_by(self, distance_mm: float, velocity_mm_s: float) -> bool:
         axis = self.current_axis
-        return self._command(
+        return self._motion(
+            axis,
             lambda: self._service.move_by(distance_mm, velocity_mm_s, axis=axis),
             tr("msg.move_failed"),
         )
@@ -247,17 +292,33 @@ class DriveController(QObject):
     # ------------------------------------------------------------ stop / jog (urgent lane)
 
     def stop(self) -> None:
-        """Halt the moving axis (does not wait behind a running command)"""
+        """
+        Halt the moving axis (does not wait behind a running command), and the
+        selected axis if that is another one: the moving axis may have gone
+        silent, and must not keep Stop from the axis on screen
+        """
+        self._stops += 1
         if self.is_connected:
-            self._halt(self.active_axis())
+            target = self.active_axis()
+            self._halt(target)
+            if self.current_axis != target:
+                self._halt(self.current_axis)
 
     def quick_stop(self) -> None:
-        """E-stop the moving axis (does not wait behind a running command)"""
+        """
+        E-stop every axis set up on this connection, the moving one first
+        (does not wait behind a running command)
+        """
+        self._stops += 1
         if not self.is_connected:
             return
-        axis = self.active_axis()
+        first = self.active_axis()
+        axes = [first] + [a for a in self._service.connected_axes if a != first]
+
+        # Every axis gets one attempt before any is retried: one that does not
+        # answer must not keep the others from stopping
         self._runner.run_urgent(
-            lambda: self._service.quick_stop(axis),
+            lambda: self._service.quick_stop_all(axes),
             on_error=lambda e: self._report(tr("msg.stop_failed"), e),
         )
 
@@ -274,6 +335,7 @@ class DriveController(QObject):
             return False
         axis = self.current_axis
         self._jog_axis = axis
+        self._moving_axis, self._rest_polls = axis, 0
         self._runner.run_urgent(
             lambda: self._service.jog(velocity_mm_s, axis=axis),
             on_error=lambda e: self._report(tr("msg.jog_failed"), e),
@@ -281,6 +343,7 @@ class DriveController(QObject):
         return True
 
     def jog_stop(self) -> None:
+        self._stops += 1
         axis, self._jog_axis = self._jog_axis, None
         if axis is not None and self.is_connected:
             self._halt(axis)
@@ -356,20 +419,57 @@ class DriveController(QObject):
         if not self.is_connected:
             return
         axis = self.current_axis
-        self._runner.poll(
-            lambda: (axis, self._service.get_axis_status(axis)),
-            on_done=self._polled,
-            on_error=self._poll_failed,
-        )
+        # The axis last told to move is watched too, when it is not the one
+        # shown: that is how its coming to rest is seen
+        watched = self._moving_axis if self._moving_axis != axis else None
 
-    def _polled(self, result: Tuple[AxisName, AxisStatus]) -> None:
-        axis, status = result
-        if axis != self.current_axis or not self.is_connected:
-            return  # stale: axis switched or disconnected meanwhile
+        def read() -> Tuple[AxisName, AxisStatus, object]:
+            status = self._service.get_axis_status(axis)
+            other: object = None
+            if watched is not None:
+                # In its own try, and with one attempt: the watched axis going
+                # silent must not cost the selected axis its status, nor slow it
+                client = self._service.get_modbus_client()
+                try:
+                    if client is not None:
+                        with client.attempts(1):
+                            other = self._service.get_axis_status(watched)
+                except Exception as e:  # noqa: BLE001 - a silent axis is simply not seen
+                    other = e
+            return axis, status, other
+
+        self._runner.poll(read, on_done=self._polled, on_error=self._poll_failed)
+
+    def _polled(self, result: Tuple[AxisName, AxisStatus, object]) -> None:
+        axis, status, other = result
+        if not self.is_connected:
+            return  # disconnected meanwhile
+        # A Stop target that misses its reads stays the target: it may be
+        # travelling and answer the stop, or answer again in a moment
+        for seen in (status, other):
+            if isinstance(seen, AxisStatus):
+                self._note_rest(seen)
+        if axis != self.current_axis:
+            return  # stale: the axis was switched meanwhile
         if self._poll_failures:
             logger.info("Status reads recovered")
             self._poll_failures = 0
         self.status_updated.emit(status)
+
+    def _note_rest(self, status: AxisStatus) -> None:
+        """Release the Stop target once it has been seen at rest REST_POLLS times in a row"""
+        axis = self._moving_axis
+        if axis is None or status.axis != axis:
+            return
+        commanded = self._jog_axis == axis or (self._runner.busy and self._command_axis == axis)
+        # 606Ch is in whole rpm: under 1 rpm reads 0
+        one_rpm = abs(self._service.get_axis_config(axis).rpm_to_mm_s(1.0))
+        if commanded or abs(status.velocity_mm_s) >= one_rpm:
+            self._rest_polls = 0
+            return
+        self._rest_polls += 1
+        if self._rest_polls >= self.REST_POLLS:
+            self._moving_axis = None
 
     def _poll_failed(self, error: Exception) -> None:
         if not self.is_connected:
@@ -401,6 +501,30 @@ class DriveController(QObject):
         self._command_axis = self._service.current_axis
         return True
 
+    def _motion(
+        self,
+        axis: AxisName,
+        task: Callable[[], object],
+        failure: str,
+        on_done: Optional[Callable[[Any], None]] = None,
+    ) -> bool:
+        """
+        A command that moves an axis. The axis becomes the Stop target, and a
+        Stop pressed before the command thread has begun the task cancels it:
+        the library only sees a stop that arrives once its call has started.
+        """
+        stops = self._stops
+
+        def unless_stopped() -> object:
+            if self._stops != stops:
+                raise MotionInterruptedError("Motion stopped")
+            return task()
+
+        if not self._command(unless_stopped, failure, on_done=on_done):
+            return False
+        self._moving_axis, self._rest_polls = axis, 0
+        return True
+
     def _report(self, failure: str, error: Exception) -> None:
         if isinstance(error, MotionInterruptedError):
             self.notice.emit("info", str(error))  # stopped by the user
@@ -410,8 +534,11 @@ class DriveController(QObject):
 
     def shutdown(self, stop_motion: bool = True) -> None:
         """
-        Close down for exit: stop a running command, stop polling, disable all
-        axes (engaging brakes), disconnect.
+        Close down for exit: stop a running command, stop polling, halt the
+        axes and wait for them to come to rest, disable them (engaging
+        brakes), disconnect. An axis that was not seen at rest is left
+        enabled and halted: disabling it would take its holding torque away
+        while it may still be travelling.
         """
         if self._runner.busy and stop_motion:
             self.stop()
@@ -421,10 +548,22 @@ class DriveController(QObject):
         self._runner.wait_idle(3.0)
         self._runner.shutdown()
         if self._service.is_connected:
-            try:
-                self._service.disable_all()
-            except Exception as e:
-                logger.warning(f"Disabling motors on exit failed: {e}")
+            unsettled: List[AxisName] = []
+            if stop_motion:
+                # Halt first, and see every axis at rest: a jog is not a
+                # running command, and nothing above has stopped one. A drive
+                # must not be disabled while its axis is travelling.
+                first = self.active_axis()
+                axes = [first] + [a for a in self._service.connected_axes if a != first]
+                unsettled = stop_and_drain(self._service, axes, limit=self.DRAIN_LIMIT_S)
+            for axis in self._service.connected_axes:
+                if axis in unsettled:
+                    logger.warning(f"Axis {axis.value} was not seen at rest: left enabled")
+                    continue
+                try:
+                    self._service.disable(axis)
+                except Exception as e:
+                    logger.warning(f"Disabling axis {axis.value} on exit failed: {e}")
             try:
                 self._service.disconnect()
             except Exception as e:

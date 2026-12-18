@@ -6,8 +6,10 @@ Defines the various exceptions that can occur during serial communication.
 
 from typing import Optional
 
+from ..errors import ServoError
 
-class SerialCommError(Exception):
+
+class SerialCommError(ServoError):
     """Base exception class for serial communication"""
 
     def __init__(self, message: str, details: Optional[dict] = None):
@@ -83,6 +85,26 @@ class PortAccessError(SerialPortError):
             port_name: Serial port name
         """
         super().__init__(f"No permission to access serial port '{port_name}'", port_name)
+
+
+class PortDisconnectedError(SerialPortError):
+    """
+    The port was lost while in use (the USB adapter unplugged, say). The port
+    has been closed: nothing more can be sent, and no axis can be stopped.
+    """
+
+    def __init__(self, port_name: Optional[str], cause: Optional[str] = None):
+        """
+        Initialize
+
+        Args:
+            port_name: Serial port name
+            cause: What the operating system or pyserial reported
+        """
+        msg = f"Serial port '{port_name}' was lost and has been closed"
+        if cause:
+            msg += f": {cause}"
+        super().__init__(msg, port_name)
 
 
 class PortNotOpenError(SerialPortError):

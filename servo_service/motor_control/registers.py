@@ -467,8 +467,7 @@ class Registers:
 
     # ==================== Digital inputs/outputs ====================
 
-    # Digital inputs (60FDh)
-    # Per the NiMotion manual: 60FDh → Modbus 0x0447
+    # Digital inputs (60FDh) → Modbus 0x044C
     DIGITAL_INPUTS = RegisterDef(
         address=0x044C,
         name="DigitalInputs",
@@ -479,8 +478,7 @@ class Registers:
         object_subindex=0x00,
     )
 
-    # Digital outputs (60FEh)
-    # Per the NiMotion manual: 60FEh → Modbus 0x0449
+    # Digital outputs (60FEh) → Modbus 0x044E
     DIGITAL_OUTPUTS = RegisterDef(
         address=0x044E,
         name="DigitalOutputs",
@@ -578,8 +576,7 @@ class Registers:
         object_subindex=0x02,
     )
 
-    # Gear ratio - motor turns (6091h:01) - 32-bit
-    # Per the NiMotion manual: 6091h:01 → Modbus 0x040C
+    # Gear ratio - motor turns (6091h:01) - 32-bit → Modbus 0x040E
     GEAR_RATIO_NUM = RegisterDef(
         address=0x040E,
         name="GearRatioNum",
@@ -589,8 +586,7 @@ class Registers:
         object_subindex=0x01,
     )
 
-    # Gear ratio - shaft turns (6091h:02) - 32-bit
-    # Per the NiMotion manual: 6091h:02 → Modbus 0x040E
+    # Gear ratio - shaft turns (6091h:02) - 32-bit → Modbus 0x0410
     GEAR_RATIO_DEN = RegisterDef(
         address=0x0410,
         name="GearRatioDen",
@@ -600,10 +596,7 @@ class Registers:
         object_subindex=0x02,
     )
 
-    # Polarity (607Eh) - 16-bit
-    # Per the NiMotion manual: 607Eh → Modbus 0x03F3
-    # Bit7: position polarity (0=forward, 1=reverse)
-    # Bit6: velocity polarity (0=forward, 1=reverse)
+    # Position window (6067h) - 32-bit → Modbus 0x03CD
     POSITION_WINDOW = RegisterDef(
         address=0x03CD,
         name="PositionWindow",
@@ -613,6 +606,9 @@ class Registers:
         object_subindex=0x00,
     )
 
+    # Polarity (607Eh) - 16-bit → Modbus 0x03F3
+    # Bit7: position polarity (0=forward, 1=reverse)
+    # Bit6: velocity polarity (0=forward, 1=reverse)
     POLARITY = RegisterDef(
         address=0x03F3,
         name="Polarity",
@@ -801,6 +797,24 @@ class StatusWordBits:
     STATE_QUICK_STOP_ACTIVE = 0x0007
     STATE_FAULT_REACTION_ACTIVE = 0x000F
     STATE_FAULT = 0x0008
+
+
+class DIFunction(IntEnum):
+    """What a digital input does (2003h): the function numbers of manual B06"""
+
+    UNDEFINED = 0
+    MOTOR_ENABLE = 1  # NiMotion control mode only
+    ALARM_RESET = 2
+    POSITIVE_LIMIT = 14
+    NEGATIVE_LIMIT = 15
+    HOME_SWITCH = 31
+
+
+class DOFunction(IntEnum):
+    """What a digital output does (2004h)"""
+
+    GENERAL = 1  # switched over the bus
+    BRAKE = 5  # the drive releases the brake when enabled, engages it when disabled
 
 
 class OperationMode(IntEnum):

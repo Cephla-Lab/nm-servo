@@ -3,8 +3,7 @@ T5 Tilt Bring-up: readings and checks
 
 The parts of the tilt bring-up window that do not need Qt: what the drive
 reports (identity and live readings), the angle at the drive's own scaling,
-the read-back check after Apply, and the CSV log. Spec: AI-docs
-nm-servo/in-progress/2026-10-12-t5-tilt-axis-design.md, section 10.
+the read-back check after Apply, and the CSV log.
 """
 
 import csv
@@ -15,8 +14,8 @@ from dataclasses import dataclass
 from typing import IO, Dict, List, Optional, Sequence, Tuple
 
 from servo_service import AxisConfig, AxisName, DriveState, Motor
-from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control import Registers, decode_status_word
+from servo_service.rigs import TILTER_AXES
 
 from .i18n import tr
 from .register_catalog import BY_NAME, expected_values
@@ -33,7 +32,7 @@ class ApplyRefused(Exception):
 
 def tilt_config(address: int = T5_ADDRESS, open_limits: bool = False) -> AxisConfig:
     """The T5 configuration at an address; open_limits replaces the drive limits by ±inf"""
-    config = dataclasses.replace(DEFAULT_AXIS_CONFIGS[T5], slave_id=address)
+    config = dataclasses.replace(TILTER_AXES[T5], slave_id=address)
     if open_limits:
         config = dataclasses.replace(config, drive_limit_min=-math.inf, drive_limit_max=math.inf)
     return config

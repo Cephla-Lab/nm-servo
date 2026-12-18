@@ -14,6 +14,7 @@ from servo_service.high_level_api.axis_config import (
     get_all_axis_configs,
     get_axis_config,
 )
+from servo_service.rigs import TILTER_AXES
 
 
 class TestAxisName:
@@ -52,6 +53,7 @@ class TestAxisConfig:
             repeat_accuracy=0.005,
             max_payload_horizontal=10.0,
             max_payload_vertical=5.0,
+            encoder_resolution=10000,
         )
 
         assert config.stroke == 100.0
@@ -120,9 +122,10 @@ class TestAxisConfig:
         config = dataclasses.replace(get_axis_config(AxisName.Z3), driver_polarity=0x00)
         assert config.ball_screw_lead == 10.0
         assert config.rpm_to_mm_s(120) == 20.0
-        config.driver_polarity = 0x80
+        config = dataclasses.replace(config, driver_polarity=0x80)
         assert config.rpm_to_mm_s(-120) == 20.0
-        config.driver_polarity = 0xC0  # velocity polarity too: not measured, left as read
+        # velocity polarity too: not measured, left as read
+        config = dataclasses.replace(config, driver_polarity=0xC0)
         assert config.rpm_to_mm_s(120) == 20.0
 
     def test_position_validation(self) -> None:
@@ -141,6 +144,7 @@ class TestAxisConfig:
             repeat_accuracy=0.005,
             max_payload_horizontal=10.0,
             max_payload_vertical=5.0,
+            encoder_resolution=10000,
         )
 
         assert config.is_position_valid(10.0) is True
@@ -154,9 +158,9 @@ class TestDefaultConfigs:
     """Test default configurations"""
 
     def test_all_axes_configured(self) -> None:
-        """Test that all axes have a configuration"""
+        """Every axis has a configuration in one of the tables"""
         for axis in AxisName:
-            assert axis in DEFAULT_AXIS_CONFIGS
+            assert axis in DEFAULT_AXIS_CONFIGS or axis in TILTER_AXES
 
     def test_get_axis_config(self) -> None:
         """Test getting an axis configuration"""
@@ -170,8 +174,8 @@ class TestDefaultConfigs:
         """Test getting all configurations"""
         configs = get_all_axis_configs()
 
-        assert len(configs) == 5
-        assert AxisName.T5 in configs
+        assert len(configs) == 4
+        assert AxisName.T5 not in configs  # provisional: in rigs.TILTER_AXES only
         assert AxisName.X1 in configs
         assert AxisName.Z4 in configs
         assert AxisName.Y2 in configs
@@ -228,14 +232,14 @@ class TestDefaultConfigs:
 class TestT5:
     """The plate tilter's tilt motor (STM2851 stepper), spec section 5"""
 
-    config = DEFAULT_AXIS_CONFIGS[AxisName.T5]
+    config = TILTER_AXES[AxisName.T5]
 
     def test_degrees(self) -> None:
         assert self.config.unit == "°"
         assert self.config.ball_screw_lead == 360.0
         assert self.config.pulses_to_mm(131072) == pytest.approx(360.0)
         assert self.config.mm_to_pulses(1.0) == 364
-        assert self.config.velocity_mm_to_pulses(20.0) == 7281
+        assert self.config.velocity_mm_to_pulses(20.0) == 7282  # 7281.8, rounded
         assert self.config.rpm_to_mm_s(10.0) == pytest.approx(60.0)  # polarity 0x00
 
     def test_address_stroke_and_inputs(self) -> None:
@@ -253,7 +257,7 @@ class TestT5:
         assert (c.drive_limit_min, c.drive_limit_max) == (-82.0, 7.0)
         assert c.max_acceleration == 1000.0  # 60C5h / 60C6h, read back on connect
         assert c.limit_to_counts(-82.0) == -29855
-        assert c.limit_to_counts(7.0) == 2548
+        assert c.limit_to_counts(7.0) == 2549  # 2548.6, rounded
         assert c.limit_to_counts(math.inf) == 2**31 - 1
         assert c.limit_to_counts(-math.inf) == -(2**31)
         assert c.limit_to_counts(1e12) == 2**31 - 1
