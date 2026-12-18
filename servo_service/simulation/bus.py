@@ -74,10 +74,6 @@ class SimulatedBus:
             drive.advance(self.now())
             return drive
 
-    @property
-    def slave_ids(self) -> list:
-        return sorted(self._drives)
-
     def inject_fault(self, slave_id: int, code: int) -> None:
         with self._lock:
             self.drive(slave_id).inject_fault(code)

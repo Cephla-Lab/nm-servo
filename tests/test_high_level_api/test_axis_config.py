@@ -11,7 +11,6 @@ from servo_service.high_level_api.axis_config import (
     DEFAULT_AXIS_CONFIGS,
     AxisConfig,
     AxisName,
-    get_all_axis_configs,
     get_axis_config,
 )
 from servo_service.rigs import TILTER_AXES
@@ -169,17 +168,6 @@ class TestDefaultConfigs:
         assert config.name == AxisName.Z3
         assert config.slave_id == 3
         assert config.has_brake is False
-
-    def test_get_all_axis_configs(self) -> None:
-        """Test getting all configurations"""
-        configs = get_all_axis_configs()
-
-        assert len(configs) == 4
-        assert AxisName.T5 not in configs  # provisional: in rigs.TILTER_AXES only
-        assert AxisName.X1 in configs
-        assert AxisName.Z4 in configs
-        assert AxisName.Y2 in configs
-        assert AxisName.Z3 in configs
 
     def test_z4_axis_config(self) -> None:
         """Test Z4 axis configuration (values the ISS instrument depends on)"""

@@ -378,13 +378,3 @@ def get_axis_config(axis: AxisName) -> AxisConfig:
     if axis in TILTER_AXES:
         return TILTER_AXES[axis]
     raise ServoValueError(f"No table has an axis named {axis}")
-
-
-def get_all_axis_configs() -> Dict[AxisName, AxisConfig]:
-    """
-    Get all axis configurations
-
-    Returns:
-        dictionary of axis configurations
-    """
-    return DEFAULT_AXIS_CONFIGS.copy()

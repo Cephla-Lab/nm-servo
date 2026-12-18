@@ -24,12 +24,6 @@ class TestFunctionCode:
         assert FunctionCode.READ_INPUT_REGISTERS.is_read is True
         assert FunctionCode.WRITE_SINGLE_REGISTER.is_read is False
 
-    def test_write_functions(self) -> None:
-        """Test write function codes"""
-        assert FunctionCode.WRITE_SINGLE_REGISTER.is_write is True
-        assert FunctionCode.WRITE_MULTIPLE_REGISTERS.is_write is True
-        assert FunctionCode.READ_HOLDING_REGISTERS.is_write is False
-
 
 class TestModbusRequest:
     """Test ModbusRequest"""

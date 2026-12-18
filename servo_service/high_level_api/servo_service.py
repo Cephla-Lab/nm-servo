@@ -818,15 +818,6 @@ class ServoService:
             operation_mode=status.operation_mode or 0,
         )
 
-    def get_all_axis_status(self) -> Dict[AxisName, AxisStatus]:
-        """
-        Get the status of all axes
-
-        Returns:
-            dictionary of axis statuses
-        """
-        return {axis: self.get_axis_status(axis) for axis in self._axis_configs.keys()}
-
     def get_position(self, axis: Optional[AxisName] = None) -> float:
         """
         Get the current position (mm)
@@ -1075,33 +1066,6 @@ class ServoService:
             do_number=config.brake_do_number, logic_high_release=(config.brake_do_logic == 1)
         )
         logger.info(f"Axis {axis.value} brake engaged")
-
-    def is_brake_released(self, axis: Optional[AxisName] = None) -> bool:
-        """
-        Check whether the brake is released
-
-        Args:
-            axis: axis name
-
-        Returns:
-            True=released, False=engaged
-        """
-        if axis is None:
-            axis = self._current_axis
-
-        config = self.get_axis_config(axis)
-        if not config.has_brake:
-            return True  # no brake is treated as released
-
-        motor = self.get_motor(axis)
-        do_state = motor.read_do_physical_state()
-        do_bit = (do_state >> (config.brake_do_number - 1)) & 1
-
-        # Determine based on logic
-        if config.brake_do_logic == 1:
-            return do_bit == 1  # release on high level
-        else:
-            return do_bit == 0  # release on low level
 
     def wait_for_brake_release(
         self, axis: Optional[AxisName] = None, delay_ms: Optional[int] = None

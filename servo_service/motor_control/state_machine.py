@@ -36,70 +36,6 @@ class DriveCommand(Enum):
     FAULT_RESET = "Fault reset"
 
 
-# State transition table: (current state, command) -> (target state, control word)
-# Based on the CiA402 state machine diagram
-STATE_TRANSITIONS = {
-    # From Switch on disabled
-    (DriveState.SWITCH_ON_DISABLED, DriveCommand.SHUTDOWN): (
-        DriveState.READY_TO_SWITCH_ON,
-        ControlWordBits.CMD_SHUTDOWN,
-    ),
-    # From Ready to switch on
-    (DriveState.READY_TO_SWITCH_ON, DriveCommand.SWITCH_ON): (
-        DriveState.SWITCHED_ON,
-        ControlWordBits.CMD_SWITCH_ON,
-    ),
-    (DriveState.READY_TO_SWITCH_ON, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    # From Switched on
-    (DriveState.SWITCHED_ON, DriveCommand.ENABLE_OPERATION): (
-        DriveState.OPERATION_ENABLED,
-        ControlWordBits.CMD_ENABLE_OPERATION,
-    ),
-    (DriveState.SWITCHED_ON, DriveCommand.SHUTDOWN): (
-        DriveState.READY_TO_SWITCH_ON,
-        ControlWordBits.CMD_SHUTDOWN,
-    ),
-    (DriveState.SWITCHED_ON, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    # From Operation enabled
-    (DriveState.OPERATION_ENABLED, DriveCommand.DISABLE_OPERATION): (
-        DriveState.SWITCHED_ON,
-        ControlWordBits.CMD_DISABLE_OPERATION,
-    ),
-    (DriveState.OPERATION_ENABLED, DriveCommand.SHUTDOWN): (
-        DriveState.READY_TO_SWITCH_ON,
-        ControlWordBits.CMD_SHUTDOWN,
-    ),
-    (DriveState.OPERATION_ENABLED, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    (DriveState.OPERATION_ENABLED, DriveCommand.QUICK_STOP): (
-        DriveState.QUICK_STOP_ACTIVE,
-        ControlWordBits.CMD_QUICK_STOP,
-    ),
-    # From Quick stop active
-    (DriveState.QUICK_STOP_ACTIVE, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    (DriveState.QUICK_STOP_ACTIVE, DriveCommand.ENABLE_OPERATION): (
-        DriveState.OPERATION_ENABLED,
-        ControlWordBits.CMD_ENABLE_OPERATION,
-    ),
-    # From Fault
-    (DriveState.FAULT, DriveCommand.FAULT_RESET): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.FAULT_RESET,
-    ),
-}
-
-
 def decode_status_word(status_word: int) -> DriveState:
     """
     Decode the drive state from the status word
@@ -174,28 +110,6 @@ def decode_status_word(status_word: int) -> DriveState:
         return DriveState.NOT_READY_TO_SWITCH_ON
 
     return DriveState.UNKNOWN
-
-
-def get_command_control_word(command: DriveCommand) -> int:
-    """
-    Get the control word corresponding to a command
-
-    Args:
-        command: Drive command
-
-    Returns:
-        Control word value
-    """
-    command_map = {
-        DriveCommand.SHUTDOWN: ControlWordBits.CMD_SHUTDOWN,
-        DriveCommand.SWITCH_ON: ControlWordBits.CMD_SWITCH_ON,
-        DriveCommand.ENABLE_OPERATION: ControlWordBits.CMD_ENABLE_OPERATION,
-        DriveCommand.DISABLE_OPERATION: ControlWordBits.CMD_DISABLE_OPERATION,
-        DriveCommand.DISABLE_VOLTAGE: ControlWordBits.CMD_DISABLE_VOLTAGE,
-        DriveCommand.QUICK_STOP: ControlWordBits.CMD_QUICK_STOP,
-        DriveCommand.FAULT_RESET: ControlWordBits.FAULT_RESET,
-    }
-    return command_map.get(command, 0)
 
 
 def get_transition_path(
@@ -391,18 +305,6 @@ class StateMachine:
         self._status_word = status_word
         self._current_state = decode_status_word(status_word)
         return self._current_state
-
-    def get_path_to(self, target_state: DriveState) -> List[Tuple[DriveCommand, int]]:
-        """
-        Get the transition path to the target state
-
-        Args:
-            target_state: Target state
-
-        Returns:
-            The transition path
-        """
-        return get_transition_path(self._current_state, target_state)
 
     @property
     def is_target_reached(self) -> bool:

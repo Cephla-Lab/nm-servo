@@ -76,26 +76,6 @@ class ModbusExceptionResponse(ModbusError):
         self.exception_code = exception_code
         self.exception_name = exception_name
 
-    @property
-    def is_illegal_function(self) -> bool:
-        """Whether this is an illegal function code exception"""
-        return self.exception_code == 0x01
-
-    @property
-    def is_illegal_address(self) -> bool:
-        """Whether this is an illegal address exception"""
-        return self.exception_code == 0x02
-
-    @property
-    def is_illegal_value(self) -> bool:
-        """Whether this is an illegal data value exception"""
-        return self.exception_code == 0x03
-
-    @property
-    def is_device_failure(self) -> bool:
-        """Whether this is a device failure"""
-        return self.exception_code == 0x04
-
 
 class CRCError(ModbusError):
     """CRC checksum error"""
@@ -260,22 +240,6 @@ class NoResponseError(ModbusError):
             message += f" (retried {retries} times)"
         super().__init__(message, slave_id)
         self.retries = retries
-
-
-class BroadcastError(ModbusError):
-    """Broadcast error
-
-    A broadcast request should not expect a response.
-    """
-
-    def __init__(self, message: str = "Broadcast request has no response"):
-        """
-        Initialize
-
-        Args:
-            message: Error message
-        """
-        super().__init__(message, slave_id=0)
 
 
 # The name this class had. It shadowed the builtin TimeoutError in every module

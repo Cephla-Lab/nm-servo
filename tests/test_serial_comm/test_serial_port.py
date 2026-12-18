@@ -9,7 +9,6 @@ import serial
 
 from servo_service.serial_comm.exceptions import (
     PortAccessError,
-    PortConfigError,
     PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
@@ -218,22 +217,6 @@ class TestSerialPortRead:
         with pytest.raises(PortNotOpenError):
             port.read(1)
 
-    def test_read_all_success(self) -> None:
-        """Test reading all data"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_instance.in_waiting = 5
-            mock_instance.read.return_value = b"\x01\x02\x03\x04\x05"
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            result = port.read_all()
-
-            assert result == b"\x01\x02\x03\x04\x05"
-
     def test_read_until_success(self) -> None:
         """Test reading until the length is reached"""
         port = SerialPort(port="/dev/ttyUSB0")
@@ -303,30 +286,6 @@ class TestSerialPortFlush:
 
 class TestSerialPortConfig:
     """Test serial port configuration"""
-
-    def test_set_baudrate_valid(self) -> None:
-        """Test setting a valid baud rate"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            port.set_baudrate(9600)
-
-            assert port.baudrate == 9600
-            assert mock_instance.baudrate == 9600
-
-    def test_set_baudrate_invalid(self) -> None:
-        """Test setting an invalid baud rate"""
-        port = SerialPort()
-
-        with pytest.raises(PortConfigError) as exc_info:
-            port.set_baudrate(999999)
-
-        assert exc_info.value.parameter == "baudrate"
 
     def test_configure(self) -> None:
         """Test configuring multiple parameters"""

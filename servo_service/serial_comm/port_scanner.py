@@ -4,7 +4,6 @@ Serial port scanning module
 Provides discovery of serial devices and retrieval of their information.
 """
 
-import sys
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -141,97 +140,3 @@ class PortScanner:
             Updated list of PortInfo
         """
         return self.scan_ports()
-
-    def is_port_available(self, port_name: str) -> bool:
-        """
-        Check whether the specified serial port is available
-
-        Args:
-            port_name: Serial port name
-
-        Returns:
-            Whether it is available
-        """
-        ports = self.scan_ports()
-        return any(p.device == port_name for p in ports)
-
-    def find_port(self, port_name: str) -> Optional[PortInfo]:
-        """
-        Find the specified serial port
-
-        Args:
-            port_name: Serial port name
-
-        Returns:
-            PortInfo or None
-        """
-        ports = self.scan_ports()
-        for port in ports:
-            if port.device == port_name:
-                return port
-        return None
-
-    def find_rs485_adapters(self) -> List[PortInfo]:
-        """
-        Find possible RS-485 adapters
-
-        Returns:
-            List of PortInfo that may be RS-485 adapters
-        """
-        ports = self.scan_ports()
-        adapters: List[PortInfo] = []
-
-        for port in ports:
-            if port.is_usb:
-                for vid, pid in self.KNOWN_RS485_ADAPTERS:
-                    if port.vid == vid and port.pid == pid:
-                        adapters.append(port)
-                        break
-
-        return adapters
-
-    def find_by_vid_pid(self, vid: int, pid: int) -> List[PortInfo]:
-        """
-        Find serial ports by VID:PID
-
-        Args:
-            vid: Vendor ID
-            pid: Product ID
-
-        Returns:
-            List of matching PortInfo
-        """
-        ports = self.scan_ports()
-        return [p for p in ports if p.vid == vid and p.pid == pid]
-
-    def find_by_serial_number(self, serial_number: str) -> Optional[PortInfo]:
-        """
-        Find a serial port by serial number
-
-        Args:
-            serial_number: Device serial number
-
-        Returns:
-            Matching PortInfo or None
-        """
-        ports = self.scan_ports()
-        for port in ports:
-            if port.serial_number == serial_number:
-                return port
-        return None
-
-    @staticmethod
-    def get_platform_port_prefix() -> str:
-        """
-        Get the serial port prefix for the current platform
-
-        Returns:
-            Serial port prefix (e.g. '/dev/ttyUSB' or 'COM')
-        """
-        if sys.platform.startswith("linux"):
-            return "/dev/ttyUSB"
-        elif sys.platform == "darwin":
-            return "/dev/cu."
-        elif sys.platform == "win32":
-            return "COM"
-        return ""

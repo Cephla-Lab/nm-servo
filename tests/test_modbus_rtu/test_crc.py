@@ -2,15 +2,7 @@
 CRC-16 module tests
 """
 
-import pytest
-
-from servo_service.modbus_rtu.crc import (
-    append_crc,
-    calculate_crc,
-    calculate_crc_bytes,
-    extract_crc,
-    verify_crc,
-)
+from servo_service.modbus_rtu.crc import append_crc, calculate_crc, calculate_crc_bytes, verify_crc
 
 
 class TestCalculateCRC:
@@ -98,24 +90,4 @@ class TestAppendCRC:
         frame = append_crc(original)
 
         assert verify_crc(frame) is True
-        payload, crc = extract_crc(frame)
-        assert payload == original
-
-
-class TestExtractCRC:
-    """Test extracting CRC"""
-
-    def test_extract(self) -> None:
-        """Test extraction"""
-        data = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
-        frame = append_crc(data)
-
-        payload, crc = extract_crc(frame)
-
-        assert payload == data
-        assert crc == calculate_crc(data)
-
-    def test_too_short(self) -> None:
-        """Test data that is too short"""
-        with pytest.raises(ValueError):
-            extract_crc(bytes([0x01, 0x02]))
+        assert frame[:-2] == original

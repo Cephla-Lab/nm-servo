@@ -5,9 +5,8 @@ Modbus RTU communication: frame building, CRC checking, and the client.
 """
 
 from .client import ModbusClient
-from .crc import append_crc, calculate_crc, calculate_crc_bytes, extract_crc, verify_crc
+from .crc import append_crc, calculate_crc, calculate_crc_bytes, verify_crc
 from .exceptions import (
-    BroadcastError,
     CRCError,
     FrameError,
     FunctionCodeMismatchError,
@@ -25,7 +24,6 @@ from .frame import (
     ModbusRequest,
     ModbusResponse,
     calculate_response_length,
-    parse_write_response,
 )
 
 __all__ = [
@@ -36,14 +34,12 @@ __all__ = [
     "calculate_crc_bytes",
     "verify_crc",
     "append_crc",
-    "extract_crc",
     # Frame
     "FunctionCode",
     "ModbusRequest",
     "ModbusResponse",
     "FrameBuilder",
     "calculate_response_length",
-    "parse_write_response",
     # Exceptions
     "ModbusError",
     "ModbusExceptionResponse",
@@ -54,5 +50,4 @@ __all__ = [
     "FunctionCodeMismatchError",
     "ModbusTimeoutError",
     "NoResponseError",
-    "BroadcastError",
 ]

@@ -120,8 +120,6 @@ class Motor:
     Provides motor state control, motion control, and related functionality.
     """
 
-    # Every other wait is a field of Timing (servo_service/timing.py)
-    DEFAULT_STATE_TIMEOUT = Timing.state_timeout  # State transition timeout (seconds)
     DEFAULT_MOTION_TIMEOUT = 30.0  # Homing timeout when home() is given none (seconds)
 
     def __init__(
@@ -1355,17 +1353,6 @@ class Motor:
 
     # ==================== Velocity control ====================
 
-    def set_target_velocity(self, velocity: int) -> None:
-        """
-        Set the target velocity
-
-        Args:
-            velocity: Target velocity
-        """
-        self._client.write_register_32bit(
-            self._slave_id, Registers.TARGET_VELOCITY.address, velocity, signed=True
-        )
-
     def stop(self, wait: bool = True, timeout: Optional[float] = None) -> None:
         """
         Stop the current move with Halt (bit 8)
@@ -1859,15 +1846,6 @@ class Motor:
             Digital input state (32-bit)
         """
         return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_INPUTS.address)
-
-    def read_digital_outputs(self) -> int:
-        """
-        Read the digital output state
-
-        Returns:
-            Digital output state (32-bit)
-        """
-        return self._client.read_register_32bit(self._slave_id, Registers.DIGITAL_OUTPUTS.address)
 
     def read_di_physical_state(self) -> int:
         """

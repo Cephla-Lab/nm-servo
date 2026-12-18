@@ -173,14 +173,6 @@ class TestStateMachine:
         assert sm.is_target_reached is True
         assert sm.is_fault is False
 
-    def test_get_path_to(self) -> None:
-        """Test getting transition path"""
-        sm = StateMachine()
-        sm.update(0x0040)  # Switch on disabled
-
-        path = sm.get_path_to(DriveState.OPERATION_ENABLED)
-        assert len(path) == 3
-
     def test_flags(self) -> None:
         """Test flags"""
         sm = StateMachine()

@@ -180,7 +180,7 @@ both: `servo_service.__version__`.
   reply and the retries stay `ServoService(timeout=..., retries=...)`.
 - `Motor`'s class constants for these waits (`SET_POINT_TIMEOUT`,
   `HOMING_SETTLE_TIME`, `DEFAULT_POLL_INTERVAL` and the others) are gone;
-  `DEFAULT_STATE_TIMEOUT` and `DEFAULT_MOTION_TIMEOUT` remain.
+  `DEFAULT_MOTION_TIMEOUT` remains.
 
 ### Homing order
 

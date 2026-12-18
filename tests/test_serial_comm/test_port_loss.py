@@ -38,14 +38,14 @@ def fake_serial(**attributes):
     return fake
 
 
-@pytest.mark.parametrize("read", ["read", "read_all", "read_until"])
+@pytest.mark.parametrize("read", ["read", "read_until"])
 def test_a_read_error_closes_the_port_and_raises(read):
     fake = fake_serial(in_waiting=4)
     fake.read.side_effect = GONE
     port = open_port(fake)
 
     with pytest.raises(PortDisconnectedError) as failure:
-        getattr(port, read)(4) if read != "read_all" else port.read_all()
+        getattr(port, read)(4)
 
     assert "/dev/ttyUSB7" in str(failure.value) and "returned no data" in str(failure.value)
     assert isinstance(failure.value, SerialPortError) and isinstance(failure.value, ServoError)

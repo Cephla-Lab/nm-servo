@@ -7,7 +7,7 @@ Provides functionality for building, parsing, and validating Modbus RTU frames.
 import struct
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import List, Tuple
+from typing import List
 
 from ..errors import ServoValueError
 from .crc import append_crc, calculate_crc, verify_crc
@@ -34,16 +34,6 @@ class FunctionCode(IntEnum):
             FunctionCode.READ_DISCRETE_INPUTS,
             FunctionCode.READ_HOLDING_REGISTERS,
             FunctionCode.READ_INPUT_REGISTERS,
-        )
-
-    @property
-    def is_write(self) -> bool:
-        """Whether this is a write function code"""
-        return self in (
-            FunctionCode.WRITE_SINGLE_COIL,
-            FunctionCode.WRITE_SINGLE_REGISTER,
-            FunctionCode.WRITE_MULTIPLE_COILS,
-            FunctionCode.WRITE_MULTIPLE_REGISTERS,
         )
 
 
@@ -366,28 +356,3 @@ def calculate_response_length(function_code: int, quantity: int = 0) -> int:
     else:
         # Default minimum response length
         return 5
-
-
-def parse_write_response(response: ModbusResponse) -> Tuple[int, int]:
-    """
-    Parse a write response
-
-    Args:
-        response: ModbusResponse instance
-
-    Returns:
-        (address, value or quantity)
-
-    Raises:
-        FrameError: Data format error
-    """
-    if len(response.data) < 4:
-        raise FrameError(
-            f"Write response data too short: need 4 bytes, got {len(response.data)}",
-            raw_data=response.data,
-        )
-
-    address = (response.data[0] << 8) | response.data[1]
-    value = (response.data[2] << 8) | response.data[3]
-
-    return address, value

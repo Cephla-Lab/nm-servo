@@ -15,7 +15,6 @@ from serial import SerialException, SerialTimeoutException
 
 from .exceptions import (
     PortAccessError,
-    PortConfigError,
     PortDisconnectedError,
     PortNotFoundError,
     PortNotOpenError,
@@ -248,33 +247,6 @@ class SerialPort:
             except Exception as e:
                 raise self._lost(e) from e
 
-    def read_all(self) -> bytes:
-        """
-        Read all available data
-
-        Returns:
-            Data read
-
-        Raises:
-            PortNotOpenError: Serial port not open
-        """
-        with self._lock:
-            if not self.is_open:
-                raise PortNotOpenError(self._port_name)
-
-            try:
-                # Wait a short moment for data to arrive
-                time.sleep(0.01)
-                in_waiting = self._serial.in_waiting  # type: ignore
-                if in_waiting > 0:
-                    data = self._serial.read(in_waiting)  # type: ignore
-                    logger.debug(f"Read all {len(data)} bytes: {data.hex()}")
-                    return data
-                return b""
-
-            except Exception as e:
-                raise self._lost(e) from e
-
     def read_until(
         self,
         expected_length: int,
@@ -398,30 +370,6 @@ class SerialPort:
                 except Exception as e:
                     raise self._lost(e) from e
             return 0
-
-    def set_baudrate(self, baudrate: int) -> None:
-        """
-        Set the baud rate
-
-        Args:
-            baudrate: Baud rate
-
-        Raises:
-            PortConfigError: Configuration failed
-        """
-        valid_baudrates = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
-        if baudrate not in valid_baudrates:
-            raise PortConfigError(
-                f"Unsupported baud rate: {baudrate}",
-                parameter="baudrate",
-                value=str(baudrate),
-            )
-
-        self._baudrate = baudrate
-        with self._lock:
-            if self._serial is not None and self._serial.is_open:
-                self._serial.baudrate = baudrate
-                logger.info(f"Baud rate set to {baudrate}")
 
     def configure(
         self,
