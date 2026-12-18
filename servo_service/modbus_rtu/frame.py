@@ -26,16 +26,6 @@ class FunctionCode(IntEnum):
     WRITE_MULTIPLE_COILS = 0x0F
     WRITE_MULTIPLE_REGISTERS = 0x10
 
-    @property
-    def is_read(self) -> bool:
-        """Whether this is a read function code"""
-        return self in (
-            FunctionCode.READ_COILS,
-            FunctionCode.READ_DISCRETE_INPUTS,
-            FunctionCode.READ_HOLDING_REGISTERS,
-            FunctionCode.READ_INPUT_REGISTERS,
-        )
-
 
 @dataclass
 class ModbusRequest:

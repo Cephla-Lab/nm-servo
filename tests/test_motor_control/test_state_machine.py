@@ -8,12 +8,9 @@ from servo_service.motor_control.state_machine import (
     DriveState,
     StateMachine,
     decode_status_word,
-    decode_status_word_flags,
     get_transition_path,
     is_fault,
-    is_operation_enabled,
     is_target_reached,
-    is_warning,
 )
 
 
@@ -57,35 +54,6 @@ class TestDecodeStatusWord:
         assert state == DriveState.QUICK_STOP_ACTIVE
 
 
-class TestDecodeStatusWordFlags:
-    """Test status word flag decoding"""
-
-    def test_all_flags(self) -> None:
-        """Test all flags"""
-        # Set multiple flags
-        status_word = (
-            StatusWordBits.READY_TO_SWITCH_ON
-            | StatusWordBits.SWITCHED_ON
-            | StatusWordBits.OPERATION_ENABLED
-            | StatusWordBits.TARGET_REACHED
-        )
-
-        flags = decode_status_word_flags(status_word)
-
-        assert flags["ready_to_switch_on"] is True
-        assert flags["switched_on"] is True
-        assert flags["operation_enabled"] is True
-        assert flags["target_reached"] is True
-        assert flags["fault"] is False
-        assert flags["warning"] is False
-
-    def test_fault_flag(self) -> None:
-        """Test fault flag"""
-        status_word = StatusWordBits.FAULT
-        flags = decode_status_word_flags(status_word)
-        assert flags["fault"] is True
-
-
 class TestStatusHelpers:
     """Test status helper functions"""
 
@@ -98,16 +66,6 @@ class TestStatusHelpers:
         """Test fault detection"""
         assert is_fault(StatusWordBits.FAULT) is True
         assert is_fault(0x0000) is False
-
-    def test_is_warning(self) -> None:
-        """Test warning detection"""
-        assert is_warning(StatusWordBits.WARNING) is True
-        assert is_warning(0x0000) is False
-
-    def test_is_operation_enabled(self) -> None:
-        """Test operation enable detection"""
-        assert is_operation_enabled(StatusWordBits.OPERATION_ENABLED) is True
-        assert is_operation_enabled(0x0000) is False
 
 
 class TestGetTransitionPath:
@@ -151,7 +109,6 @@ class TestStateMachine:
         """Test initial state"""
         sm = StateMachine()
         assert sm.current_state == DriveState.UNKNOWN
-        assert sm.status_word == 0
 
     def test_update(self) -> None:
         """Test state update"""
@@ -162,22 +119,3 @@ class TestStateMachine:
 
         assert state == DriveState.OPERATION_ENABLED
         assert sm.current_state == DriveState.OPERATION_ENABLED
-        assert sm.status_word == 0x0027
-
-    def test_properties(self) -> None:
-        """Test properties"""
-        sm = StateMachine()
-        sm.update(0x0027 | StatusWordBits.TARGET_REACHED)
-
-        assert sm.is_operation_enabled is True
-        assert sm.is_target_reached is True
-        assert sm.is_fault is False
-
-    def test_flags(self) -> None:
-        """Test flags"""
-        sm = StateMachine()
-        sm.update(StatusWordBits.OPERATION_ENABLED | StatusWordBits.TARGET_REACHED)
-
-        flags = sm.flags
-        assert flags["operation_enabled"] is True
-        assert flags["target_reached"] is True

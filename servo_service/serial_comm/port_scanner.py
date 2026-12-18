@@ -68,11 +68,6 @@ class PortInfo:
             return f"{self.device} - {self.description}"
         return self.device
 
-    @property
-    def is_usb(self) -> bool:
-        """Whether this is a USB serial device"""
-        return self.vid is not None and self.pid is not None
-
     def __str__(self) -> str:
         return self.display_name
 
@@ -83,16 +78,6 @@ class PortScanner:
 
     Used to discover available serial devices on the system.
     """
-
-    # Common USB-RS485 adapter VID:PID pairs
-    KNOWN_RS485_ADAPTERS = [
-        (0x0403, 0x6001),  # FTDI FT232
-        (0x0403, 0x6015),  # FTDI FT231X
-        (0x067B, 0x2303),  # Prolific PL2303
-        (0x10C4, 0xEA60),  # Silicon Labs CP210x
-        (0x1A86, 0x7523),  # QinHeng CH340
-        (0x1A86, 0x55D4),  # QinHeng CH9102
-    ]
 
     def __init__(self) -> None:
         """Initialize the serial port scanner"""
@@ -131,12 +116,3 @@ class PortScanner:
         if not self._cached_ports:
             return self.scan_ports()
         return self._cached_ports
-
-    def refresh(self) -> List[PortInfo]:
-        """
-        Refresh the list of serial ports
-
-        Returns:
-            Updated list of PortInfo
-        """
-        return self.scan_ports()

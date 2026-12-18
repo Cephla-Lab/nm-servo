@@ -38,26 +38,6 @@ class TestPortInfo:
         )
         assert info.display_name == "/dev/ttyUSB0"
 
-    def test_is_usb_true(self) -> None:
-        """Test USB device recognition"""
-        info = PortInfo(
-            device="/dev/ttyUSB0",
-            description="",
-            hwid="",
-            vid=0x0403,
-            pid=0x6001,
-        )
-        assert info.is_usb is True
-
-    def test_is_usb_false(self) -> None:
-        """Test non-USB device"""
-        info = PortInfo(
-            device="/dev/ttyS0",
-            description="",
-            hwid="",
-        )
-        assert info.is_usb is False
-
     def test_str(self) -> None:
         """Test string representation"""
         info = PortInfo(
@@ -133,35 +113,3 @@ class TestPortScanner:
             assert len(ports) == 2
             assert ports[0].device == "/dev/ttyUSB0"
             assert ports[1].device == "/dev/ttyUSB1"
-
-    def test_get_available_ports_caching(self) -> None:
-        """Test caching behavior"""
-        scanner = PortScanner()
-
-        mock_port = MagicMock()
-        mock_port.device = "/dev/ttyUSB0"
-        mock_port.description = ""
-        mock_port.hwid = ""
-        mock_port.manufacturer = None
-        mock_port.product = None
-        mock_port.serial_number = None
-        mock_port.vid = None
-        mock_port.pid = None
-
-        with patch(
-            "serial.tools.list_ports.comports",
-            return_value=[mock_port],
-        ) as mock_comports:
-            # First call
-            ports1 = scanner.get_available_ports()
-            assert len(ports1) == 1
-            assert mock_comports.call_count == 1
-
-            # Second call should use the cache
-            ports2 = scanner.get_available_ports()
-            assert len(ports2) == 1
-            assert mock_comports.call_count == 1
-
-            # refresh should rescan
-            scanner.refresh()
-            assert mock_comports.call_count == 2

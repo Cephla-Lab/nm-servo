@@ -15,16 +15,6 @@ from servo_service.modbus_rtu.frame import (
 )
 
 
-class TestFunctionCode:
-    """Test function code enum"""
-
-    def test_read_functions(self) -> None:
-        """Test read function codes"""
-        assert FunctionCode.READ_HOLDING_REGISTERS.is_read is True
-        assert FunctionCode.READ_INPUT_REGISTERS.is_read is True
-        assert FunctionCode.WRITE_SINGLE_REGISTER.is_read is False
-
-
 class TestModbusRequest:
     """Test ModbusRequest"""
 

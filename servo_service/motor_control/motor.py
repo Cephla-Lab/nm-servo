@@ -2113,15 +2113,6 @@ class Motor:
         self._client.write_register(self._slave_id, Registers.DO_CONTROL.address, new_value)
         logger.debug(f"Set DO{do_number} = {state}")
 
-    def read_do_physical_state(self) -> int:
-        """
-        Read the DO physical state
-
-        Returns:
-            DO state (bit0=DO1)
-        """
-        return self._client.read_register(self._slave_id, Registers.DO_PHYSICAL_STATE.address)
-
     def release_brake(self, do_number: int = 1, logic_high_release: bool = True) -> None:
         """
         Release the brake

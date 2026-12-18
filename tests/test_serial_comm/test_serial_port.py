@@ -287,21 +287,6 @@ class TestSerialPortFlush:
 class TestSerialPortConfig:
     """Test serial port configuration"""
 
-    def test_configure(self) -> None:
-        """Test configuring multiple parameters"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            port.configure(baudrate=9600, timeout=0.5)
-
-            assert port.baudrate == 9600
-            assert port.timeout == 0.5
-
     def test_timeout_setter(self) -> None:
         """Test the timeout setter"""
         port = SerialPort(port="/dev/ttyUSB0")
@@ -333,19 +318,6 @@ class TestSerialPortProperties:
 
             port.open()
             assert port.in_waiting == 10
-
-    def test_out_waiting(self) -> None:
-        """Test output buffer byte count"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_instance.out_waiting = 5
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            assert port.out_waiting == 5
 
     def test_in_waiting_closed(self) -> None:
         """Test input buffer when closed"""

@@ -6,7 +6,6 @@ Provides serial device discovery, connection, and read/write functionality.
 
 from .exceptions import (
     PortAccessError,
-    PortConfigError,
     PortDisconnectedError,
     PortNotFoundError,
     PortNotOpenError,
@@ -30,7 +29,6 @@ __all__ = [
     "PortNotOpenError",
     "ReadTimeoutError",
     "WriteError",
-    "PortConfigError",
     # Port scanning
     "PortInfo",
     "PortScanner",

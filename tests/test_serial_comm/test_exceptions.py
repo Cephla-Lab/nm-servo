@@ -4,7 +4,6 @@ Serial port exception class tests
 
 from servo_service.serial_comm.exceptions import (
     PortAccessError,
-    PortConfigError,
     PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
@@ -123,13 +122,3 @@ class TestWriteError:
         """Test with bytes count"""
         error = WriteError("write error", bytes_to_write=100)
         assert error.bytes_to_write == 100
-
-
-class TestPortConfigError:
-    """Test PortConfigError"""
-
-    def test_with_parameter(self) -> None:
-        """Test with parameter info"""
-        error = PortConfigError("invalid baud rate", parameter="baudrate", value="999999")
-        assert error.parameter == "baudrate"
-        assert error.value == "999999"

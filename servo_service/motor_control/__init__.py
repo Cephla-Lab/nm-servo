@@ -35,12 +35,9 @@ from .state_machine import (
     DriveState,
     StateMachine,
     decode_status_word,
-    decode_status_word_flags,
     get_transition_path,
     is_fault,
-    is_operation_enabled,
     is_target_reached,
-    is_warning,
 )
 from .tracking import HomingState, MotionState
 
@@ -78,10 +75,7 @@ __all__ = [
     "DriveCommand",
     "StateMachine",
     "decode_status_word",
-    "decode_status_word_flags",
     "get_transition_path",
     "is_fault",
-    "is_warning",
     "is_target_reached",
-    "is_operation_enabled",
 ]

@@ -164,20 +164,3 @@ class WriteError(SerialCommError):
         """
         super().__init__(message, details={"bytes_to_write": bytes_to_write})
         self.bytes_to_write = bytes_to_write
-
-
-class PortConfigError(SerialCommError):
-    """Serial port configuration error"""
-
-    def __init__(self, message: str, parameter: Optional[str] = None, value: Optional[str] = None):
-        """
-        Initialize
-
-        Args:
-            message: Error message
-            parameter: Parameter name
-            value: Parameter value
-        """
-        super().__init__(message, details={"parameter": parameter, "value": value})
-        self.parameter = parameter
-        self.value = value

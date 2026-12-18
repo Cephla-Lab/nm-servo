@@ -190,6 +190,7 @@ def get_transition_path(
     return path
 
 
+# Kept for programs that embed the library and decode a status word they read themselves
 def is_target_reached(status_word: int) -> bool:
     """
     Check whether the target has been reached
@@ -216,59 +217,6 @@ def is_fault(status_word: int) -> bool:
     return bool(status_word & StatusWordBits.FAULT)
 
 
-def is_warning(status_word: int) -> bool:
-    """
-    Check whether a warning is present
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether a warning is present
-    """
-    return bool(status_word & StatusWordBits.WARNING)
-
-
-def is_operation_enabled(status_word: int) -> bool:
-    """
-    Check whether operation is enabled
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether operation is enabled
-    """
-    return bool(status_word & StatusWordBits.OPERATION_ENABLED)
-
-
-def decode_status_word_flags(status_word: int) -> dict:
-    """
-    Decode all flag bits of the status word
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Dictionary of flag bits
-    """
-    return {
-        "ready_to_switch_on": bool(status_word & StatusWordBits.READY_TO_SWITCH_ON),
-        "switched_on": bool(status_word & StatusWordBits.SWITCHED_ON),
-        "operation_enabled": bool(status_word & StatusWordBits.OPERATION_ENABLED),
-        "fault": bool(status_word & StatusWordBits.FAULT),
-        "voltage_enabled": bool(status_word & StatusWordBits.VOLTAGE_ENABLED),
-        "quick_stop": bool(status_word & StatusWordBits.QUICK_STOP),
-        "switch_on_disabled": bool(status_word & StatusWordBits.SWITCH_ON_DISABLED),
-        "warning": bool(status_word & StatusWordBits.WARNING),
-        "remote": bool(status_word & StatusWordBits.REMOTE),
-        "target_reached": bool(status_word & StatusWordBits.TARGET_REACHED),
-        "internal_limit_active": bool(status_word & StatusWordBits.INTERNAL_LIMIT_ACTIVE),
-        "set_point_ack": bool(status_word & StatusWordBits.SET_POINT_ACK),
-        "following_error": bool(status_word & StatusWordBits.FOLLOWING_ERROR),
-    }
-
-
 class StateMachine:
     """
     CiA402 state machine
@@ -287,11 +235,6 @@ class StateMachine:
         """Get the current state"""
         return self._current_state
 
-    @property
-    def status_word(self) -> int:
-        """Get the status word"""
-        return self._status_word
-
     def update(self, status_word: int) -> DriveState:
         """
         Update the state
@@ -305,31 +248,6 @@ class StateMachine:
         self._status_word = status_word
         self._current_state = decode_status_word(status_word)
         return self._current_state
-
-    @property
-    def is_target_reached(self) -> bool:
-        """Whether the target has been reached"""
-        return is_target_reached(self._status_word)
-
-    @property
-    def is_fault(self) -> bool:
-        """Whether a fault is present"""
-        return is_fault(self._status_word)
-
-    @property
-    def is_warning(self) -> bool:
-        """Whether a warning is present"""
-        return is_warning(self._status_word)
-
-    @property
-    def is_operation_enabled(self) -> bool:
-        """Whether operation is enabled"""
-        return is_operation_enabled(self._status_word)
-
-    @property
-    def flags(self) -> dict:
-        """Get all flag bits"""
-        return decode_status_word_flags(self._status_word)
 
     def __repr__(self) -> str:
         return f"StateMachine(state={self._current_state.value}, status=0x{self._status_word:04X})"

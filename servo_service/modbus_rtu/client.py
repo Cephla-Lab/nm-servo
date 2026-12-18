@@ -158,34 +158,6 @@ class ModbusClient:
         """Set the number of retries"""
         self._retries = max(0, value)
 
-    def connect(
-        self,
-        port: Optional[str] = None,
-        baudrate: int = 115200,
-        serial_port: Optional[SerialPort] = None,
-    ) -> None:
-        """
-        Connect to the slave
-
-        Args:
-            port: Serial port name
-            baudrate: Baud rate
-            serial_port: Existing serial port instance (if provided, port and baudrate are ignored)
-        """
-        if serial_port is not None:
-            self._serial = serial_port
-        else:
-            self._serial = SerialPort(
-                port=port,
-                baudrate=baudrate,
-                timeout=self._timeout,
-            )
-
-        if not self._serial.is_open:
-            self._serial.open()
-
-        logger.info(f"Modbus client connected: {self._serial.port_name}")
-
     def disconnect(self) -> None:
         """Disconnect"""
         if self._serial is not None:
@@ -647,11 +619,3 @@ class ModbusClient:
 
         # NiMotion actually uses big-endian: low address = high word, high address = low word
         self.write_multiple_registers(slave_id, address, [high, low])
-
-    def __enter__(self) -> "ModbusClient":
-        """Context manager entry"""
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:  # type: ignore
-        """Context manager exit"""
-        self.disconnect()
