@@ -47,6 +47,33 @@ class RegisterDef:
     """Object sub-index"""
 
 
+_RO = RegisterAccess.READ_ONLY
+
+
+def _reg(
+    address: int,
+    name: str,
+    description: str,
+    index: Optional[int] = None,
+    subindex: Optional[int] = None,
+    *,
+    size: int = 1,
+    access: RegisterAccess = RegisterAccess.READ_WRITE,
+    signed: bool = False,
+) -> RegisterDef:
+    """One catalogue entry: Modbus address, name, description, CiA402 index and sub-index"""
+    return RegisterDef(
+        address=address,
+        name=name,
+        description=description,
+        size=size,
+        access=access,
+        signed=signed,
+        object_index=index,
+        object_subindex=subindex,
+    )
+
+
 class Registers:
     """
     NiMotion servo motor register address definitions
@@ -57,686 +84,331 @@ class Registers:
     """
 
     # ==================== Control mode ====================
-
     # Control mode selection (2002h:01h): 0 = CiA402; 1-4 = NiMotion modes
-    CONTROL_MODE = RegisterDef(
-        address=0x00B1,
-        name="ControlMode",
-        description="Control mode selection (0 = CiA402)",
-        object_index=0x2002,
-        object_subindex=0x01,
-    )
+    CONTROL_MODE = _reg(0x00B1, "ControlMode", "Control mode selection (0 = CiA402)", 0x2002, 0x01)
 
     # ==================== CiA402 control registers ====================
-
-    # Control word (6040h)
-    CONTROL_WORD = RegisterDef(
-        address=0x0380,
-        name="ControlWord",
-        description="Control word",
-        object_index=0x6040,
-        object_subindex=0x00,
-    )
-
-    # Status word (6041h)
-    STATUS_WORD = RegisterDef(
-        address=0x0381,
-        name="StatusWord",
-        description="Status word",
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x6041,
-        object_subindex=0x00,
-    )
-
+    CONTROL_WORD = _reg(0x0380, "ControlWord", "Control word", 0x6040, 0x00)
+    STATUS_WORD = _reg(0x0381, "StatusWord", "Status word", 0x6041, 0x00, access=_RO)
     # Modes of operation setting (6060h)
     # Note: Per the NiMotion manual, 6060h maps to Modbus address 0x03C2
-    MODES_OF_OPERATION = RegisterDef(
-        address=0x03C2,
-        name="ModesOfOperation",
-        description="Modes of operation setting",
-        object_index=0x6060,
-        object_subindex=0x00,
+    MODES_OF_OPERATION = _reg(
+        0x03C2, "ModesOfOperation", "Modes of operation setting", 0x6060, 0x00
     )
-
     # Modes of operation display (6061h)
     # Note: Per the NiMotion manual, 6061h maps to Modbus address 0x03C3
-    MODES_OF_OPERATION_DISPLAY = RegisterDef(
-        address=0x03C3,
-        name="ModesOfOperationDisplay",
-        description="Modes of operation display",
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x6061,
-        object_subindex=0x00,
+    MODES_OF_OPERATION_DISPLAY = _reg(
+        0x03C3, "ModesOfOperationDisplay", "Modes of operation display", 0x6061, 0x00, access=_RO
     )
 
     # ==================== Position control registers ====================
-
     # Target position (607Ah) - 32-bit
     # Per the NiMotion manual: 607Ah → Modbus 0x03E7
-    TARGET_POSITION = RegisterDef(
-        address=0x03E7,
-        name="TargetPosition",
-        description="Target position",
-        size=2,
-        signed=True,
-        object_index=0x607A,
-        object_subindex=0x00,
+    TARGET_POSITION = _reg(
+        0x03E7, "TargetPosition", "Target position", 0x607A, 0x00, size=2, signed=True
     )
-
     # Actual position (6064h) - 32-bit
     # Per the NiMotion manual: 6064h → Modbus 0x03C8
-    POSITION_ACTUAL_VALUE = RegisterDef(
-        address=0x03C8,
-        name="PositionActualValue",
-        description="Actual position",
+    POSITION_ACTUAL_VALUE = _reg(
+        0x03C8,
+        "PositionActualValue",
+        "Actual position",
+        0x6064,
+        0x00,
         size=2,
-        access=RegisterAccess.READ_ONLY,
+        access=_RO,
         signed=True,
-        object_index=0x6064,
-        object_subindex=0x00,
     )
-
     # Position following error (60F4h) - 32-bit
     # Per the NiMotion manual: 60F4h → Modbus 0x0440
-    FOLLOWING_ERROR_ACTUAL = RegisterDef(
-        address=0x0440,
-        name="FollowingErrorActual",
-        description="Position following error",
+    FOLLOWING_ERROR_ACTUAL = _reg(
+        0x0440,
+        "FollowingErrorActual",
+        "Position following error",
+        0x60F4,
+        0x00,
         size=2,
-        access=RegisterAccess.READ_ONLY,
+        access=_RO,
         signed=True,
-        object_index=0x60F4,
-        object_subindex=0x00,
     )
 
     # ==================== Velocity control registers ====================
-
     # Target velocity (60FFh) - 32-bit
     # Per the NiMotion manual: 60FFh → Modbus 0x0448
-    TARGET_VELOCITY = RegisterDef(
-        address=0x0448,
-        name="TargetVelocity",
-        description="Target velocity",
-        size=2,
-        signed=True,
-        object_index=0x60FF,
-        object_subindex=0x00,
+    TARGET_VELOCITY = _reg(
+        0x0448, "TargetVelocity", "Target velocity", 0x60FF, 0x00, size=2, signed=True
     )
-
     # Actual velocity (606Ch) - 32-bit
     # Per the NiMotion manual: 606Ch → Modbus 0x03D5
-    VELOCITY_ACTUAL_VALUE = RegisterDef(
-        address=0x03D5,
-        name="VelocityActualValue",
-        description="Actual velocity",
+    VELOCITY_ACTUAL_VALUE = _reg(
+        0x03D5,
+        "VelocityActualValue",
+        "Actual velocity",
+        0x606C,
+        0x00,
         size=2,
-        access=RegisterAccess.READ_ONLY,
+        access=_RO,
         signed=True,
-        object_index=0x606C,
-        object_subindex=0x00,
     )
-
     # Profile velocity (6081h) - 32-bit
     # Per the NiMotion manual: 6081h → Modbus 0x03F8
-    PROFILE_VELOCITY = RegisterDef(
-        address=0x03F8,
-        name="ProfileVelocity",
-        description="Profile velocity",
-        size=2,
-        object_index=0x6081,
-        object_subindex=0x00,
-    )
+    PROFILE_VELOCITY = _reg(0x03F8, "ProfileVelocity", "Profile velocity", 0x6081, 0x00, size=2)
 
     # ==================== Acceleration/deceleration registers ====================
-
     # Profile acceleration (6083h) - 32-bit
     # Per the NiMotion manual: 6083h → Modbus 0x03FC
-    PROFILE_ACCELERATION = RegisterDef(
-        address=0x03FC,
-        name="ProfileAcceleration",
-        description="Profile acceleration",
-        size=2,
-        object_index=0x6083,
-        object_subindex=0x00,
+    PROFILE_ACCELERATION = _reg(
+        0x03FC, "ProfileAcceleration", "Profile acceleration", 0x6083, 0x00, size=2
     )
-
     # Profile deceleration (6084h) - 32-bit
     # Per the NiMotion manual: 6084h → Modbus 0x03FE
-    PROFILE_DECELERATION = RegisterDef(
-        address=0x03FE,
-        name="ProfileDeceleration",
-        description="Profile deceleration",
-        size=2,
-        object_index=0x6084,
-        object_subindex=0x00,
+    PROFILE_DECELERATION = _reg(
+        0x03FE, "ProfileDeceleration", "Profile deceleration", 0x6084, 0x00, size=2
     )
-
     # Quick stop deceleration (6085h) - 32-bit
     # Per the NiMotion manual: 6085h → Modbus 0x0400
-    QUICK_STOP_DECELERATION = RegisterDef(
-        address=0x0400,
-        name="QuickStopDeceleration",
-        description="Quick stop deceleration",
-        size=2,
-        object_index=0x6085,
-        object_subindex=0x00,
+    QUICK_STOP_DECELERATION = _reg(
+        0x0400, "QuickStopDeceleration", "Quick stop deceleration", 0x6085, 0x00, size=2
     )
 
     # ==================== Motion limits ====================
     # B06 5.3: 6081h is limited by 607Fh, 6083h by 60C5h, 6084h by 60C6h, and
     # 500000 is the factory setting of all three. The X stage's drive capped
     # 6083h-6085h when they were written, but kept a 6081h above its 607Fh.
-
     # Max profile velocity (607Fh) - 32-bit
-    MAX_PROFILE_VELOCITY = RegisterDef(
-        address=0x03F4,
-        name="MaxProfileVelocity",
-        description="Max profile velocity",
-        size=2,
-        object_index=0x607F,
-        object_subindex=0x00,
+    MAX_PROFILE_VELOCITY = _reg(
+        0x03F4, "MaxProfileVelocity", "Max profile velocity", 0x607F, 0x00, size=2
     )
-
     # Max acceleration (60C5h) - 32-bit
-    MAX_ACCELERATION = RegisterDef(
-        address=0x043B,
-        name="MaxAcceleration",
-        description="Max acceleration",
-        size=2,
-        object_index=0x60C5,
-        object_subindex=0x00,
-    )
-
+    MAX_ACCELERATION = _reg(0x043B, "MaxAcceleration", "Max acceleration", 0x60C5, 0x00, size=2)
     # Max deceleration (60C6h) - 32-bit
-    MAX_DECELERATION = RegisterDef(
-        address=0x043D,
-        name="MaxDeceleration",
-        description="Max deceleration",
-        size=2,
-        object_index=0x60C6,
-        object_subindex=0x00,
-    )
+    MAX_DECELERATION = _reg(0x043D, "MaxDeceleration", "Max deceleration", 0x60C6, 0x00, size=2)
 
     # ==================== Torque control registers ====================
-
     # Target torque (6071h)
     # Per the NiMotion manual: 6071h → Modbus 0x03DB
-    TARGET_TORQUE = RegisterDef(
-        address=0x03DB,
-        name="TargetTorque",
-        description="Target torque",
-        signed=True,
-        object_index=0x6071,
-        object_subindex=0x00,
-    )
-
+    TARGET_TORQUE = _reg(0x03DB, "TargetTorque", "Target torque", 0x6071, 0x00, signed=True)
     # Actual torque (6077h)
     # Per the NiMotion manual: 6077h → Modbus 0x03E3
-    TORQUE_ACTUAL_VALUE = RegisterDef(
-        address=0x03E3,
-        name="TorqueActualValue",
-        description="Actual torque",
-        access=RegisterAccess.READ_ONLY,
-        signed=True,
-        object_index=0x6077,
-        object_subindex=0x00,
+    TORQUE_ACTUAL_VALUE = _reg(
+        0x03E3, "TorqueActualValue", "Actual torque", 0x6077, 0x00, access=_RO, signed=True
     )
 
     # ==================== Homing control registers ====================
-
     # Homing method (6098h)
     # Per the NiMotion manual: 6098h → Modbus 0x0416
-    HOMING_METHOD = RegisterDef(
-        address=0x0416,
-        name="HomingMethod",
-        description="Homing method",
-        signed=True,
-        object_index=0x6098,
-        object_subindex=0x00,
-    )
-
+    HOMING_METHOD = _reg(0x0416, "HomingMethod", "Homing method", 0x6098, 0x00, signed=True)
     # Homing high speed (6099h:01) - 32-bit
     # Per the NiMotion manual: 6099h:01 → Modbus 0x0417
-    HOMING_SPEED_HIGH = RegisterDef(
-        address=0x0417,
-        name="HomingSpeedHigh",
-        description="Homing high speed (search for switch)",
-        size=2,
-        object_index=0x6099,
-        object_subindex=0x01,
+    HOMING_SPEED_HIGH = _reg(
+        0x0417, "HomingSpeedHigh", "Homing high speed (search for switch)", 0x6099, 0x01, size=2
     )
-
     # Homing low speed (6099h:02) - 32-bit
     # Per the NiMotion manual: 6099h:02 → Modbus 0x0419
-    HOMING_SPEED_LOW = RegisterDef(
-        address=0x0419,
-        name="HomingSpeedLow",
-        description="Homing low speed (search for home)",
+    HOMING_SPEED_LOW = _reg(
+        0x0419,
+        "HomingSpeedLow",
+        "Homing low speed (search for home)",
+        0x6099,
+        0x02,
         size=2,
         signed=True,
-        object_index=0x6099,
-        object_subindex=0x02,
     )
-
     # Homing acceleration (609Ah) - 32-bit
     # Per the NiMotion manual: 609Ah → Modbus 0x041B
-    HOMING_ACCELERATION = RegisterDef(
-        address=0x041B,
-        name="HomingAcceleration",
-        description="Homing acceleration",
-        size=2,
-        object_index=0x609A,
-        object_subindex=0x00,
+    HOMING_ACCELERATION = _reg(
+        0x041B, "HomingAcceleration", "Homing acceleration", 0x609A, 0x00, size=2
     )
-
     # Homing timeout (2005h:1Ch)
     # Per the NiMotion manual: 2005h:1Ch → Modbus 0x012E
     # Important: a default value of 0 causes homing to time out immediately!
-    HOMING_TIMEOUT = RegisterDef(
-        address=0x012E,
-        name="HomingTimeout",
-        description="Homing timeout (ms)",
-        object_index=0x2005,
-        object_subindex=0x1C,
-    )
-
+    HOMING_TIMEOUT = _reg(0x012E, "HomingTimeout", "Homing timeout (ms)", 0x2005, 0x1C)
     # Blocking homing torque threshold (2007h:13h)
     # Per the NiMotion manual: 2007h:13h → Modbus 0x0170
-    BLOCKING_TORQUE = RegisterDef(
-        address=0x0170,
-        name="BlockingTorque",
-        description="Blocking homing torque threshold (0.1% units)",
-        object_index=0x2007,
-        object_subindex=0x13,
+    BLOCKING_TORQUE = _reg(
+        0x0170, "BlockingTorque", "Blocking homing torque threshold (0.1% units)", 0x2007, 0x13
     )
-
     # Blocking detection time (2007h:15h)
     # Per the NiMotion manual: 2007h:15h → Modbus 0x0172
-    BLOCKING_TIME = RegisterDef(
-        address=0x0172,
-        name="BlockingTime",
-        description="Blocking detection time (ms)",
-        object_index=0x2007,
-        object_subindex=0x15,
-    )
+    BLOCKING_TIME = _reg(0x0172, "BlockingTime", "Blocking detection time (ms)", 0x2007, 0x15)
 
     # ==================== DI configuration registers ====================
-
-    # DI1 function (2003h:03h)
-    DI1_FUNCTION = RegisterDef(
-        address=0x00D5,
-        name="DI1Function",
-        description="DI1 function number",
-        object_index=0x2003,
-        object_subindex=0x03,
-    )
-
-    # DI1 logic (2003h:04h)
-    DI1_LOGIC = RegisterDef(
-        address=0x00D6,
-        name="DI1Logic",
-        description="DI1 logic (0=active low, 1=active high)",
-        object_index=0x2003,
-        object_subindex=0x04,
-    )
-
-    # DI2 function (2003h:05h)
-    DI2_FUNCTION = RegisterDef(
-        address=0x00D7,
-        name="DI2Function",
-        description="DI2 function number",
-        object_index=0x2003,
-        object_subindex=0x05,
-    )
-
-    # DI2 logic (2003h:06h)
-    DI2_LOGIC = RegisterDef(
-        address=0x00D8,
-        name="DI2Logic",
-        description="DI2 logic",
-        object_index=0x2003,
-        object_subindex=0x06,
-    )
-
-    # DI3 function (2003h:07h)
-    DI3_FUNCTION = RegisterDef(
-        address=0x00D9,
-        name="DI3Function",
-        description="DI3 function number",
-        object_index=0x2003,
-        object_subindex=0x07,
-    )
-
-    # DI3 logic (2003h:08h)
-    DI3_LOGIC = RegisterDef(
-        address=0x00DA,
-        name="DI3Logic",
-        description="DI3 logic",
-        object_index=0x2003,
-        object_subindex=0x08,
-    )
-
+    DI1_FUNCTION = _reg(0x00D5, "DI1Function", "DI1 function number", 0x2003, 0x03)
+    DI1_LOGIC = _reg(0x00D6, "DI1Logic", "DI1 logic (0=active low, 1=active high)", 0x2003, 0x04)
+    DI2_FUNCTION = _reg(0x00D7, "DI2Function", "DI2 function number", 0x2003, 0x05)
+    DI2_LOGIC = _reg(0x00D8, "DI2Logic", "DI2 logic", 0x2003, 0x06)
+    DI3_FUNCTION = _reg(0x00D9, "DI3Function", "DI3 function number", 0x2003, 0x07)
+    DI3_LOGIC = _reg(0x00DA, "DI3Logic", "DI3 logic", 0x2003, 0x08)
     # DI physical state monitor (200Bh:05h)
-    DI_PHYSICAL_STATE = RegisterDef(
-        address=0x01E2,
-        name="DIPhysicalState",
-        description="DI physical state (bit0=DI1, bit1=DI2, bit2=DI3)",
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x200B,
-        object_subindex=0x05,
+    DI_PHYSICAL_STATE = _reg(
+        0x01E2,
+        "DIPhysicalState",
+        "DI physical state (bit0=DI1, bit1=DI2, bit2=DI3)",
+        0x200B,
+        0x05,
+        access=_RO,
     )
 
     # ==================== DO configuration registers ====================
-
-    # DO1 function (2004h:01h)
-    DO1_FUNCTION = RegisterDef(
-        address=0x00F8,
-        name="DO1Function",
-        description="DO1 function number (0=input, 1=output, 5=brake)",
-        object_index=0x2004,
-        object_subindex=0x01,
+    DO1_FUNCTION = _reg(
+        0x00F8, "DO1Function", "DO1 function number (0=input, 1=output, 5=brake)", 0x2004, 0x01
     )
-
-    # DO1 logic (2004h:02h)
-    DO1_LOGIC = RegisterDef(
-        address=0x00F9,
-        name="DO1Logic",
-        description="DO1 logic (0=active low, 1=active high)",
-        object_index=0x2004,
-        object_subindex=0x02,
-    )
-
+    DO1_LOGIC = _reg(0x00F9, "DO1Logic", "DO1 logic (0=active low, 1=active high)", 0x2004, 0x02)
     # DO physical state monitor (200Bh:06h)
-    DO_PHYSICAL_STATE = RegisterDef(
-        address=0x01E3,
-        name="DOPhysicalState",
-        description="DO physical state (bit0=DO1)",
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x200B,
-        object_subindex=0x06,
+    DO_PHYSICAL_STATE = _reg(
+        0x01E3, "DOPhysicalState", "DO physical state (bit0=DO1)", 0x200B, 0x06, access=_RO
     )
-
-    # Communication DO control (2031h:02h)
-    DO_CONTROL = RegisterDef(
-        address=0x0374,
-        name="DOControl",
-        description="Communication DO output control (bit0=DO1)",
-        object_index=0x2031,
-        object_subindex=0x02,
+    DO_CONTROL = _reg(
+        0x0374, "DOControl", "Communication DO output control (bit0=DO1)", 0x2031, 0x02
     )
 
     # ==================== Digital inputs/outputs ====================
-
     # Digital inputs (60FDh) → Modbus 0x044C
-    DIGITAL_INPUTS = RegisterDef(
-        address=0x044C,
-        name="DigitalInputs",
-        description="Digital input state",
-        size=2,
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x60FD,
-        object_subindex=0x00,
+    DIGITAL_INPUTS = _reg(
+        0x044C, "DigitalInputs", "Digital input state", 0x60FD, 0x00, size=2, access=_RO
     )
-
     # Digital outputs (60FEh) → Modbus 0x044E
-    DIGITAL_OUTPUTS = RegisterDef(
-        address=0x044E,
-        name="DigitalOutputs",
-        description="Physical output state",
-        size=2,
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x60FE,
-        object_subindex=0x01,
+    DIGITAL_OUTPUTS = _reg(
+        0x044E, "DigitalOutputs", "Physical output state", 0x60FE, 0x01, size=2, access=_RO
     )
 
     # ==================== Parameter storage / supply ====================
-
     # Save all parameters (1010h:01): write 0x65766173 ("save"); reads 1 when done
-    SAVE_PARAMETERS = RegisterDef(
-        address=0x0026,
-        name="SaveParameters",
-        description="Save all parameters to flash",
-        size=2,
-        object_index=0x1010,
-        object_subindex=0x01,
+    SAVE_PARAMETERS = _reg(
+        0x0026, "SaveParameters", "Save all parameters to flash", 0x1010, 0x01, size=2
     )
-
     # Rated voltage (2000h:07h), 1 V
-    RATED_VOLTAGE = RegisterDef(
-        address=0x0063,
-        name="RatedVoltage",
-        description="Rated supply voltage (V)",
-        object_index=0x2000,
-        object_subindex=0x07,
-    )
-
-    # DC bus voltage (200Bh:15h), 0.1 V
-    BUS_VOLTAGE = RegisterDef(
-        address=0x01F7,
-        name="BusVoltage",
-        description="DC bus voltage (0.1 V)",
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x200B,
-        object_subindex=0x15,
-    )
+    RATED_VOLTAGE = _reg(0x0063, "RatedVoltage", "Rated supply voltage (V)", 0x2000, 0x07)
+    BUS_VOLTAGE = _reg(0x01F7, "BusVoltage", "DC bus voltage (0.1 V)", 0x200B, 0x15, access=_RO)
 
     # ==================== Error code ====================
-
-    # Error code (603Fh)
-    ERROR_CODE = RegisterDef(
-        address=0x037F,
-        name="ErrorCode",
-        description="Error code",
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x603F,
-        object_subindex=0x00,
-    )
+    ERROR_CODE = _reg(0x037F, "ErrorCode", "Error code", 0x603F, 0x00, access=_RO)
 
     # ==================== Communication configuration ====================
-
-    # Slave address (200Ch:02)
-    SLAVE_ADDRESS = RegisterDef(
-        address=0x0230,
-        name="SlaveAddress",
-        description="Modbus slave address",
-        object_index=0x200C,
-        object_subindex=0x02,
-    )
-
-    # Baud rate (200Ch:03)
-    BAUDRATE = RegisterDef(
-        address=0x0231,
-        name="Baudrate",
-        description="Communication baud rate",
-        object_index=0x200C,
-        object_subindex=0x03,
-    )
+    SLAVE_ADDRESS = _reg(0x0230, "SlaveAddress", "Modbus slave address", 0x200C, 0x02)
+    BAUDRATE = _reg(0x0231, "Baudrate", "Communication baud rate", 0x200C, 0x03)
 
     # ==================== Encoder configuration ====================
-
     # Encoder resolution - increment (608Fh:01) - 32-bit
     # Per the NiMotion manual: 608Fh:01 → Modbus 0x0406
-    ENCODER_RESOLUTION_NUM = RegisterDef(
-        address=0x0406,
-        name="EncoderResolutionNum",
-        description="Encoder resolution numerator (encoder_increment)",
+    ENCODER_RESOLUTION_NUM = _reg(
+        0x0406,
+        "EncoderResolutionNum",
+        "Encoder resolution numerator (encoder_increment)",
+        0x608F,
+        0x01,
         size=2,
-        object_index=0x608F,
-        object_subindex=0x01,
     )
-
     # Encoder resolution - motor turns (608Fh:02) - 32-bit
     # Per the NiMotion manual: 608Fh:02 → Modbus 0x0408
-    ENCODER_RESOLUTION_DEN = RegisterDef(
-        address=0x0408,
-        name="EncoderResolutionDen",
-        description="Encoder resolution denominator (motor_turns)",
+    ENCODER_RESOLUTION_DEN = _reg(
+        0x0408,
+        "EncoderResolutionDen",
+        "Encoder resolution denominator (motor_turns)",
+        0x608F,
+        0x02,
         size=2,
-        object_index=0x608F,
-        object_subindex=0x02,
     )
-
     # Gear ratio - motor turns (6091h:01) - 32-bit → Modbus 0x040E
-    GEAR_RATIO_NUM = RegisterDef(
-        address=0x040E,
-        name="GearRatioNum",
-        description="Gear ratio numerator (motor_revolutions)",
-        size=2,
-        object_index=0x6091,
-        object_subindex=0x01,
+    GEAR_RATIO_NUM = _reg(
+        0x040E, "GearRatioNum", "Gear ratio numerator (motor_revolutions)", 0x6091, 0x01, size=2
     )
-
     # Gear ratio - shaft turns (6091h:02) - 32-bit → Modbus 0x0410
-    GEAR_RATIO_DEN = RegisterDef(
-        address=0x0410,
-        name="GearRatioDen",
-        description="Gear ratio denominator (shaft_revolutions)",
-        size=2,
-        object_index=0x6091,
-        object_subindex=0x02,
+    GEAR_RATIO_DEN = _reg(
+        0x0410, "GearRatioDen", "Gear ratio denominator (shaft_revolutions)", 0x6091, 0x02, size=2
     )
-
     # Position window (6067h) - 32-bit → Modbus 0x03CD
-    POSITION_WINDOW = RegisterDef(
-        address=0x03CD,
-        name="PositionWindow",
-        description="Position window: target reached when within this many user units",
+    POSITION_WINDOW = _reg(
+        0x03CD,
+        "PositionWindow",
+        "Position window: target reached when within this many user units",
+        0x6067,
+        0x00,
         size=2,
-        object_index=0x6067,
-        object_subindex=0x00,
     )
-
     # Polarity (607Eh) - 16-bit → Modbus 0x03F3
     # Bit7: position polarity (0=forward, 1=reverse)
     # Bit6: velocity polarity (0=forward, 1=reverse)
-    POLARITY = RegisterDef(
-        address=0x03F3,
-        name="Polarity",
-        description="Polarity setting (bit7=position, bit6=velocity)",
-        size=1,
-        object_index=0x607E,
-        object_subindex=0x00,
+    POLARITY = _reg(
+        0x03F3, "Polarity", "Polarity setting (bit7=position, bit6=velocity)", 0x607E, 0x00
     )
 
     # ==================== Stepper bring-up (T5 tilt, manual B03) ====================
-
     # Absolute position in encoder units (6063h); 6064h x 6091h = 6063h
-    POSITION_ACTUAL_INTERNAL = RegisterDef(
-        address=0x03C6,
-        name="PositionActualInternal",
-        description="Absolute position (encoder units)",
+    POSITION_ACTUAL_INTERNAL = _reg(
+        0x03C6,
+        "PositionActualInternal",
+        "Absolute position (encoder units)",
+        0x6063,
+        0x00,
         size=2,
-        access=RegisterAccess.READ_ONLY,
+        access=_RO,
         signed=True,
-        object_index=0x6063,
-        object_subindex=0x00,
     )
-
-    POSITION_RANGE_MIN = RegisterDef(
-        address=0x03E9,
-        name="PositionRangeMin",
-        description="Position range limit, minimum (user units)",
-        size=2,
-        signed=True,
-        object_index=0x607B,
-        object_subindex=0x01,
-    )
-
-    POSITION_RANGE_MAX = RegisterDef(
-        address=0x03EB,
-        name="PositionRangeMax",
-        description="Position range limit, maximum (user units)",
+    POSITION_RANGE_MIN = _reg(
+        0x03E9,
+        "PositionRangeMin",
+        "Position range limit, minimum (user units)",
+        0x607B,
+        0x01,
         size=2,
         signed=True,
-        object_index=0x607B,
-        object_subindex=0x02,
     )
-
+    POSITION_RANGE_MAX = _reg(
+        0x03EB,
+        "PositionRangeMax",
+        "Position range limit, maximum (user units)",
+        0x607B,
+        0x02,
+        size=2,
+        signed=True,
+    )
     # Home offset (607Ch): where homing puts 0; method 35 makes "here" read this value
-    HOME_OFFSET = RegisterDef(
-        address=0x03ED,
-        name="HomeOffset",
-        description="Home offset (user units)",
-        size=2,
-        signed=True,
-        object_index=0x607C,
-        object_subindex=0x00,
+    HOME_OFFSET = _reg(
+        0x03ED, "HomeOffset", "Home offset (user units)", 0x607C, 0x00, size=2, signed=True
     )
-
     # Software position limits (607Dh); exceeding one raises 0x8613, which pauses
     # and locks the axis without entering the Fault state (B03 table 8-1)
-    SOFTWARE_LIMIT_MIN = RegisterDef(
-        address=0x03EF,
-        name="SoftwareLimitMin",
-        description="Software position limit, minimum (user units)",
+    SOFTWARE_LIMIT_MIN = _reg(
+        0x03EF,
+        "SoftwareLimitMin",
+        "Software position limit, minimum (user units)",
+        0x607D,
+        0x01,
         size=2,
         signed=True,
-        object_index=0x607D,
-        object_subindex=0x01,
     )
-
-    SOFTWARE_LIMIT_MAX = RegisterDef(
-        address=0x03F1,
-        name="SoftwareLimitMax",
-        description="Software position limit, maximum (user units)",
+    SOFTWARE_LIMIT_MAX = _reg(
+        0x03F1,
+        "SoftwareLimitMax",
+        "Software position limit, maximum (user units)",
+        0x607D,
+        0x02,
         size=2,
         signed=True,
-        object_index=0x607D,
-        object_subindex=0x02,
     )
-
     # Position restore after power-up (2005h:18h, B03 6.7; not in the object
     # dictionary): 0 multi-turn absolute, 1 within a single turn
-    POSITION_RESTORE_MODE = RegisterDef(
-        address=0x012A,
-        name="PositionRestoreMode",
-        description="Position restore: 0 multi-turn, 1 single turn",
-        object_index=0x2005,
-        object_subindex=0x18,
+    POSITION_RESTORE_MODE = _reg(
+        0x012A, "PositionRestoreMode", "Position restore: 0 multi-turn, 1 single turn", 0x2005, 0x18
     )
-
     # Cut point of single-turn restore (2005h:1Dh, B03 6.7); size and units unconfirmed
-    RESTORE_BLOCKING_POSITION = RegisterDef(
-        address=0x012F,
-        name="RestoreBlockingPosition",
-        description="Single-turn restore blocking position (cut point)",
-        object_index=0x2005,
-        object_subindex=0x1D,
+    RESTORE_BLOCKING_POSITION = _reg(
+        0x012F,
+        "RestoreBlockingPosition",
+        "Single-turn restore blocking position (cut point)",
+        0x2005,
+        0x1D,
     )
-
-    ENCODER_BITS = RegisterDef(
-        address=0x0075,
-        name="EncoderBits",
-        description="Encoder absolute bits",
-        size=2,
-        object_index=0x2000,
-        object_subindex=0x19,
+    ENCODER_BITS = _reg(0x0075, "EncoderBits", "Encoder absolute bits", 0x2000, 0x19, size=2)
+    UNDER_VOLTAGE_POINT = _reg(
+        0x0094, "UnderVoltagePoint", "DC bus under-voltage point (1 V)", 0x2001, 0x10
     )
-
-    UNDER_VOLTAGE_POINT = RegisterDef(
-        address=0x0094,
-        name="UnderVoltagePoint",
-        description="DC bus under-voltage point (1 V)",
-        object_index=0x2001,
-        object_subindex=0x10,
+    OVER_VOLTAGE_POINT = _reg(
+        0x0092, "OverVoltagePoint", "DC bus over-voltage point (1 V)", 0x2001, 0x0E
     )
-
-    OVER_VOLTAGE_POINT = RegisterDef(
-        address=0x0092,
-        name="OverVoltagePoint",
-        description="DC bus over-voltage point (1 V)",
-        object_index=0x2001,
-        object_subindex=0x0E,
-    )
-
-    FIRMWARE_VERSION = RegisterDef(
-        address=0x0053,
-        name="FirmwareVersion",
-        description="Firmware version",
-        size=2,
-        access=RegisterAccess.READ_ONLY,
-        object_index=0x1018,
-        object_subindex=0x03,
+    FIRMWARE_VERSION = _reg(
+        0x0053, "FirmwareVersion", "Firmware version", 0x1018, 0x03, size=2, access=_RO
     )
 
 

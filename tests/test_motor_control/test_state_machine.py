@@ -2,15 +2,12 @@
 CiA402 state machine tests
 """
 
-from servo_service.motor_control.registers import StatusWordBits
 from servo_service.motor_control.state_machine import (
     DriveCommand,
     DriveState,
     StateMachine,
     decode_status_word,
     get_transition_path,
-    is_fault,
-    is_target_reached,
 )
 
 
@@ -52,20 +49,6 @@ class TestDecodeStatusWord:
         status_word = 0x0007  # Bits 0, 1, 2 set (no quick stop bit)
         state = decode_status_word(status_word)
         assert state == DriveState.QUICK_STOP_ACTIVE
-
-
-class TestStatusHelpers:
-    """Test status helper functions"""
-
-    def test_is_target_reached(self) -> None:
-        """Test target reached detection"""
-        assert is_target_reached(StatusWordBits.TARGET_REACHED) is True
-        assert is_target_reached(0x0000) is False
-
-    def test_is_fault(self) -> None:
-        """Test fault detection"""
-        assert is_fault(StatusWordBits.FAULT) is True
-        assert is_fault(0x0000) is False
 
 
 class TestGetTransitionPath:

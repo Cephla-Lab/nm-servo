@@ -803,15 +803,6 @@ class Motor:
             )
         return True
 
-    def write_checked(self, register: RegisterDef, value: int) -> None:
-        """
-        Make a register hold a value and check that the drive kept it; see ensure()
-
-        Raises:
-            MotorError: The drive holds a different value after the write
-        """
-        self.ensure(register, value)
-
     def move_absolute(
         self,
         position: int,

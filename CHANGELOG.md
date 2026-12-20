@@ -101,7 +101,7 @@ both: `servo_service.__version__`.
   `set_encoder_resolution`, `set_gear_ratio`, `set_polarity`,
   `set_brake_auto_control`, `set_software_limits`,
   `set_position_restore_mode`, `set_restore_blocking_position`. Use
-  `Motor.ensure(Registers.X, value)`; `write_checked` remains as its alias.
+  `Motor.ensure(Registers.X, value)`. Its alias `write_checked` is gone too.
 
 ### Faults and disabling
 
@@ -304,7 +304,8 @@ yours used one, the replacement is in brackets.
 - State decoding: `STATE_TRANSITIONS`, `get_command_control_word`,
   `StateMachine.get_path_to` and its properties other than `current_state`,
   `decode_status_word_flags`, `is_warning`, `is_operation_enabled`
-  (`decode_status_word`, `is_fault` and `is_target_reached` remain).
+  `is_fault`, `is_target_reached` (`get_axis_status()` reports both, and
+  `StatusWordBits` names the bits; `decode_status_word` remains).
 - Modbus: `ModbusClient.connect` and its use as a context manager (the service
   opens the port), `parse_write_response`, `FunctionCode.is_read` / `is_write`,
   `extract_crc`, `BroadcastError`, `ModbusExceptionResponse.is_illegal_*`.

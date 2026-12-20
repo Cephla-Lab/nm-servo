@@ -180,17 +180,6 @@ def get_transition_path(
     return path
 
 
-# Kept for programs that embed the library and decode a status word they read themselves
-def is_target_reached(status_word: int) -> bool:
-    """Check whether the target has been reached"""
-    return bool(status_word & StatusWordBits.TARGET_REACHED)
-
-
-def is_fault(status_word: int) -> bool:
-    """Check whether a fault is present"""
-    return bool(status_word & StatusWordBits.FAULT)
-
-
 class StateMachine:
     """
     CiA402 state machine

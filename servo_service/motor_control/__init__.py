@@ -36,8 +36,6 @@ from .state_machine import (
     StateMachine,
     decode_status_word,
     get_transition_path,
-    is_fault,
-    is_target_reached,
 )
 from .tracking import HomingState, MotionState
 
@@ -76,6 +74,4 @@ __all__ = [
     "StateMachine",
     "decode_status_word",
     "get_transition_path",
-    "is_fault",
-    "is_target_reached",
 ]
