@@ -17,9 +17,12 @@ from servo_service.motor_control import (
     MotorStateError,
     MoveIncompleteError,
 )
+from servo_service.motor_control.motor import Motor
 from servo_service.motor_control.registers import Registers as R
+from servo_service.motor_control.tracking import HomingRun
 from servo_service.rigs import TILTER_AXES, XYG321A_AXES
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
+from servo_service.timing import Timing
 
 X1, Y2, Z3, T5 = AxisName.X1, AxisName.Y2, AxisName.Z3, AxisName.T5
 FOLLOWING_ERROR = 0x8611
@@ -412,3 +415,87 @@ def test_a_relative_move_during_a_move_ends_where_its_check_said(make_service):
     # was: the drive added the distance to the move in progress and went for
     # 113 mm, past the end of the stroke (109 mm)
     assert service.get_position(Y2) == pytest.approx(18.5, abs=1.5)
+
+
+def test_a_homing_run_that_ends_away_from_home_is_an_error(make_service):
+    # Y2 comes to rest about 0.1 mm from home after backing off its switch.
+    # An axis table that allows less than that says: this is not home.
+    service, bus = make_service(homed=False)
+    config = dataclasses.replace(service.get_axis_config(Y2), homing_rest_distance=0.001)
+    service._axis_configs[Y2] = config
+    service.enable()
+
+    with pytest.raises(MotorStateError, match="widen AxisConfig.homing_rest_distance"):
+        service.home()
+
+    assert not service.is_homed(Y2)
+    assert service.get_motor(Y2).read_control_word() == 0x010F  # halted
+
+
+# ---- when a homing run counts as over: the timing rules, on a scripted drive
+
+
+class DriveAfterHoming:
+    """Stands in for ModbusClient: enabled, in homing mode, "homing attained" showing"""
+
+    is_connected = True
+
+    def __init__(self) -> None:
+        self.position = 0
+
+    def no_response_count(self, slave_id):
+        return 0
+
+    def read_register(self, slave_id, address):
+        if address == R.STATUS_WORD.address:
+            return 0x1427  # Operation Enabled, target reached, homing attained
+        if address == R.MODES_OF_OPERATION_DISPLAY.address:
+            return 6  # homing
+        return 0
+
+    def read_register_32bit(self, slave_id, address, signed=False):
+        if address == R.POSITION_ACTUAL_VALUE.address:
+            return self.position
+        if address == R.POSITION_WINDOW.address:
+            return 100
+        return 0  # the home offset
+
+
+def test_a_homing_run_is_done_only_when_the_axis_has_come_to_rest():
+    drive = DriveAfterHoming()
+    motor = Motor(drive, slave_id=2, timing=Timing(homing_settle_time=0.15))
+    run = HomingRun(token=0, commands=0)
+    run.started = True  # the drive was seen to clear the bit: this run is under way
+
+    for _ in range(4):  # still creeping after the switch: 500 counts a look, the window is 100
+        drive.position += 500
+        moved = time.monotonic()
+        motor._poll_homing(run)
+        assert run.state is HomingState.SETTLING
+        time.sleep(0.02)
+    while run.state is not HomingState.DONE:
+        assert time.monotonic() - moved < 2.0
+        motor._poll_homing(run)
+        time.sleep(0.01)
+
+    assert time.monotonic() - moved >= 0.15  # at rest for the settle time, not before
+
+
+def test_a_run_not_seen_to_begin_waits_longer_before_it_counts():
+    # "Attained" shows as the run before left it. Only time tells a run that
+    # was over before anyone looked from one that has not begun to move.
+    drive = DriveAfterHoming()
+    motor = Motor(drive, slave_id=2, timing=Timing(homing_settle_time=0.05, homing_unseen_time=0.4))
+    run = HomingRun(token=0, commands=0)
+    start = time.monotonic()
+
+    while time.monotonic() - start < 0.25:  # five settle times, standing still
+        motor._poll_homing(run)
+        assert run.state is HomingState.RUNNING
+        time.sleep(0.01)
+    while run.state is not HomingState.DONE:
+        assert time.monotonic() - start < 2.0
+        motor._poll_homing(run)
+        time.sleep(0.01)
+
+    assert time.monotonic() - start >= 0.4

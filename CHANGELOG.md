@@ -226,20 +226,27 @@ both: `servo_service.__version__`.
   `Motor.poll_motion()` and `Motor.poll_homing()` are the same one layer down.
 - `home(wait=False)` can now end homed: the axis is homed when a poll
   (`homing_state()`, or `Motor.poll_homing()`) sees the run end well.
-- A homing run that ends before anyone looks (the axis was already at its
-  switch) is seen to finish: `home()` used to wait out the whole homing
-  timeout, and a poller never saw it end. It counts as done only if the axis
-  then stands at its home position (607Ch), within the new
-  `AxisConfig.homing_rest_distance` (1 mm). A drive that takes the start and
-  does not run, on an axis that was homed before and stands away from home,
-  gives `MotorStateError` after about 1.5 s ("did not start homing"); the
-  axis is halted, and `home_all()` starts no later axis. Not covered: such a
-  drive on its first homing since power-up runs into the homing timeout (the
-  axis is then halted too), and one whose axis already stands within the rest
-  distance of home is taken as homed there.
-- `set_home_position()` checks that the position reads 0 afterwards (within
-  the drive's position window, 6067h): a drive that took the start and did
-  not set the zero gives `MotorStateError`, and the axis is not homed.
+- One rule says when a homing run is over: the drive shows "homing attained"
+  in homing mode, the axis has come to rest, and it stands at its home
+  position (607Ch) within the new `AxisConfig.homing_rest_distance` (1 mm).
+  An axis that comes to rest elsewhere gives `MotorStateError` and is halted,
+  and `home_all()` starts no later axis. So:
+  - A run that ends before anyone looks (the axis was already at its switch)
+    is seen to finish: `home()` used to wait out the whole homing timeout, and
+    a poller never saw it end. It takes about a second longer than a run that
+    was seen under way.
+  - A drive that takes the start and does not run, on an axis that was homed
+    before and stands away from home, fails after about 1.5 s ("did not start
+    homing"). Not covered: such a drive on its first homing since power-up
+    runs into the homing timeout (the axis is then halted too), and one whose
+    axis already stands within the rest distance of home is taken as homed.
+  - An axis that really rests farther than 1 mm from home after its run needs
+    a larger `homing_rest_distance` in its table.
+  - `home(wait=False)` returns as soon as the run is started.
+- `set_home_position()` is held to the same rule, with the drive's position
+  window (6067h) as the distance: the position must read 0 afterwards. A
+  drive that took the start and did not set the zero gives `MotorStateError`,
+  and the axis is not homed. Setting the zero takes about a second.
 - `Motor.get_status(fields=("state", "position"))` reads only what is asked
   for; the fields left out are `None` in the result. The default reads
   everything, as before. (`MotorStatus.position`, `velocity`, `torque` and

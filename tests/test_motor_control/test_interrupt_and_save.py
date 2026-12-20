@@ -22,6 +22,7 @@ from servo_service.motor_control.motor import (
 )
 from servo_service.motor_control.registers import Registers
 from servo_service.timing import Timing
+from tests.simtools import wait_for_homing, wait_for_move
 
 ENABLED = 0x0027  # operation enabled, target not reached
 SWITCH_ON_DISABLED = 0x0040
@@ -51,7 +52,7 @@ class TestInterruptibleWaits:
         threading.Timer(0.05, motor.request_stop).start()
         start = time.time()
         with pytest.raises(MotionInterruptedError):
-            motor._wait_for_motion_complete(timeout=5.0, token=motor._stop_seq)
+            wait_for_move(motor, 5.0)
         assert time.time() - start < 2.0
 
     def test_quick_stop_ends_homing_wait(self) -> None:
@@ -64,7 +65,7 @@ class TestInterruptibleWaits:
 
         threading.Timer(0.05, e_stop).start()
         with pytest.raises(MotionInterruptedError):
-            motor._wait_for_homing_complete(timeout=5.0, token=motor._stop_seq)
+            wait_for_homing(motor, 5.0)
 
     def test_drive_still_enabling_is_not_an_interruption(self) -> None:
         """The old home() sequence may still be enabling when the wait starts"""
@@ -78,13 +79,13 @@ class TestInterruptibleWaits:
             regs[Registers.STATUS_WORD.address] = ENABLED | 0x1000 | 0x0400  # attained
 
         threading.Timer(0.05, enabled_and_homed).start()
-        motor._wait_for_homing_complete(timeout=5.0, token=motor._stop_seq)
+        wait_for_homing(motor, 5.0)
 
     def test_new_wait_is_not_affected_by_an_old_stop(self) -> None:
         regs = {Registers.STATUS_WORD.address: ENABLED | 0x0400}  # target reached
         motor = Motor(client_with(regs), slave_id=4)
         motor.request_stop()
-        motor._wait_for_motion_complete(timeout=1.0, token=motor._stop_seq)  # returns normally
+        wait_for_move(motor, 1.0)  # returns normally
 
 
 class TestSaveParameters:

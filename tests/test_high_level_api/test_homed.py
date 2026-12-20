@@ -568,7 +568,7 @@ def test_a_zero_the_drive_did_not_set_is_not_reported_as_set(unhomed):
     service.move_to(20.0)
     bus.drive(2)._start_homing = lambda: None
 
-    with pytest.raises(MotorStateError, match="did not set the zero"):
+    with pytest.raises(MotorStateError, match="did not start homing"):
         service.set_home_position()  # was: returned, the axis homed and reading 20 mm
 
     assert not service.is_homed(Y2)
@@ -619,7 +619,7 @@ def test_a_zero_not_set_close_to_the_old_one_is_not_reported_as_set(unhomed):
     service.move_to(0.6)
     bus.drive(2)._start_homing = lambda: None
 
-    with pytest.raises(MotorStateError, match="did not set the zero"):
+    with pytest.raises(MotorStateError, match="did not start homing"):
         service.set_home_position()
 
     assert not service.is_homed(Y2)

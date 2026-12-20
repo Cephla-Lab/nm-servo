@@ -6,12 +6,7 @@ Modbus RTU communication: frame building, CRC checking, and the client.
 
 from .client import ModbusClient
 from .crc import append_crc, calculate_crc, calculate_crc_bytes, verify_crc
-from .exceptions import (
-    FrameError,
-    ModbusError,
-    ModbusExceptionResponse,
-    NoResponseError,
-)
+from .exceptions import FrameError, ModbusError, ModbusExceptionResponse, NoResponseError
 from .frame import (
     FrameBuilder,
     FunctionCode,

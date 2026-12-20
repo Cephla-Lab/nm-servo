@@ -47,3 +47,25 @@ def frames_to_a_silent_axis_before_the_others_stop(bus, monkeypatch, stop_word, 
 
     last = max(next(i for i, f in enumerate(log) if is_stop(f, slave)) for slave in others)
     return sum(1 for frame in log[:last] if frame[0] == 1)
+
+
+def wait_for_move(motor, timeout, token=None):
+    """Wait on a move the test set up in the drive's registers, as Motor._move does"""
+    from servo_service.motor_control.registers import ControlWordBits
+    from servo_service.motor_control.tracking import MoveRun
+
+    target = None
+    if not motor.read_control_word() & ControlWordBits.ABS_REL:
+        target = motor.read_register(Registers.TARGET_POSITION)
+    run = motor._move_run = MoveRun(motor._stop_seq if token is None else token, target)
+    motor._wait_until_done(run, motor._poll_move, "motion to complete", timeout)
+
+
+def wait_for_homing(motor, timeout, token=None):
+    """Wait on a homing run the test set up in the drive's registers, as Motor.home does"""
+    from servo_service.motor_control.tracking import HomingRun
+
+    run = motor._homing_run = HomingRun(
+        motor._stop_seq if token is None else token, motor._command_seq
+    )
+    motor._wait_until_done(run, motor._poll_homing, "homing to complete", timeout)

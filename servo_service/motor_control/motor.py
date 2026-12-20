@@ -25,7 +25,7 @@ from .registers import (
     StatusWordBits,
 )
 from .state_machine import DriveState, StateMachine, decode_status_word, get_transition_path
-from .tracking import HomingRun, HomingState, MotionState, MoveRun
+from .tracking import HomingRun, HomingState, MotionState, MoveRun, Rest
 
 logger = logging.getLogger(__name__)
 
@@ -882,9 +882,9 @@ class Motor:
             self._require_enabled()  # before the reads below: this is the error to report
             distance = target if relative else target - self.read_position()
             wait_for = self._move_timeout(distance, velocity)
-        self._start_pp_move(target, velocity, relative=relative, token=token)
-        if wait_for is not None:
-            self._wait_for_motion_complete(wait_for, token)
+        run = self._start_pp_move(target, velocity, relative=relative, token=token)
+        if run is not None and wait_for is not None:
+            self._wait_until_done(run, self._poll_move, "motion to complete", wait_for)
 
     def _move_timeout(self, distance: int, velocity: Optional[int]) -> float:
         """
@@ -984,7 +984,7 @@ class Motor:
         relative: bool,
         token: Optional[int] = None,
         track: bool = True,
-    ) -> int:
+    ) -> Optional[MoveRun]:
         """
         Hand a new Profile Position set-point to the drive
 
@@ -1014,8 +1014,7 @@ class Motor:
                 the set-point a stop holds position with.
 
         Returns:
-            The token. The caller's wait for completion ends when the stop
-            count reads another value.
+            The move's run, for the caller to wait on; None when not tracked
 
         Raises:
             MotionInterruptedError: a stop was requested since the token was read
@@ -1062,10 +1061,11 @@ class Motor:
             except Exception as e:
                 logger.error(f"Set-point handshake failed ({e}); {self._halt_if_enabled()}")
                 raise
-            if track:
-                self._homing_run = None
-                self._move_run = MoveRun(token, None if relative else target)
-            return token
+            if not track:
+                return None
+            self._homing_run = None
+            self._move_run = MoveRun(token, None if relative else target)
+            return self._move_run
 
     def _require_enabled(self) -> None:
         """
@@ -1112,68 +1112,43 @@ class Motor:
             time.sleep(self._timing.poll_interval)
         raise MotorTimeoutError(f"Timed out waiting for {what} ({timeout}s)")
 
-    def _wait_for_motion_complete(self, timeout: float, token: int) -> None:
+    def _wait_until_done(
+        self, run: Union[MoveRun, HomingRun], poll: Callable[..., None], what: str, timeout: float
+    ) -> None:
         """
-        Wait for the motion to complete
+        Poll a move or a homing run until it is done: the blocking form of
+        poll_motion() and poll_homing(), under the same rules
 
-        Args:
-            token: what _start_pp_move returned for this move; a stop requested
-                since then ends the wait with MotionInterruptedError
-
-        A limit switch ends a move without a fault: the drive stays enabled,
-        sets the warning bit with alarm 8614h, and never reports the target
-        reached, so the wait would otherwise run into its timeout. The error is
-        raised once the axis is at standstill: a set-point sent during the
-        drive's limit reaction is reported done without moving (seen on Y2).
-        A marginal switch can also let a move finish short of its target, or
-        drive through to it (both seen on the X stage), so an absolute move
-        must end at its target and no move may end on an active limit input.
+        A bus that falls silent is ridden out for a while (see _ride_out).
+        When the timeout runs out, or the wait loses sight of the axis, the
+        axis may still be moving: it is halted before the error is raised.
+        The timeout is for the run itself; the settling after a homing run
+        has its own.
 
         Raises:
-            MotorTimeoutError: Timed out
-            MotorStateError: Fault
-            LimitSwitchError: Stopped by a limit switch
-            MoveIncompleteError: Reported finished away from the target (absolute moves)
+            MotorTimeoutError: Timed out (the axis has been halted)
+            Whatever the poll raises: its verdict on the run
         """
         commands = self._command_seq
+        start = time.monotonic()
+        outage: Optional[float] = None  # when the bus stopped answering
         try:
-            self._watch_motion(timeout, token, commands)
+            while run.settling or time.monotonic() - start < timeout:
+                try:
+                    poll(run)
+                    if run.done:
+                        return
+                    outage = None
+                except ModbusError as e:
+                    outage = self._ride_out(e, outage)
+                time.sleep(self._timing.poll_interval)
+            raise self._halt_on_timeout(what, timeout, commands)
         except MotorError:
-            raise  # a verdict on the move, or a timeout that has halted the axis
+            raise  # a verdict on the run, or a timeout that has halted the axis
         except Exception as e:
             # The wait has lost sight of the axis, which may still be moving
-            logger.error(f"Wait for the move failed ({e}); {self._halt_if_enabled(commands)}")
+            logger.error(f"Wait for {what} failed ({e}); {self._halt_if_enabled(commands)}")
             raise
-
-    def _watch_motion(self, timeout: float, token: int, commands: int) -> None:
-        """Body of _wait_for_motion_complete: poll the move until it is done"""
-        run = self._move_run
-        if run is None or run.token != token:
-            # Called for a move this motor did not start through _start_pp_move:
-            # ask the drive what the move is
-            target: Optional[int] = None
-            if not self.read_control_word() & ControlWordBits.ABS_REL:
-                target = self._client.read_register_32bit(
-                    self._slave_id, Registers.TARGET_POSITION.address, signed=True
-                )
-            run = self._move_run = MoveRun(token, target)
-
-        start_time = time.monotonic()
-        outage: Optional[float] = None  # when the bus stopped answering
-
-        while time.monotonic() - start_time < timeout:
-            try:
-                self._poll_move(run)
-                if run.state is MotionState.DONE:
-                    logger.info("Motion complete")
-                    return
-                outage = None
-            except ModbusError as e:
-                outage = self._ride_out(e, outage)
-
-            time.sleep(self._timing.poll_interval)
-
-        raise self._halt_on_timeout("motion to complete", timeout, commands)
 
     def poll_motion(self) -> MotionState:
         """
@@ -1212,7 +1187,25 @@ class Motor:
         return run.state
 
     def _poll_move(self, run: MoveRun) -> None:
-        """One look at a move; sets run.state to DONE when it has ended well"""
+        """
+        One look at a move; sets run.state to DONE when it has ended well
+
+        A limit switch ends a move without a fault: the drive stays enabled,
+        sets the warning bit with alarm 8614h, and never reports the target
+        reached. The error is raised once the axis is at rest: a set-point
+        sent during the drive's limit reaction is reported done without moving
+        (seen on Y2). A marginal switch can also let a move finish short of
+        its target, or drive through to it (both seen on the X stage), so an
+        absolute move must end at its target and no move may end on an active
+        limit input.
+
+        Raises:
+            MotorStateError: Fault
+            MotionInterruptedError: a stop was requested, or the drive left
+                Operation Enabled
+            LimitSwitchError: Stopped by, or ended on, a limit switch
+            MoveIncompleteError: Reported finished away from its target
+        """
         self._raise_if_stopped(run.token)
         status_word = self.read_status_word()
 
@@ -1223,7 +1216,7 @@ class Motor:
 
         if status_word & StatusWordBits.WARNING:
             if self.read_error_code() == LIMIT_SWITCH_ALARM:
-                self._wait_for_standstill()
+                self._wait_for_rest(self._timing.standstill_timeout)
                 raise LimitSwitchError(
                     f"Move stopped by a limit switch at position {self.read_position()}"
                 )
@@ -1243,6 +1236,7 @@ class Motor:
                         f"Move ended at {position}, {position - run.target:+d} from its "
                         f"target {run.target} (stopped by a limit switch?)"
                     )
+            logger.info("Motion complete")
             run.state = MotionState.DONE
 
     def _arrival_tolerance(self) -> int:
@@ -1252,9 +1246,7 @@ class Motor:
         window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
         return max(20 * window, 1000)
 
-    def _wait_for_rest(
-        self, timeout: float, superseded: Callable[[], bool] = lambda: False
-    ) -> bool:
+    def _wait_for_rest(self, timeout: float, commands: Optional[int] = None) -> bool:
         """
         Wait until the axis is at rest: its position has stayed within the
         position window (6067h) for the timing's homing_settle_time
@@ -1266,31 +1258,23 @@ class Motor:
 
         Args:
             timeout: Give up after this long (seconds)
-            superseded: Checked at every poll; True ends the wait at once
+            commands: the command count when the caller began; a newer command
+                ends the wait at once
 
         Returns:
             True at rest, False if the wait timed out or was superseded
         """
-        window = self._client.read_register_32bit(self._slave_id, Registers.POSITION_WINDOW.address)
         start = time.monotonic()
-        reference, since = self.read_position(), start
-        while not superseded():
+        rest = Rest(self.read_register(Registers.POSITION_WINDOW), self.read_position(), start)
+        while commands is None or self._command_seq == commands:
             now = time.monotonic()
-            if now - since >= self._timing.homing_settle_time:
+            if now - rest.since >= self._timing.homing_settle_time:
                 return True
             if now - start >= timeout:
                 return False
             time.sleep(self._timing.poll_interval)
-            position = self.read_position()
-            if abs(position - reference) > window:
-                reference, since = position, time.monotonic()
+            rest.still_for(self.read_position(), time.monotonic())
         return False
-
-    def _wait_for_standstill(self, timeout: Optional[float] = None) -> None:
-        """Wait until the axis is at rest (see _wait_for_rest), or the timeout"""
-        if timeout is None:
-            timeout = self._timing.standstill_timeout
-        self._wait_for_rest(timeout)
 
     # ==================== Velocity control ====================
 
@@ -1360,7 +1344,7 @@ class Motor:
 
         # Wait for rest without the lock: a quick stop, or a second stop, must
         # not queue behind a halt that is slow or not taking effect
-        at_rest = self._wait_for_rest(timeout, lambda: self._command_seq != commands)
+        at_rest = self._wait_for_rest(timeout, commands)
         if self._command_seq != commands:
             logger.info("Stop: a newer command has replaced the halted move")
             return
@@ -1438,7 +1422,7 @@ class Motor:
             wait: Whether to wait for completion
             token: see stop_token(). Default: read here, as the call begins.
             rest_distance: Counts. How close to its home position (607Ch) the
-                axis comes to rest after a run; see _homing_ended_unseen.
+                axis comes to rest after a run; see _poll_homing.
 
         Raises:
             MotionInterruptedError: A stop, or a disable, was requested since
@@ -1490,9 +1474,6 @@ class Motor:
             self.write_control_word(ControlWordBits.CMD_ENABLE_OPERATION)
             time.sleep(0.01)
             self._raise_if_stopped(token)
-            # Is "homing attained" showing from an earlier run? See _see_homing_begin.
-            stale = bool(self.read_status_word() & StatusWordBits.HOMING_ATTAINED)
-            self._raise_if_stopped(token)
             try:
                 self.write_control_word(
                     ControlWordBits.CMD_ENABLE_OPERATION | ControlWordBits.NEW_SET_POINT
@@ -1504,115 +1485,8 @@ class Motor:
             self._move_run = None
             run = self._homing_run = HomingRun(token, self._command_seq, rest_distance)
 
-        # Without the lock: a stop must not queue behind this
-        self._see_homing_begin(run, stale)
-
-        if wait:
-            self._wait_for_homing_complete(timeout, token)
-
-    def _see_homing_begin(self, run: HomingRun, stale: bool) -> None:
-        """
-        Settle, as the run starts, whether "homing attained" (bit 12) can be
-        trusted to mean this run
-
-        The drive clears the bit when a run begins and sets it when the run
-        has ended. If the bit was showing from an earlier run, only seeing it
-        clear tells this run's "attained" from that one's, and it can only be
-        seen clear while the run lasts. A caller that polls may come back
-        after the run has ended (it homed another axis meanwhile): by then
-        the bit is set again, and looks exactly as it did before the start.
-        So the clear is looked for here, at once, and not left to the polls.
-
-        Args:
-            run: the run that has just been started
-            stale: bit 12 was set just before the start
-        """
-        try:
-            method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
-            if method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME or not stale:
-                # No motion, so the bit may never clear; or nothing stale to
-                # mistake: the next "attained" is this run's
-                run.started = True
-                return
-            deadline = time.monotonic() + self._timing.set_point_timeout
-            while time.monotonic() < deadline and self._stop_seq == run.token:
-                if not self.read_status_word() & StatusWordBits.HOMING_ATTAINED:
-                    logger.info('"Homing attained" from the run before cleared: this run has begun')
-                    run.started = True
-                    return
-                time.sleep(self._timing.poll_interval)
-            run.started = False  # not seen to begin: the polls go on looking
-            logger.info('"Homing attained" from the run before has not cleared; still looking')
-        except ModbusError as e:
-            logger.warning(f"Could not watch the homing run begin ({e}); the polls will")
-
-    def _wait_for_homing_complete(self, timeout: float, token: int) -> None:
-        """
-        Wait for homing to complete
-
-        Uses **edge detection** on HOMING_ATTAINED (status word bit 12, in the
-        homing-mode sense) rather than level detection on TARGET_REACHED (bit 10).
-
-        Why bit 10 cannot be used: bit 10 (target reached) is set by a previous
-        positioning move and lingers in the drive's status word. When homing
-        starts, the operation mode is set to HOMING; if bit 10 still holds the
-        residual value from the last move, level detection would immediately
-        mistake it for "complete" before the motor has actually homed, leaving
-        the axis un-homed and its position stuck at the last move's endpoint.
-
-        Two-stage edge detection (1 -> 0 -> 1):
-          1. First wait for bit 12 to clear (1 -> 0), proving the drive has begun
-             a new homing move;
-          2. Then wait for bit 12 to set (-> 1) with the operation mode display
-             showing HOMING before declaring completion.
-        This distinguishes a "genuine new homing cycle" from "residual bits left
-        by the previous move."
-
-        Bit 12 comes on at the switch edge, while the axis is still decelerating
-        (50-90 µm still to go on the bench stages, then a few µm of settling;
-        X1 kept creeping for about 4 s), and on those drives bit 10 stays set
-        through the whole run. So after bit 12 the wait goes on until the
-        position settles (see _poll_homing_settled).
-
-        Method 35 (current position as home) does not move: the drive sets the
-        home when triggered (B06 5.7.4), so bit 12 can be set again before the
-        first read and there is no 1 -> 0 edge to wait for. Stage 1 is skipped.
-
-        Args:
-            token: the stop count home() read as it began; a stop requested
-                since then ends the wait with MotionInterruptedError
-        """
-        commands = self._command_seq
-        try:
-            self._watch_homing(timeout, token, commands)
-        except MotorError:
-            raise  # a verdict on the homing run, or a timeout that has halted the axis
-        except Exception as e:
-            logger.error(f"Wait for homing failed ({e}); {self._halt_if_enabled(commands)}")
-            raise
-
-    def _watch_homing(self, timeout: float, token: int, commands: int) -> None:
-        """Body of _wait_for_homing_complete: poll the run until it is done"""
-        run = self._homing_run
-        if run is None or run.token != token:
-            run = self._homing_run = HomingRun(token, commands)
-
-        start_time = time.monotonic()
-        outage: Optional[float] = None  # when the bus stopped answering
-
-        # The timeout is for the run itself; settling has its own
-        while run.state is HomingState.SETTLING or time.monotonic() - start_time < timeout:
-            try:
-                self._poll_homing(run)
-                if run.state is HomingState.DONE:
-                    return
-                outage = None
-            except ModbusError as e:
-                outage = self._ride_out(e, outage)
-
-            time.sleep(self._timing.poll_interval)
-
-        raise self._halt_on_timeout("homing to complete", timeout, commands)
+        if wait:  # without the lock: a stop must not queue behind this
+            self._wait_until_done(run, self._poll_homing, "homing to complete", timeout)
 
     def poll_homing(self) -> HomingState:
         """
@@ -1649,130 +1523,115 @@ class Motor:
         return run.state
 
     def _poll_homing(self, run: HomingRun) -> None:
-        """One look at a homing run; moves run.state on"""
-        if run.state is HomingState.SETTLING:
-            self._poll_homing_settled(run)
-            if run.state is HomingState.DONE and not run.spent:
-                self._mark_homed()  # the one place a run ends well
+        """
+        One look at a homing run; moves run.state on
+
+        The drive clears "homing attained" (status bit 12) when a run begins
+        and sets it when the run has ended. The run is over when the bit
+        shows, the drive is in homing mode and the axis has come to rest. It
+        must then stand at its home position (607Ch), within the run's rest
+        distance: that is where a homing run leaves an axis. A drive that took
+        the start words and did not run (an alarm locks it, say) shows the
+        same bit with the axis where it was. That is an error, and the axis is
+        halted.
+
+        "At rest" is the position staying within the drive's position window
+        (6067h): for the timing's homing_settle_time when the bit was seen to
+        clear for this run, and for the longer homing_unseen_time when it was
+        not. The bit then shows exactly as the run before left it, and only
+        time tells a run that was over before anyone looked (an axis that
+        starts inside its switch only backs off: 20 um in 20 ms) from one
+        that has not begun to move. Homing method 35 (here is home) involves
+        no motion and may never clear the bit, so it takes the longer wait.
+
+        Bit 10 (target reached) cannot be used: it lingers from the move
+        before, and on these drives it stays set through the whole run. Bit 12
+        comes on at the switch edge while the axis is still decelerating
+        (50-90 um to go on the bench stages; X1 kept creeping for about 4 s),
+        hence the wait for rest. A run that was seen and has not come to rest
+        after homing_settle_timeout ends with a warning, and a stop requested
+        while it settles ends the settling at once: homing itself succeeded.
+
+        Raises:
+            MotionInterruptedError: A stop was requested, or the drive left
+                Operation Enabled
+            MotorStateError: Fault, a homing error, or the axis came to rest
+                away from its home position (it has been halted)
+        """
+        if run.state is HomingState.SETTLING and self._stop_seq != run.token:
+            self._homing_done(run)
             return
-
         self._raise_if_stopped(run.token)
-        if run.started is None:
-            # Method 35 (the present position is home) involves no motion: the
-            # drive may never clear "homing attained" for it
-            method = self._client.read_register(self._slave_id, Registers.HOMING_METHOD.address)
-            run.started = method & 0xFF == HomingMethod.CURRENT_POSITION_AS_HOME
-
         status_word = self.read_status_word()
-
-        # Check for a fault
         if status_word & StatusWordBits.FAULT:
             raise self._fault_error("Fault occurred during homing")
         self._check_interrupted(run, status_word)
 
-        attained = bool(status_word & StatusWordBits.HOMING_ATTAINED)
-
-        if not run.started:
-            # Stage 1: wait for bit 12 to clear: the drive has started a new homing move
-            if not attained:
-                run.started = True
-                return
-            if not self._homing_ended_unseen(run):
-                return
-            run.started = True  # and on to stage 2, with this same status word
-
-        # Homing is underway. Only now is bit 13 meaningful as a homing error;
-        # checking it earlier could trip on a stale following-error bit (bit 13
-        # in profile-position mode) left by a previous move.
-        if status_word & StatusWordBits.HOMING_ERROR:
+        if not status_word & StatusWordBits.HOMING_ATTAINED:
+            if not run.started:
+                logger.info('"Homing attained" is clear: the run is under way')
+            run.started = True
+            run.rest = None
+            run.state = HomingState.RUNNING
+            return
+        # Bit 13 is a homing error only once the run is under way: before, it
+        # can be the following-error bit of the move before
+        if run.started and status_word & StatusWordBits.HOMING_ERROR:
             raise self._fault_error("Homing error")
 
-        # Stage 2: bit 12 set again, and the mode is still HOMING: homing complete
-        if attained and self.read_operation_mode() == OperationMode.HOMING:
-            logger.info("Homing complete")
-            run.window = self._client.read_register_32bit(
-                self._slave_id, Registers.POSITION_WINDOW.address
-            )
-            run.reference = self.read_position()
-            run.since = run.settling_since = time.monotonic()
-            run.state = HomingState.SETTLING
-
-    def _homing_ended_unseen(self, run: HomingRun) -> bool:
-        """
-        "Homing attained" shows, and was never seen to clear. Did the run
-        begin and end between two looks?
-
-        A run that starts just inside the switch only backs off it: 20 um
-        take 20 ms, less than one exchange through some USB adapters. The bit
-        then shows exactly as the run before left it. It is taken as this
-        run's once the drive is in homing mode and the axis has stood still
-        for the timing's homing_unseen_time.
-
-        And only if the axis then stands at its home position (607Ch), within
-        the run's rest_distance: that is where a run leaves it. A drive that took
-        the start words and did not run (an alarm locks it, say) shows the
-        same bit and leaves the axis where it was, which is an error: the
-        caller asked for a homing run, and home_all() must not go on to the
-        next axis.
-
-        Raises:
-            MotorStateError: the axis stands still away from its home position
-        """
         now = time.monotonic()
-        position = self.read_position()
-        if run.unseen_since == 0.0:
-            run.window = self._client.read_register_32bit(
-                self._slave_id, Registers.POSITION_WINDOW.address
-            )
-            run.reference, run.unseen_since = position, now
-            return False
-        if abs(position - run.reference) > run.window:
-            run.reference, run.unseen_since = position, now
-            return False
-        if now - run.unseen_since < self._timing.homing_unseen_time:
-            return False
-        if self.read_operation_mode() != OperationMode.HOMING:
-            return False
-        home = self.read_home_offset()
-        if run.rest_distance is None or abs(position - home) > run.rest_distance:
-            raise MotorStateError(
-                'The drive did not start homing: "homing attained" was showing from an '
-                f"earlier run and never cleared, and the axis stands still at {position}, "
-                f"not at its home position {home} (counts). Look for an alarm on the drive. "
-                f"The start is withdrawn: {self._halt_if_enabled(run.commands)}."
-            )
-        logger.info(
-            "Homing was not seen to run: the drive shows it attained, and the axis has "
-            f"stood still at its home position for {self._timing.homing_unseen_time:g} s"
-        )
-        return True
-
-    def _poll_homing_settled(self, run: HomingRun) -> None:
-        """
-        Settling: the position must stay within the position window (6067h)
-        for the timing's homing_settle_time, the tolerance the drive uses for
-        "target reached" after a move. Gives up with a warning after
-        homing_settle_timeout (homing itself has succeeded), and ends at once
-        if a stop was requested.
-        """
-        now = time.monotonic()
-        if self._stop_seq != run.token:
-            run.state = HomingState.DONE
+        if run.rest is None:
+            if self.read_operation_mode() != OperationMode.HOMING:
+                return
+            window = self.read_register(Registers.POSITION_WINDOW)
+            run.rest = Rest(window, self.read_position(), now)
+            run.attained_since = now
+            if run.started:
+                logger.info("Homing attained; waiting for the axis to come to rest")
+                run.state = HomingState.SETTLING
             return
         position = self.read_position()
-        if abs(position - run.reference) > run.window:
-            run.reference, run.since = position, now
-        if now - run.since >= self._timing.homing_settle_time:
+        still = run.rest.still_for(position, now)
+        if not run.started:
+            if still < self._timing.homing_unseen_time:
+                return
             logger.info(
-                f"Settled after homing at {run.reference} ({now - run.settling_since:.2f}s)"
+                "Homing was not seen to run: the drive shows it attained, and the axis has "
+                f"stood still for {self._timing.homing_unseen_time:g} s"
             )
-            run.state = HomingState.DONE
-        elif now - run.settling_since >= self._timing.homing_settle_timeout:
+        elif still < self._timing.homing_settle_time:
+            if now - run.attained_since < self._timing.homing_settle_timeout:
+                return
             logger.warning(
                 f"Position still changing {self._timing.homing_settle_timeout}s after homing "
-                f"(now {run.reference})"
+                f"(now {position})"
             )
-            run.state = HomingState.DONE
+
+        home = self.read_home_offset()
+        if run.rest_distance is not None and abs(position - home) > run.rest_distance:
+            if run.started:
+                what = (
+                    f"Homing ended {position - home:+d} counts from the home position "
+                    f"({position}, home {home}). If this axis comes to rest that far from "
+                    "home, widen AxisConfig.homing_rest_distance."
+                )
+            else:
+                what = (
+                    'The drive did not start homing: "homing attained" was showing from an '
+                    f"earlier run and never cleared, and the axis stands still at {position}, "
+                    f"not at its home position {home} (counts). Look for an alarm on the drive."
+                )
+            raise MotorStateError(
+                f"{what} The start is withdrawn: {self._halt_if_enabled(run.commands)}."
+            )
+        logger.info(f"Homing complete at {position}")
+        self._homing_done(run)
+
+    def _homing_done(self, run: HomingRun) -> None:
+        """The one place a homing run ends well: the axis is homed from here"""
+        run.state = HomingState.DONE
+        if not run.spent:
+            self._mark_homed()
 
     # ==================== Digital I/O ====================
 

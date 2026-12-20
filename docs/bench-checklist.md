@@ -34,9 +34,9 @@ and `--axis`.
 |---|---|
 | Enable (Z4: listen for the brake) | Operation Enabled; Z4's brake releases, and the axis does not drop |
 | Jog positive at the homing speed, before homing | the axis moves away from the origin switch. A faster jog is refused until the axis is homed. |
-| Home | the axis goes to the switch the table says (see the README's axis table), backs off, and reads about 0: within 1 mm, or set `homing_rest_distance` for that axis |
-| Home a second time, from mid-stroke, with logging at INFO | the axis runs to the switch again, and the log says `"Homing attained" from the run before cleared: this run has begun`. If it says `has not cleared` and later `Homing was not seen to run` although the axis ran, the bit does not clear at the start on this drive: report it (homing then also takes about 1.5 s longer). |
-| Set the zero where the axis stands (`set_home_position()`, T5) | the position reads 0 afterwards. An error "did not set the zero" on a drive that did set it means the position does not read 0 after homing method 35: report what it reads. |
+| Home | the axis goes to the switch the table says (see the README's axis table), backs off, and reads about 0. An error "Homing ended ... counts from the home position" means it rests more than 1 mm from home (or 607Ch is not 0 on this drive): note the numbers, and set `homing_rest_distance` for that axis. |
+| Home a second time, from mid-stroke, with logging at INFO | the axis runs to the switch again, and the log says `"Homing attained" is clear: the run is under way`. If that line is missing and the log says `Homing was not seen to run` although the axis ran, the bit does not clear at the start on this drive: report it (homing then also takes about a second longer). |
+| Set the zero where the axis stands (`set_home_position()`, T5) | takes about a second; the position reads 0 afterwards. An error "did not start homing" on a drive that did set the zero means the position does not read 0 after homing method 35: report what it reads. |
 | Move to mid-stroke, then to each end of the stroke | arrives; no `LimitSwitchError`; the position reads the target |
 | Press each limit switch by hand during a slow move | the axis stops; the move raises `LimitSwitchError` |
 | `stop(wait=True)` during a move | returns about 0.3 s after the axis comes to rest. If it takes 5 s, the position does not settle within the drive's position window: set `position_window` for that axis. |

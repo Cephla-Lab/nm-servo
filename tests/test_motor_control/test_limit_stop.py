@@ -13,6 +13,7 @@ from servo_service.motor_control import LimitSwitchError, Motor, MoveIncompleteE
 from servo_service.motor_control import motor as motor_module
 from servo_service.motor_control.registers import Registers
 from servo_service.timing import Timing
+from tests.simtools import wait_for_move
 
 R = Registers
 ON_LIMIT = 0x02B7  # operation enabled + warning, target not reached (seen on the drives)
@@ -52,7 +53,7 @@ def test_limit_stop_raises_at_once() -> None:
     m = motor(registers(ON_LIMIT, ABSOLUTE, 50000, 31000, error=0x8614))
     start = time.monotonic()
     with pytest.raises(LimitSwitchError, match="31000"):
-        m._wait_for_motion_complete(timeout=30, token=m._stop_seq)
+        wait_for_move(m, 30)
     assert time.monotonic() - start < 1
 
 
@@ -71,7 +72,7 @@ def test_limit_stop_waits_for_standstill() -> None:
 
     m._client.read_register_32bit.side_effect = read32
     with pytest.raises(LimitSwitchError, match="31660"):  # where it came to rest
-        m._wait_for_motion_complete(timeout=30, token=m._stop_seq)
+        wait_for_move(m, 30)
     assert positions == []  # waited through the deceleration
 
 
@@ -80,27 +81,27 @@ def test_move_ending_on_a_limit_input_is_an_error() -> None:
     regs = registers(REACHED, ABSOLUTE, 50000, 50000)
     regs[R.DIGITAL_INPUTS.address] = 0b01  # 60FDh: negative limit active
     with pytest.raises(LimitSwitchError, match="ended on a limit switch"):
-        motor(regs)._wait_for_motion_complete(timeout=1, token=0)
+        wait_for_move(motor(regs), 1)
 
 
 def test_other_warnings_do_not_end_the_wait() -> None:
     regs = registers(ON_LIMIT, ABSOLUTE, 50000, 50000, error=0x7302)  # encoder battery warning
     m = motor(regs)
     regs[R.STATUS_WORD.address] = REACHED | 0x0080
-    m._wait_for_motion_complete(timeout=1, token=m._stop_seq)
+    wait_for_move(m, 1)
 
 
 def test_reported_finished_short_of_the_target() -> None:
     m = motor(registers(REACHED, ABSOLUTE, 50000, 30000))
     with pytest.raises(MoveIncompleteError, match="-20000"):
-        m._wait_for_motion_complete(timeout=1, token=m._stop_seq)
+        wait_for_move(m, 1)
 
 
 def test_finished_within_tolerance() -> None:
     m = motor(registers(REACHED, ABSOLUTE, 50000, 50394))  # X once settled 394 units past
-    m._wait_for_motion_complete(timeout=1, token=m._stop_seq)
+    wait_for_move(m, 1)
 
 
 def test_relative_moves_are_not_position_checked() -> None:
     m = motor(registers(REACHED, RELATIVE, 5000, 123456))  # 607Ah holds a distance
-    m._wait_for_motion_complete(timeout=1, token=m._stop_seq)
+    wait_for_move(m, 1)

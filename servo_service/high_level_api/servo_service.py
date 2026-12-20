@@ -1443,21 +1443,13 @@ class ServoService:
         if offset != 0:
             raise MotorError(f"Home offset 607Ch reads {offset} after writing 0")
         motor.set_homing_method(HomingMethod.CURRENT_POSITION_AS_HOME)
-        motor.home(wait=True, token=token)
+        # The run involves no motion, so nothing but the position tells a drive
+        # that set the zero from one that took the start words and did
+        # nothing: it must read 0 afterwards, as closely as the drive itself
+        # calls "there" (its position window, 6067h). The run checks that.
+        window = max(1, motor.read_register(Registers.POSITION_WINDOW))
+        motor.home(wait=True, token=token, rest_distance=window)
 
-        # The run involves no motion, so nothing else tells a drive that set
-        # the zero from one that took the start words and did nothing. The
-        # position must read 0 as closely as the drive itself calls "there"
-        # (its position window, 6067h).
-        position = motor.read_position()
-        config = self.get_axis_config(axis)
-        if abs(position) > max(1, motor.read_register(Registers.POSITION_WINDOW)):
-            motor.clear_homed("its drive did not set the zero")
-            raise MotorStateError(
-                f"The drive did not set the zero of axis {axis.value}: the position still "
-                f"reads {config.pulses_to_mm(position):g} {config.unit}. Look for an alarm "
-                "on the drive."
-            )
         logger.info(f"Axis {axis.value} current position set as origin")
 
     def _active_home_switch_inputs(self, axis: AxisName) -> List[int]:

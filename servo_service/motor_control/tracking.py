@@ -36,6 +36,24 @@ class HomingState(Enum):
     DONE = "done"
 
 
+class Rest:
+    """
+    How long a position has stayed within a window: the one test for "at
+    rest", in the drive's own units (the window is its 6067h)
+    """
+
+    def __init__(self, window: int, position: int, now: float) -> None:
+        self.window = window
+        self.reference = position
+        self.since = now
+
+    def still_for(self, position: int, now: float) -> float:
+        """Seconds the position has stayed within the window, this reading included"""
+        if abs(position - self.reference) > self.window:
+            self.reference, self.since = position, now
+        return now - self.since
+
+
 class MoveRun:
     """One profile-position move, from its set-point to its end"""
 
@@ -48,6 +66,12 @@ class MoveRun:
         """How far from the target it may end (counts); read at the first need"""
         self.seen_enabled = False
         self.state = MotionState.MOVING
+
+    settling = False
+
+    @property
+    def done(self) -> bool:
+        return self.state is MotionState.DONE
 
 
 class HomingRun:
@@ -65,14 +89,18 @@ class HomingRun:
         """
         self.spent = False
         """The axis was un-homed since this run began: its end no longer makes it homed"""
-        self.started: Optional[bool] = None
-        """The drive has cleared "homing attained" for this run; None until the method is read"""
+        self.started = False
+        """The drive has been seen to clear "homing attained" for this run"""
         self.seen_enabled = False
         self.state = HomingState.RUNNING
-        # Settling: the position must stay within the window for a while
-        self.window = 0
-        self.reference = 0
-        self.since = 0.0
-        self.settling_since = 0.0
-        self.unseen_since = 0.0
-        """Since when the axis has stood still with the run not seen to begin (0: not yet looked)"""
+        self.rest: Optional[Rest] = None
+        """The watch on the position since "homing attained" showed"""
+        self.attained_since = 0.0
+
+    @property
+    def done(self) -> bool:
+        return self.state is HomingState.DONE
+
+    @property
+    def settling(self) -> bool:
+        return self.state is HomingState.SETTLING
