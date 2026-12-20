@@ -13,13 +13,6 @@ class ModbusError(ServoError):
     """Base exception class for Modbus communication"""
 
     def __init__(self, message: str, slave_id: Optional[int] = None):
-        """
-        Initialize the exception
-
-        Args:
-            message: Exception message
-            slave_id: Slave address
-        """
         super().__init__(message)
         self.message = message
         self.slave_id = slave_id
@@ -53,13 +46,6 @@ class ModbusExceptionResponse(ModbusError):
         exception_code: int,
         slave_id: Optional[int] = None,
     ):
-        """
-        Initialize
-
-        Args:
-            function_code: Function code (with exception flag)
-            slave_id: Slave address
-        """
         original_fc = function_code & 0x7F
         exception_name = self.EXCEPTION_CODES.get(
             exception_code, f"Unknown exception (0x{exception_code:02X})"
@@ -85,13 +71,6 @@ class CRCError(ModbusError):
         received_crc: int,
         slave_id: Optional[int] = None,
     ):
-        """
-        Initialize
-
-        Args:
-            received_crc: Actually received CRC
-            slave_id: Slave address
-        """
         message = f"CRC check failed: expected 0x{expected_crc:04X}, got 0x{received_crc:04X}"
         super().__init__(message, slave_id)
         self.expected_crc = expected_crc
@@ -107,13 +86,6 @@ class FrameError(ModbusError):
         raw_data: Optional[bytes] = None,
         slave_id: Optional[int] = None,
     ):
-        """
-        Initialize
-
-        Args:
-            message: Error message
-            slave_id: Slave address
-        """
         super().__init__(message, slave_id)
         self.raw_data = raw_data
 
@@ -129,16 +101,6 @@ class ResponseError(ModbusError):
         expected_fc: Optional[int] = None,
         received_fc: Optional[int] = None,
     ):
-        """
-        Initialize
-
-        Args:
-            message: Error message
-            expected_slave_id: Expected slave address
-            received_slave_id: Actually received slave address
-            expected_fc: Expected function code
-            received_fc: Actually received function code
-        """
         super().__init__(message, expected_slave_id)
         self.expected_slave_id = expected_slave_id
         self.received_slave_id = received_slave_id
@@ -150,13 +112,6 @@ class SlaveIdMismatchError(ResponseError):
     """Slave address mismatch error"""
 
     def __init__(self, expected_slave_id: int, received_slave_id: int):
-        """
-        Initialize
-
-        Args:
-            expected_slave_id: Expected slave address
-            received_slave_id: Actually received slave address
-        """
         message = f"Slave address mismatch: expected {expected_slave_id}, got {received_slave_id}"
         super().__init__(
             message,
@@ -174,14 +129,6 @@ class FunctionCodeMismatchError(ResponseError):
         received_fc: int,
         slave_id: Optional[int] = None,
     ):
-        """
-        Initialize
-
-        Args:
-            expected_fc: Expected function code
-            received_fc: Actually received function code
-            slave_id: Slave address
-        """
         message = f"Function code mismatch: expected 0x{expected_fc:02X}, got 0x{received_fc:02X}"
         super().__init__(
             message,
@@ -200,14 +147,6 @@ class ModbusTimeoutError(ModbusError):
         slave_id: Optional[int] = None,
         message: Optional[str] = None,
     ):
-        """
-        Initialize
-
-        Args:
-            timeout: Timeout in seconds
-            slave_id: Slave address
-            message: Custom message
-        """
         if message is None:
             message = f"Modbus communication timeout ({timeout}s)"
             if slave_id is not None:
@@ -223,13 +162,6 @@ class NoResponseError(ModbusError):
     """
 
     def __init__(self, slave_id: Optional[int] = None, retries: int = 0):
-        """
-        Initialize
-
-        Args:
-            slave_id: Slave address
-            retries: Number of retries
-        """
         message = "No response from slave"
         if slave_id is not None:
             message = f"No response from slave {slave_id}"

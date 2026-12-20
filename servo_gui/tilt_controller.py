@@ -489,7 +489,7 @@ class TiltController(QObject):
             if motor.get_state() == DriveState.OPERATION_ENABLED:
                 motor.disable()
             motor.set_slave_address(T5_ADDRESS)
-            stored = motor.read_slave_address()
+            stored = motor.read_register(Registers.SLAVE_ADDRESS)
             if stored != T5_ADDRESS:
                 raise MotorError(tr("tilt.address_not_stored", value=stored))
             motor.save_parameters()

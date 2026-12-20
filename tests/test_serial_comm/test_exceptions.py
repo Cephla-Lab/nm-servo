@@ -22,12 +22,6 @@ class TestSerialCommError:
         error = SerialCommError("test error")
         assert str(error) == "test error"
         assert error.message == "test error"
-        assert error.details == {}
-
-    def test_with_details(self) -> None:
-        """Test with details"""
-        error = SerialCommError("test error", details={"key": "value"})
-        assert error.details == {"key": "value"}
 
 
 class TestSerialPortError:
@@ -37,7 +31,6 @@ class TestSerialPortError:
         """Test with port name"""
         error = SerialPortError("port error", port_name="/dev/ttyUSB0")
         assert error.port_name == "/dev/ttyUSB0"
-        assert error.details["port_name"] == "/dev/ttyUSB0"
 
 
 class TestPortNotFoundError:

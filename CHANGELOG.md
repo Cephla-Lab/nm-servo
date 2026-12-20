@@ -293,7 +293,12 @@ yours used one, the replacement is in brackets.
 - `ServoService`: `get_all_axis_status` (loop over `get_axis_status`),
   `is_brake_released`, `planned_writes`; `get_all_axis_configs`.
 - `Motor`: `set_target_velocity`, `read_digital_outputs`,
-  `read_do_physical_state` (`read_register(Registers.X)` reads any register),
+  `read_do_physical_state`, and ten one-register readers only the tilt window
+  used (`read_slave_address`, `read_encoder_bits`, `read_polarity`,
+  `read_firmware_version`, `read_rated_voltage`, `read_under_voltage_point`,
+  `read_over_voltage_point`, `read_position_internal`,
+  `read_position_restore_mode`, `read_restore_blocking_position`):
+  `read_register(Registers.X)` reads any register the same way.
   `DEFAULT_STATE_TIMEOUT` (`Timing.state_timeout`), and the twelve setters
   listed under Connecting.
 - State decoding: `STATE_TRANSITIONS`, `get_command_control_word`,
@@ -304,7 +309,8 @@ yours used one, the replacement is in brackets.
   opens the port), `parse_write_response`, `FunctionCode.is_read` / `is_write`,
   `extract_crc`, `BroadcastError`, `ModbusExceptionResponse.is_illegal_*`.
 - Serial: `SerialPort.read_all`, `set_baudrate`, `configure`, `send_break`,
-  `out_waiting`, `PortConfigError`; `PortScanner.find_port`,
+  `out_waiting`, `PortConfigError`; the `details` dictionary on serial errors
+  (each error keeps its attributes, such as `port_name` and `timeout`); `PortScanner.find_port`,
   `find_rs485_adapters`, `find_by_vid_pid`, `find_by_serial_number`,
   `is_port_available`, `get_platform_port_prefix`, `refresh`;
   `PortInfo.is_usb`.

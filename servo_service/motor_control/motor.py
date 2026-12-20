@@ -1905,10 +1905,6 @@ class Motor:
         else:
             raise ServoValueError(f"Register size must be 1 or 2, not {size}")
 
-    def read_position_internal(self) -> int:
-        """6063h: absolute position in encoder units"""
-        return self.read_raw(Registers.POSITION_ACTUAL_INTERNAL.address, 2, signed=True)
-
     def read_home_offset(self) -> int:
         """607Ch (user units)"""
         return self.read_raw(Registers.HOME_OFFSET.address, 2, signed=True)
@@ -1931,18 +1927,6 @@ class Motor:
             self.read_raw(Registers.POSITION_RANGE_MAX.address, 2, signed=True),
         )
 
-    def read_position_restore_mode(self) -> int:
-        """2005h:18h: 0 multi-turn, 1 single turn"""
-        return self.read_raw(Registers.POSITION_RESTORE_MODE.address)
-
-    def read_restore_blocking_position(self) -> int:
-        """2005h:1Dh, raw 16-bit value"""
-        return self.read_raw(Registers.RESTORE_BLOCKING_POSITION.address)
-
-    def read_encoder_bits(self) -> int:
-        """2000h:19h"""
-        return self.read_raw(Registers.ENCODER_BITS.address, 2)
-
     def read_encoder_resolution(self) -> Tuple[int, int]:
         """608Fh:01h, :02h"""
         return (
@@ -1957,10 +1941,6 @@ class Motor:
             self.read_raw(Registers.GEAR_RATIO_DEN.address, 2),
         )
 
-    def read_polarity(self) -> int:
-        """607Eh"""
-        return self.read_raw(Registers.POLARITY.address)
-
     def read_di_config(self, di_number: int) -> Tuple[int, int]:
         """(function, logic) of DI1..DI3 (2003h)"""
         if di_number not in (1, 2, 3):
@@ -1968,29 +1948,9 @@ class Motor:
         function = Registers.DI1_FUNCTION.address + 2 * (di_number - 1)
         return self.read_raw(function), self.read_raw(function + 1)
 
-    def read_rated_voltage(self) -> int:
-        """2000h:07h (1 V)"""
-        return self.read_raw(Registers.RATED_VOLTAGE.address)
-
     def read_bus_voltage(self) -> float:
         """200Bh:15h, in volts"""
         return self.read_raw(Registers.BUS_VOLTAGE.address) / 10
-
-    def read_under_voltage_point(self) -> int:
-        """2001h:10h (1 V)"""
-        return self.read_raw(Registers.UNDER_VOLTAGE_POINT.address)
-
-    def read_over_voltage_point(self) -> int:
-        """2001h:0Eh (1 V)"""
-        return self.read_raw(Registers.OVER_VOLTAGE_POINT.address)
-
-    def read_firmware_version(self) -> int:
-        """1018h:03h"""
-        return self.read_raw(Registers.FIRMWARE_VERSION.address, 2)
-
-    def read_slave_address(self) -> int:
-        """200Ch:02h: the stored address (it takes effect after a power cycle)"""
-        return self.read_raw(Registers.SLAVE_ADDRESS.address)
 
     def set_slave_address(self, address: int) -> None:
         """200Ch:02h; save the parameters and power-cycle for it to take effect"""
