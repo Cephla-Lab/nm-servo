@@ -163,11 +163,11 @@ class Motor:
         self._seq_lock = threading.Lock()
         self._saving = False  # save_parameters() is waiting for the drive's flash
         self._answered = False  # the drive has answered a status read
-        # A drive seen enabled that is later found not enabled, without this
-        # motor having switched it off, lost its power stage on its own: it
+        # A drive seen enabled that is later found not enabled, while the last
+        # control word still asks for it, lost its power stage on its own: it
         # was switched off and on, or something else disabled it
         self._seen_enabled = False
-        self._commanded_off = False
+        self._asked_enabled = False  # see write_control_word
         # The move or the homing run under way, or the last one that ended well
         self._move_run: Optional[MoveRun] = None
         self._homing_run: Optional[HomingRun] = None
@@ -201,7 +201,7 @@ class Motor:
             self.clear_homed("its drive reported a fault")
         if decode_status_word(status_word) == DriveState.OPERATION_ENABLED:
             self._seen_enabled = True
-        elif self._seen_enabled and not self._commanded_off:
+        elif self._seen_enabled and self._asked_enabled:
             self._seen_enabled = False
             self.clear_homed("its drive was found switched off: it may have lost its power")
         return status_word
@@ -264,9 +264,11 @@ class Motor:
         """
         Write the control word
 
-        Args:
-            value: Control word value
+        It also says whether the drive is asked to be enabled (the four low
+        bits all set, as in every word that moves or holds an axis). Noted
+        before the write: a word whose reply is lost may still have arrived.
         """
+        self._asked_enabled = value & 0x000F == 0x000F
         self._client.write_register(self._slave_id, Registers.CONTROL_WORD.address, value)
 
     def read_position(self) -> int:
@@ -395,7 +397,6 @@ class Motor:
             if current_state != DriveState.OPERATION_ENABLED:
                 # On its way up: not "found disabled" until it has been seen enabled
                 self._seen_enabled = False
-            self._commanded_off = False
 
             if current_state == DriveState.OPERATION_ENABLED:
                 logger.info("Motor is already enabled")
@@ -458,9 +459,8 @@ class Motor:
         with self._command_lock:
             # Read first: a drive found not enabled here was not switched off
             # by this call (its supply was cut and restored, say), and that
-            # read counts it. Only from here on is "not enabled" this motor's doing.
+            # read counts it. The words written below say it is this motor's doing.
             current_state = self.get_state()
-            self._commanded_off = True
             logger.info(f"Disabling motor (current state: {current_state.value})")
 
             if current_state in (
@@ -497,7 +497,7 @@ class Motor:
         self.request_stop()
         with self._client.urgent(), self._command_lock:
             self._count_stop()
-            if self._seen_enabled and not self._commanded_off:
+            if self._seen_enabled and self._asked_enabled:
                 # One look before the drive is switched off, as in disable(): a
                 # drive found not enabled here lost its power and came back, and
                 # its position may have restarted. One attempt, and whatever it
@@ -509,7 +509,6 @@ class Motor:
                     # No usable answer: whether it kept its power cannot be told.
                     # (A port that is gone is not caught: nothing can be sent.)
                     self.clear_homed("its drive did not answer the look before a quick stop")
-            self._commanded_off = True  # not enabled from here on is this motor's doing
             self.write_control_word(ControlWordBits.CMD_QUICK_STOP)
 
     def request_stop(self) -> None:
@@ -644,7 +643,6 @@ class Motor:
         self.request_stop()  # as in disable()
         with self._command_lock:
             state = self.get_state()  # read first, as in disable()
-            self._commanded_off = True
             if state in (DriveState.SWITCH_ON_DISABLED, DriveState.FAULT):
                 return
             self.write_control_word(ControlWordBits.CMD_DISABLE_VOLTAGE)
