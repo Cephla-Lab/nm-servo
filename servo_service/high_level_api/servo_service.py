@@ -1446,7 +1446,8 @@ class ServoService:
         # The run involves no motion, so nothing but the position tells a drive
         # that set the zero from one that took the start words and did
         # nothing: it must read 0 afterwards, as closely as the drive itself
-        # calls "there" (its position window, 6067h). The run checks that.
+        # calls "there" (its position window, 6067h). The run checks that, and
+        # only warns when it saw the drive's "homing attained" bit clear.
         window = max(1, motor.read_register(Registers.POSITION_WINDOW))
         motor.home(wait=True, token=token, rest_distance=window)
 

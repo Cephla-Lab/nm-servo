@@ -1420,7 +1420,9 @@ class Motor:
             wait: Whether to wait for completion
             token: see stop_token(). Default: read here, as the call begins.
             rest_distance: Counts. How close to its home position (607Ch) the
-                axis comes to rest after a run; see _poll_homing.
+                axis comes to rest after a run. A run not seen under way that
+                rests farther off is an error, a run that was seen logs a
+                warning; see _poll_homing.
 
         Raises:
             MotionInterruptedError: A stop, or a disable, was requested since
@@ -1526,12 +1528,16 @@ class Motor:
 
         The drive clears "homing attained" (status bit 12) when a run begins
         and sets it when the run has ended. The run is over when the bit
-        shows, the drive is in homing mode and the axis has come to rest. It
-        must then stand at its home position (607Ch), within the run's rest
-        distance: that is where a homing run leaves an axis. A drive that took
-        the start words and did not run (an alarm locks it, say) shows the
-        same bit with the axis where it was. That is an error, and the axis is
-        halted.
+        shows, the drive is in homing mode and the axis has come to rest. A
+        homing run leaves an axis at its home position (607Ch), so that is
+        where it is then looked for, within the run's rest distance. A drive
+        that took the start words and did not run (an alarm locks it, say)
+        shows the same bit with the axis where it was: a run whose bit was
+        never seen to clear and that rests elsewhere is an error, and the
+        axis is halted. A run that was seen under way and rests elsewhere
+        counts, with a warning: no drive has been seen to end one there, and
+        an axis table that is wrong about where an axis rests must not keep a
+        rig from homing.
 
         "At rest" is the position staying within the drive's position window
         (6067h): for the timing's homing_settle_time when the bit was seen to
@@ -1553,8 +1559,9 @@ class Motor:
         Raises:
             MotionInterruptedError: A stop was requested, or the drive left
                 Operation Enabled
-            MotorStateError: Fault, a homing error, or the axis came to rest
-                away from its home position (it has been halted)
+            MotorStateError: Fault, a homing error, or a run not seen under
+                way left the axis away from its home position (it has been
+                halted)
         """
         if run.state is HomingState.SETTLING and self._stop_seq != run.token:
             self._homing_done(run)
@@ -1607,20 +1614,18 @@ class Motor:
 
         home = self.read_home_offset()
         if run.rest_distance is not None and abs(position - home) > run.rest_distance:
-            if run.started:
-                what = (
-                    f"Homing ended {position - home:+d} counts from the home position "
-                    f"({position}, home {home}). If this axis comes to rest that far from "
-                    "home, widen AxisConfig.homing_rest_distance."
-                )
-            else:
-                what = (
+            if not run.started:
+                raise MotorStateError(
                     'The drive did not start homing: "homing attained" was showing from an '
                     f"earlier run and never cleared, and the axis stands still at {position}, "
-                    f"not at its home position {home} (counts). Look for an alarm on the drive."
+                    f"not at its home position {home} (counts). Look for an alarm on the drive. "
+                    f"The start is withdrawn: {self._halt_if_enabled(run.commands)}."
                 )
-            raise MotorStateError(
-                f"{what} The start is withdrawn: {self._halt_if_enabled(run.commands)}."
+            logger.warning(
+                f"Homing ended {position - home:+d} counts from the home position "
+                f"({position}, home {home}), more than the {run.rest_distance} expected. The "
+                "run was seen under way, so it counts. If this axis comes to rest that far "
+                "from home, widen AxisConfig.homing_rest_distance."
             )
         logger.info(f"Homing complete at {position}")
         self._homing_done(run)

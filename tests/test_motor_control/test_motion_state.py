@@ -417,19 +417,24 @@ def test_a_relative_move_during_a_move_ends_where_its_check_said(make_service):
     assert service.get_position(Y2) == pytest.approx(18.5, abs=1.5)
 
 
-def test_a_homing_run_that_ends_away_from_home_is_an_error(make_service):
+def test_a_run_seen_under_way_that_ends_away_from_home_is_done_with_a_warning(make_service, caplog):
     # Y2 comes to rest about 0.1 mm from home after backing off its switch.
-    # An axis table that allows less than that says: this is not home.
+    # An axis table that allows less than that says: this is not home. The run
+    # was seen to run, so it counts, and the log carries the numbers.
     service, bus = make_service(homed=False)
     config = dataclasses.replace(service.get_axis_config(Y2), homing_rest_distance=0.001)
     service._axis_configs[Y2] = config
     service.enable()
 
-    with pytest.raises(MotorStateError, match="widen AxisConfig.homing_rest_distance"):
+    with caplog.at_level("WARNING", logger="servo_service.motor_control.motor"):
         service.home()
 
-    assert not service.is_homed(Y2)
-    assert service.get_motor(Y2).read_control_word() == 0x010F  # halted
+    assert service.is_homed(Y2)
+    position = service.get_motor(Y2).read_position()
+    messages = [record.getMessage() for record in caplog.records]
+    [warning] = [message for message in messages if "from the home position" in message]
+    assert f"Homing ended {position:+d} counts from the home position" in warning
+    assert "homing_rest_distance" in warning
 
 
 # ---- when a homing run counts as over: the timing rules, on a scripted drive
