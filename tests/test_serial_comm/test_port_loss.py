@@ -11,9 +11,9 @@ from serial import SerialException, SerialTimeoutException
 
 from servo_service import AxisName, ServoError
 from servo_service.serial_comm import (
-    PortAccessError,
     PortDisconnectedError,
     PortNotOpenError,
+    PortOpenError,
     ReadTimeoutError,
     SerialPort,
     SerialPortError,
@@ -142,7 +142,7 @@ def test_a_port_another_program_holds_is_an_access_error():
     )
 
     with patch("serial.Serial", side_effect=refused):
-        with pytest.raises(PortAccessError):
+        with pytest.raises(PortOpenError, match="another program"):
             port.open()
 
 

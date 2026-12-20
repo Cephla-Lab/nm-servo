@@ -9,34 +9,20 @@ from typing import Optional
 from ..errors import ServoError
 
 
-class SerialCommError(ServoError):
-    """Base exception class for serial communication"""
+class SerialPortError(ServoError):
+    """Base class for serial port errors"""
 
-    def __init__(self, message: str):
+    def __init__(self, message: str, port_name: Optional[str] = None):
         super().__init__(message)
         self.message = message
+        self.port_name = port_name
 
     def __str__(self) -> str:
         return self.message
 
 
-class SerialPortError(SerialCommError):
-    """Base class for serial port errors"""
-
-    def __init__(self, message: str, port_name: Optional[str] = None):
-        super().__init__(message)
-        self.port_name = port_name
-
-
-class PortNotFoundError(SerialPortError):
-    """Serial port not found error"""
-
-    def __init__(self, port_name: str):
-        super().__init__(f"Serial port '{port_name}' not found", port_name)
-
-
 class PortOpenError(SerialPortError):
-    """Serial port open error"""
+    """The port could not be opened: not there, held by another program, or refused"""
 
     def __init__(self, port_name: str, reason: str = ""):
         msg = f"Cannot open serial port '{port_name}'"
@@ -44,13 +30,6 @@ class PortOpenError(SerialPortError):
             msg += f": {reason}"
         super().__init__(msg, port_name)
         self.reason = reason
-
-
-class PortAccessError(SerialPortError):
-    """Serial port access permission error"""
-
-    def __init__(self, port_name: str):
-        super().__init__(f"No permission to access serial port '{port_name}'", port_name)
 
 
 class PortDisconnectedError(SerialPortError):
@@ -76,7 +55,7 @@ class PortNotOpenError(SerialPortError):
         super().__init__(msg, port_name)
 
 
-class ReadTimeoutError(SerialCommError):
+class ReadTimeoutError(SerialPortError):
     """Read timeout error"""
 
     def __init__(self, timeout: float, expected_bytes: int = 0, received_bytes: int = 0):
@@ -89,7 +68,7 @@ class ReadTimeoutError(SerialCommError):
         self.received_bytes = received_bytes
 
 
-class WriteError(SerialCommError):
+class WriteError(SerialPortError):
     """Write error"""
 
     def __init__(self, message: str = "Write failed", bytes_to_write: int = 0):

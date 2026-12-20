@@ -14,7 +14,7 @@ from servo_service import (
     ConnectError,
     ModbusError,
     MotorError,
-    SerialCommError,
+    SerialPortError,
     ServoError,
     ServoService,
     ServoValueError,
@@ -23,7 +23,6 @@ from servo_service import (
     motor_control,
     serial_comm,
 )
-from servo_service.modbus_rtu import ModbusTimeoutError
 from servo_service.serial_comm import SerialPort
 from servo_service.simulation import SimulatedBus, install_bus, reset_buses
 
@@ -48,13 +47,13 @@ def test_every_public_exception_is_a_servo_error(name, error):
 
 def test_there_are_exceptions_to_check():
     names = [name for name, _ in exported_exceptions()]
-    assert len(names) > 25
-    for expected in ("MotorError", "ModbusError", "SerialCommError", "NotHomedError"):
+    assert len(names) > 15
+    for expected in ("MotorError", "ModbusError", "SerialPortError", "NotHomedError"):
         assert any(name.endswith("." + expected) for name in names)
 
 
 def test_the_three_families_share_the_base():
-    for family in (MotorError, ModbusError, SerialCommError):
+    for family in (MotorError, ModbusError, SerialPortError):
         assert issubclass(family, ServoError)
     assert issubclass(ServoValueError, ValueError) and issubclass(ServoValueError, ServoError)
     assert issubclass(ConnectError, RuntimeError) and issubclass(ConnectError, ServoError)
@@ -95,11 +94,3 @@ def test_port_errors_are_servo_errors():
             port.write(b"\x01")  # never opened
     finally:
         reset_buses()
-
-
-def test_the_modbus_timeout_no_longer_shadows_the_builtin():
-    assert ModbusTimeoutError.__name__ == "ModbusTimeoutError"
-    assert not issubclass(ModbusTimeoutError, TimeoutError)  # the builtin
-    assert modbus_rtu.TimeoutError is ModbusTimeoutError  # the old name still resolves
-    assert "TimeoutError" not in modbus_rtu.__all__
-    assert "ModbusTimeoutError" in modbus_rtu.__all__

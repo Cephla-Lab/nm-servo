@@ -196,14 +196,25 @@ both: `servo_service.__version__`.
 ### Errors
 
 - New: `ServoError`, the base of everything the library raises on purpose.
-  `MotorError`, `ModbusError` and `SerialCommError` derive from it, so one
+  `MotorError`, `ModbusError` and `SerialPortError` derive from it, so one
   `except ServoError` covers a call.
 - Where the library raised a plain `ValueError` it raises `ServoValueError`,
   and a connect that finds an axis silent raises `ConnectError`. They are a
   `ValueError` and a `RuntimeError` as well, so older `except` clauses still
   catch them.
-- `modbus_rtu.TimeoutError`, which shadowed the builtin, is now
-  `ModbusTimeoutError`. The old name still resolves but is no longer exported.
+- `modbus_rtu.TimeoutError`, which shadowed the builtin, is gone (see the next
+  item: one attempt that times out is a `ReadTimeoutError`, and a request
+  that got no reply on any attempt is a `NoResponseError`, as before).
+- Fewer error classes, 23 instead of 30. Seven that a caller could not act on
+  differently are folded into two:
+  - a reply that is no valid answer (`CRCError`, `ResponseError`,
+    `SlaveIdMismatchError`, `FunctionCodeMismatchError`) is a `FrameError`;
+    the message says which it was. The client retries after one, as before.
+  - a port that will not open (`PortNotFoundError`, `PortAccessError`) is a
+    `PortOpenError`; the message says "port not found" or "no permission, or
+    another program has it open".
+  `SerialCommError` is folded into `SerialPortError`, the one base class for
+  port errors.
 
 ### Without waiting
 
@@ -253,7 +264,7 @@ both: `servo_service.__version__`.
   for another reason than a timeout is treated the same way; a write timeout
   is still a `WriteError`.
 - On Linux and macOS the port is opened exclusively: a second program on the
-  same adapter is refused (`PortAccessError`) instead of corrupting frames.
+  same adapter is refused (`PortOpenError`) instead of corrupting frames.
   Windows already did this.
 - `SerialPort.read_until` no longer reassigns the port's timeout on every
   pass. It can overrun its deadline by at most the timeout the port was
@@ -271,8 +282,7 @@ both: `servo_service.__version__`.
   A reply that echoes something else, or comes from another slave or with
   another function code, is a late reply to an earlier request: the buffer is
   cleared and the request retried, and only a mismatch on every attempt
-  raises (`ResponseError`, `SlaveIdMismatchError`,
-  `FunctionCodeMismatchError`). Such a reply used to be accepted as written,
+  raises (`FrameError`). Such a reply used to be accepted as written,
   or raised at the first attempt.
 - The receive buffer is cleared after the silent interval between frames, not
   before it.

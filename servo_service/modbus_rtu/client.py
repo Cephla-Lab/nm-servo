@@ -13,16 +13,7 @@ from typing import Deque, Dict, Iterator, List, Optional
 
 from ..errors import ServoValueError
 from ..serial_comm import ReadTimeoutError, SerialPort
-from .exceptions import (
-    CRCError,
-    FrameError,
-    FunctionCodeMismatchError,
-    ModbusError,
-    ModbusTimeoutError,
-    NoResponseError,
-    ResponseError,
-    SlaveIdMismatchError,
-)
+from .exceptions import FrameError, ModbusError, NoResponseError
 from .frame import (
     FrameBuilder,
     FunctionCode,
@@ -243,15 +234,10 @@ class ModbusClient:
                 response = self._exchange(request, expected_length)
                 self._silent_run[request.slave_id] = 0
                 return response
-            except (
-                ReadTimeoutError,
-                ModbusTimeoutError,
-                CRCError,
-                FrameError,
-                ResponseError,  # a reply that is not this request's: it came late
-            ) as e:
+            # FrameError: also a reply that is not this request's (it came late)
+            except (ReadTimeoutError, FrameError) as e:
                 last_error = e
-                if isinstance(e, (ReadTimeoutError, ModbusTimeoutError)):
+                if isinstance(e, ReadTimeoutError):
                     self._note_silence(request.slave_id)
                 else:
                     self._silent_run[request.slave_id] = 0  # it answered, if badly
@@ -264,7 +250,7 @@ class ModbusClient:
                 time.sleep(self._frame_interval * 2)
 
         # All attempts failed
-        if last_error is None or isinstance(last_error, (ReadTimeoutError, ModbusTimeoutError)):
+        if last_error is None or isinstance(last_error, ReadTimeoutError):
             raise NoResponseError(request.slave_id, tries - 1)
         raise last_error
 
@@ -321,7 +307,7 @@ class ModbusClient:
         request, arriving late, and says nothing about this write.
 
         Raises:
-            ResponseError: the reply is not this request's echo
+            FrameError: the reply is not this request's echo
         """
         if response.is_exception or request.function_code not in (
             FunctionCode.WRITE_SINGLE_REGISTER,
@@ -331,13 +317,10 @@ class ModbusClient:
         sent, echoed = request.data[:4], response.data[:4]
         if echoed != sent:
             address = int.from_bytes(sent[:2], "big")
-            raise ResponseError(
+            raise FrameError(
                 f"Slave {request.slave_id} answered the write to 0x{address:04X} with the "
                 f"echo of another request (sent {sent.hex()}, echoed {echoed.hex()})",
-                expected_slave_id=request.slave_id,
-                received_slave_id=response.slave_id,
-                expected_fc=request.function_code,
-                received_fc=response.function_code,
+                slave_id=request.slave_id,
             )
 
     def _wait_frame_interval(self) -> None:
@@ -383,14 +366,17 @@ class ModbusClient:
         # First read the header (slave_id + fc)
         header = self._serial.read_until(2, timeout=self._timeout)
         if len(header) < 2:
-            raise ModbusTimeoutError(self._timeout, expected_slave_id)
+            raise ReadTimeoutError(self._timeout)
 
         slave_id = header[0]
         function_code = header[1]
 
         # Check the slave address
         if slave_id != expected_slave_id:
-            raise SlaveIdMismatchError(expected_slave_id, slave_id)
+            raise FrameError(
+                f"Slave address mismatch: expected {expected_slave_id}, got {slave_id}",
+                slave_id=expected_slave_id,
+            )
 
         # Check whether this is an exception response
         is_exception = (function_code & 0x80) != 0
@@ -417,7 +403,10 @@ class ModbusClient:
 
         # Check the function code (ignoring the exception flag)
         if not is_exception and (function_code & 0x7F) != (expected_fc & 0x7F):
-            raise FunctionCodeMismatchError(expected_fc, function_code, slave_id)
+            raise FrameError(
+                f"Function code mismatch: expected 0x{expected_fc:02X}, got 0x{function_code:02X}",
+                slave_id=slave_id,
+            )
 
         return response
 
@@ -433,7 +422,7 @@ class ModbusClient:
             # Read the byte count
             byte_count_data = self._serial.read_until(1, timeout=self._timeout)
             if len(byte_count_data) < 1:
-                raise ModbusTimeoutError(self._timeout)
+                raise ReadTimeoutError(self._timeout)
 
             byte_count = byte_count_data[0]
             # Read the data + CRC

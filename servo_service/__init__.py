@@ -40,7 +40,7 @@ from .motor_control import (
     MotorStatus,
     OperationMode,
 )
-from .serial_comm import PortInfo, PortScanner, SerialCommError, SerialPort
+from .serial_comm import PortInfo, PortScanner, SerialPort, SerialPortError
 from .timing import Timing
 
 # The one place the version is written: pyproject.toml and servo_gui read it
@@ -76,5 +76,5 @@ __all__ = [
     "SerialPort",
     "PortScanner",
     "PortInfo",
-    "SerialCommError",
+    "SerialPortError",
 ]

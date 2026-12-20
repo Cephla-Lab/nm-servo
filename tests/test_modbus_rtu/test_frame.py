@@ -5,7 +5,7 @@ Modbus frame module tests
 import pytest
 
 from servo_service.modbus_rtu.crc import append_crc
-from servo_service.modbus_rtu.exceptions import CRCError, FrameError, ModbusExceptionResponse
+from servo_service.modbus_rtu.exceptions import FrameError, ModbusExceptionResponse
 from servo_service.modbus_rtu.frame import (
     FrameBuilder,
     FunctionCode,
@@ -74,7 +74,7 @@ class TestModbusResponse:
         """Test invalid CRC"""
         raw_data = bytes([0x01, 0x03, 0x02, 0x00, 0x27, 0xFF, 0xFF])
 
-        with pytest.raises(CRCError):
+        with pytest.raises(FrameError):
             ModbusResponse.from_bytes(raw_data)
 
     def test_from_bytes_too_short(self) -> None:

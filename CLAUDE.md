@@ -88,7 +88,7 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
   the blocking waits loop around them, and `ServoService.motion_state` /
   `homing_state` expose them. Change a completion rule there, never in one path only.
 - Every error raised on purpose is a `ServoError` (`servo_service/errors.py`): `MotorError`,
-  `ModbusError` and `SerialCommError` derive from it. Raise `ServoValueError` for a refused
+  `ModbusError` and `SerialPortError` derive from it. Raise `ServoValueError` for a refused
   argument, never a bare `ValueError` (it is still a `ValueError` for older callers).
 - The ISS instrument imports `servo_service.high_level_api.servo_service.ServoService`
   and `servo_service.high_level_api.axis_config.AxisName`, and calls

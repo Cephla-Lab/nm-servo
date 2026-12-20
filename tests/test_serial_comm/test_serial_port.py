@@ -8,8 +8,6 @@ import pytest
 import serial
 
 from servo_service.serial_comm.exceptions import (
-    PortAccessError,
-    PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
     ReadTimeoutError,
@@ -101,7 +99,7 @@ class TestSerialPortOpen:
         with patch("serial.Serial") as mock_serial:
             mock_serial.side_effect = serial.SerialException("no such file")
 
-            with pytest.raises(PortNotFoundError):
+            with pytest.raises(PortOpenError, match="port not found"):
                 port.open()
 
     def test_open_permission_denied(self) -> None:
@@ -111,7 +109,7 @@ class TestSerialPortOpen:
         with patch("serial.Serial") as mock_serial:
             mock_serial.side_effect = serial.SerialException("permission denied")
 
-            with pytest.raises(PortAccessError):
+            with pytest.raises(PortOpenError, match="another program"):
                 port.open()
 
     def test_open_other_error(self) -> None:

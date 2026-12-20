@@ -62,23 +62,12 @@ class ModbusExceptionResponse(ModbusError):
         self.exception_name = exception_name
 
 
-class CRCError(ModbusError):
-    """CRC checksum error"""
-
-    def __init__(
-        self,
-        expected_crc: int,
-        received_crc: int,
-        slave_id: Optional[int] = None,
-    ):
-        message = f"CRC check failed: expected 0x{expected_crc:04X}, got 0x{received_crc:04X}"
-        super().__init__(message, slave_id)
-        self.expected_crc = expected_crc
-        self.received_crc = received_crc
-
-
 class FrameError(ModbusError):
-    """Frame format error"""
+    """
+    The reply was not a valid answer to the request: a bad CRC, a malformed
+    frame, another slave's address, another function code, or the echo of
+    another write. The client tries again after one.
+    """
 
     def __init__(
         self,
@@ -88,71 +77,6 @@ class FrameError(ModbusError):
     ):
         super().__init__(message, slave_id)
         self.raw_data = raw_data
-
-
-class ResponseError(ModbusError):
-    """Response error"""
-
-    def __init__(
-        self,
-        message: str,
-        expected_slave_id: Optional[int] = None,
-        received_slave_id: Optional[int] = None,
-        expected_fc: Optional[int] = None,
-        received_fc: Optional[int] = None,
-    ):
-        super().__init__(message, expected_slave_id)
-        self.expected_slave_id = expected_slave_id
-        self.received_slave_id = received_slave_id
-        self.expected_fc = expected_fc
-        self.received_fc = received_fc
-
-
-class SlaveIdMismatchError(ResponseError):
-    """Slave address mismatch error"""
-
-    def __init__(self, expected_slave_id: int, received_slave_id: int):
-        message = f"Slave address mismatch: expected {expected_slave_id}, got {received_slave_id}"
-        super().__init__(
-            message,
-            expected_slave_id=expected_slave_id,
-            received_slave_id=received_slave_id,
-        )
-
-
-class FunctionCodeMismatchError(ResponseError):
-    """Function code mismatch error"""
-
-    def __init__(
-        self,
-        expected_fc: int,
-        received_fc: int,
-        slave_id: Optional[int] = None,
-    ):
-        message = f"Function code mismatch: expected 0x{expected_fc:02X}, got 0x{received_fc:02X}"
-        super().__init__(
-            message,
-            expected_slave_id=slave_id,
-            expected_fc=expected_fc,
-            received_fc=received_fc,
-        )
-
-
-class ModbusTimeoutError(ModbusError):
-    """Modbus communication timeout"""
-
-    def __init__(
-        self,
-        timeout: float,
-        slave_id: Optional[int] = None,
-        message: Optional[str] = None,
-    ):
-        if message is None:
-            message = f"Modbus communication timeout ({timeout}s)"
-            if slave_id is not None:
-                message += f", slave address: {slave_id}"
-        super().__init__(message, slave_id)
-        self.timeout = timeout
 
 
 class NoResponseError(ModbusError):
@@ -169,8 +93,3 @@ class NoResponseError(ModbusError):
             message += f" (retried {retries} times)"
         super().__init__(message, slave_id)
         self.retries = retries
-
-
-# The name this class had. It shadowed the builtin TimeoutError in every module
-# that imported it; kept so that such an import still works.
-TimeoutError = ModbusTimeoutError

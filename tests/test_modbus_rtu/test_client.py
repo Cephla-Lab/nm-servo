@@ -8,13 +8,7 @@ from typing import List, Optional
 
 import pytest
 
-from servo_service.modbus_rtu import (
-    CRCError,
-    ModbusExceptionResponse,
-    NoResponseError,
-    ResponseError,
-    SlaveIdMismatchError,
-)
+from servo_service.modbus_rtu import FrameError, ModbusExceptionResponse, NoResponseError
 from servo_service.modbus_rtu.client import ModbusClient
 from servo_service.modbus_rtu.crc import append_crc
 from servo_service.serial_comm import ReadTimeoutError
@@ -185,7 +179,7 @@ class TestWriteEcho:
         wrong = bytes([2, 0x06]) + CONTROL_WORD.to_bytes(2, "big") + (0x000F).to_bytes(2, "big")
         client, port = scripted_client([wrong, None])
 
-        client.write_register(1, CONTROL_WORD, 0x000F)  # was: SlaveIdMismatchError at once
+        client.write_register(1, CONTROL_WORD, 0x000F)  # was: FrameError at once
 
         assert len(port.requests) == 2
 
@@ -193,7 +187,7 @@ class TestWriteEcho:
         wrong = bytes([2, 0x06]) + CONTROL_WORD.to_bytes(2, "big") + (0x000F).to_bytes(2, "big")
         client, port = scripted_client([wrong] * 5)
 
-        with pytest.raises(SlaveIdMismatchError):
+        with pytest.raises(FrameError):
             client.write_register(1, CONTROL_WORD, 0x000F)
 
         assert len(port.requests) == 3  # every attempt was used
@@ -202,7 +196,7 @@ class TestWriteEcho:
         stale = bytes([1, 0x06]) + STATUS_WORD.to_bytes(2, "big") + (0x000F).to_bytes(2, "big")
         client, port = scripted_client([stale] * 5)
 
-        with pytest.raises(ResponseError, match="0380"):
+        with pytest.raises(FrameError, match="0380"):
             client.write_register(1, CONTROL_WORD, 0x000F)
 
         assert len(port.requests) == 3
@@ -270,7 +264,7 @@ class TestRetries:
         damaged[3] ^= 0x01
         client, port = scripted_client([Raw(bytes(damaged))] * 5)
 
-        with pytest.raises(CRCError):
+        with pytest.raises(FrameError):
             client.read_register(1, STATUS_WORD)
 
         assert len(port.requests) == 3

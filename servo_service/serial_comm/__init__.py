@@ -5,13 +5,10 @@ Provides serial device discovery, connection, and read/write functionality.
 """
 
 from .exceptions import (
-    PortAccessError,
     PortDisconnectedError,
-    PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
     ReadTimeoutError,
-    SerialCommError,
     SerialPortError,
     WriteError,
 )
@@ -20,11 +17,9 @@ from .serial_port import SerialPort
 
 __all__ = [
     # Exception classes
-    "SerialCommError",
     "SerialPortError",
-    "PortNotFoundError",
+    "SerialPortError",
     "PortOpenError",
-    "PortAccessError",
     "PortDisconnectedError",
     "PortNotOpenError",
     "ReadTimeoutError",

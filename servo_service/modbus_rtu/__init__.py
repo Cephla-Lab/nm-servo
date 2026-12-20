@@ -7,16 +7,10 @@ Modbus RTU communication: frame building, CRC checking, and the client.
 from .client import ModbusClient
 from .crc import append_crc, calculate_crc, calculate_crc_bytes, verify_crc
 from .exceptions import (
-    CRCError,
     FrameError,
-    FunctionCodeMismatchError,
     ModbusError,
     ModbusExceptionResponse,
-    ModbusTimeoutError,
     NoResponseError,
-    ResponseError,
-    SlaveIdMismatchError,
-    TimeoutError,
 )
 from .frame import (
     FrameBuilder,
@@ -43,11 +37,6 @@ __all__ = [
     # Exceptions
     "ModbusError",
     "ModbusExceptionResponse",
-    "CRCError",
     "FrameError",
-    "ResponseError",
-    "SlaveIdMismatchError",
-    "FunctionCodeMismatchError",
-    "ModbusTimeoutError",
     "NoResponseError",
 ]

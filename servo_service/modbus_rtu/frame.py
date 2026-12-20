@@ -11,7 +11,7 @@ from typing import List
 
 from ..errors import ServoValueError
 from .crc import append_crc, calculate_crc, verify_crc
-from .exceptions import CRCError, FrameError, ModbusExceptionResponse
+from .exceptions import FrameError, ModbusExceptionResponse
 
 
 class FunctionCode(IntEnum):
@@ -94,7 +94,7 @@ class ModbusResponse:
 
         Raises:
             FrameError: Frame format error
-            CRCError: CRC check failed
+            FrameError: CRC check failed, or the frame is malformed
         """
         if len(raw_data) < 5:  # Minimum frame: slave_id + fc + 1 byte data + 2 bytes CRC
             raise FrameError(
@@ -107,7 +107,10 @@ class ModbusResponse:
                 # Calculate the expected CRC
                 expected_crc = calculate_crc(raw_data[:-2])
                 received_crc = raw_data[-2] | (raw_data[-1] << 8)
-                raise CRCError(expected_crc, received_crc)
+                raise FrameError(
+                    f"CRC check failed: expected 0x{expected_crc:04X}, got 0x{received_crc:04X}",
+                    raw_data,
+                )
 
         slave_id = raw_data[0]
         function_code = raw_data[1]

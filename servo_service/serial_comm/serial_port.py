@@ -14,9 +14,7 @@ import serial
 from serial import SerialException, SerialTimeoutException
 
 from .exceptions import (
-    PortAccessError,
     PortDisconnectedError,
-    PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
     ReadTimeoutError,
@@ -24,6 +22,9 @@ from .exceptions import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Why a port that exists will not open
+IN_USE = "no permission, or another program has it open"
 
 
 class SerialPort:
@@ -112,8 +113,7 @@ class SerialPort:
             port: Serial port name (if not specified, uses the setting from the constructor)
 
         Raises:
-            PortNotFoundError: Serial port does not exist
-            PortAccessError: No permission to access
+            PortOpenError: the port does not exist, is held by another program, or was refused
             PortOpenError: Failed to open
         """
         if port is not None:
@@ -163,16 +163,16 @@ class SerialPort:
             except SerialException as e:
                 error_msg = str(e).lower()
                 if "no such file" in error_msg or "filenotfounderror" in error_msg:
-                    raise PortNotFoundError(self._port_name) from e
+                    raise PortOpenError(self._port_name, "port not found") from e
                 elif "permission" in error_msg or "access" in error_msg or "lock" in error_msg:
                     # "lock": another program holds the port
-                    raise PortAccessError(self._port_name) from e
+                    raise PortOpenError(self._port_name, IN_USE) from e
                 else:
                     raise PortOpenError(self._port_name, str(e)) from e
             except PermissionError as e:
-                raise PortAccessError(self._port_name) from e
+                raise PortOpenError(self._port_name, IN_USE) from e
             except FileNotFoundError as e:
-                raise PortNotFoundError(self._port_name) from e
+                raise PortOpenError(self._port_name, "port not found") from e
             except Exception as e:
                 raise PortOpenError(self._port_name, str(e)) from e
 

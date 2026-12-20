@@ -3,23 +3,20 @@ Serial port exception class tests
 """
 
 from servo_service.serial_comm.exceptions import (
-    PortAccessError,
-    PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
     ReadTimeoutError,
-    SerialCommError,
     SerialPortError,
     WriteError,
 )
 
 
 class TestSerialCommError:
-    """Test SerialCommError base class"""
+    """Test SerialPortError base class"""
 
     def test_basic_message(self) -> None:
         """Test basic message"""
-        error = SerialCommError("test error")
+        error = SerialPortError("test error")
         assert str(error) == "test error"
         assert error.message == "test error"
 
@@ -30,16 +27,6 @@ class TestSerialPortError:
     def test_with_port_name(self) -> None:
         """Test with port name"""
         error = SerialPortError("port error", port_name="/dev/ttyUSB0")
-        assert error.port_name == "/dev/ttyUSB0"
-
-
-class TestPortNotFoundError:
-    """Test PortNotFoundError"""
-
-    def test_message_format(self) -> None:
-        """Test message format"""
-        error = PortNotFoundError("/dev/ttyUSB0")
-        assert "ttyUSB0" in str(error)
         assert error.port_name == "/dev/ttyUSB0"
 
 
@@ -57,16 +44,6 @@ class TestPortOpenError:
         error = PortOpenError("/dev/ttyUSB0", "device busy")
         assert "device busy" in str(error)
         assert error.reason == "device busy"
-
-
-class TestPortAccessError:
-    """Test PortAccessError"""
-
-    def test_message_format(self) -> None:
-        """Test message format"""
-        error = PortAccessError("/dev/ttyUSB0")
-        assert "permission" in str(error)
-        assert error.port_name == "/dev/ttyUSB0"
 
 
 class TestPortNotOpenError:

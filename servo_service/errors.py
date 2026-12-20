@@ -6,7 +6,7 @@ The base of every error this library raises on purpose
     except ServoError as e:
         ...
 
-MotorError (motor_control), ModbusError (modbus_rtu) and SerialCommError
+MotorError (motor_control), ModbusError (modbus_rtu) and SerialPortError
 (serial_comm) all derive from ServoError. The two below are for what used to
 be a plain ValueError or RuntimeError: they are still one, so an older
 `except ValueError` keeps catching them.
