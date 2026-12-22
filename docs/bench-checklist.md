@@ -14,7 +14,7 @@ and `--axis`.
 
 | Check | How | Expect |
 |---|---|---|
-| The axis answers, and how fast | `python bench/reply_time.py --port COM11 --axis X1 --count 10000` | no errors; maximum under 50 ms; median a few ms. A median near 50 ms on Windows means pyserial's `flush()` is sleeping on every request. |
+| The axis answers, and how fast | `python bench/reply_time.py --port COM11 --axis X1 --count 10000` | no errors; maximum under 50 ms; median a few ms. A median of 16 ms is an FTDI adapter's latency timer at its default: set it to 1 ms (Windows: the port's advanced settings in Device Manager). A median near 50 ms on Windows means pyserial's `flush()` is sleeping on every request. |
 | The drive is commissioned | `python bench/limit_switches.py --port COM11 --axis X1` | each input's function equals the configured one. On a drive never set up they read 0. |
 | Which input bit is which switch | the same with `--watch 30`, pressing each switch by hand | one line per press. Note which of 60FDh's bits 0 to 2 changes for each switch (the manual does not say). |
 | No alarm is waiting | `python bench/alarm_history.py --port COM11 --axis X1` | error code 0x0000 |
@@ -67,8 +67,8 @@ press Stop or E-stop and enable again. The axis must ask to be homed.
 ## Still to be answered on a drive
 
 - Does a block read of three registers at 0x037F (error code, control word,
-  status word) answer on a servo drive, and on the STM28? If so, a status
-  read can become one request.
+  status word) answer on the STM28? On a servo drive it does (Z4,
+  2026-12-22), so a status read can become one request there.
 - The highest speed and acceleration each axis runs without a fault. The
   tables say 500 mm/s and 5000 mm/s² for every servo axis; the notes record
   Z4 at about 110 mm/s, and a fault at 4000 mm/s².

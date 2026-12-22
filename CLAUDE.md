@@ -235,3 +235,24 @@ Where one of these differs from the manual, the hardware is right.
   check that the switches are connected.
 - **A motor that does not move while its status looks right:** the main power is
   off, or the encoder is not configured.
+- **Z4 on the single-axis rig** (2026-12-22, this library on Linux through an
+  FTDI adapter; nothing else was on the bus):
+  - 605Ah (quick stop option, 0x03BF) reads 2: a quick stop ends in Switch On
+    Disabled and the brake engages. The axis held within 0.5 µm.
+  - A block read of three registers at 0x037F (error code, control word,
+    status word) answers, with the values the single reads give.
+  - Homing, method 18: "homing attained" read clear about 0.16 s after the
+    mode write on every run, the first after connecting and one straight
+    after method 35 included. The bit comes on at the switch, the axis then
+    creeps for 2 to 2.5 s before it is at rest, and it rests 0.12 to 0.16 mm
+    from home. 607Ch holds 0.
+  - Method 35 never shows the bit clear, although it was showing from the run
+    before; the position reads 0 (1 count) afterwards. `set_home_position()`
+    takes 1.3 s.
+  - After a Halt at 20 mm/s the axis is within 7.6 µm of its rest position in
+    0.16 s and within the position window (10 counts, 0.76 µm) after 0.87 s,
+    so `stop(wait=True)` returns after about 1.4 s (0.5 s from 4 mm/s).
+  - Moves at 5 to 100 mm/s end within 1 µm of the target. 0 mm and 65 mm are
+    reached without a limit switch.
+  - A request takes 16 ms with the adapter as found (its latency timer is
+    16 ms) and 6 ms with the timer at 1 ms: 10,000 status reads, no error.
