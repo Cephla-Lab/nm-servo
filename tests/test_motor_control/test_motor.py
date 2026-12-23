@@ -74,3 +74,19 @@ def test_homing_methods_match_manual() -> None:
     assert {m.value for m in HomingMethod} == set(range(17, 31)) | {35, 37, 38}
     assert HomingMethod(18) is HomingMethod.POSITIVE_LIMIT_SWITCH
     assert HomingMethod(17) is HomingMethod.NEGATIVE_LIMIT_SWITCH
+
+
+def test_repr_does_not_touch_the_bus() -> None:
+    """A log line or a debugger view must not send a request (it took 2 s on a silent drive)"""
+    client = MagicMock()
+    client.read_register.side_effect = AssertionError("repr read a register")
+    motor = Motor(client, slave_id=7)
+
+    assert repr(motor) == "Motor(slave_id=7, state=Unknown)"  # nothing read yet
+
+    client.read_register.side_effect = None
+    client.read_register.return_value = 0x0237  # Operation Enabled
+    motor.get_state()
+    client.read_register.side_effect = AssertionError("repr read a register")
+
+    assert repr(motor) == "Motor(slave_id=7, state=Operation enabled)"  # the state last seen

@@ -10,9 +10,8 @@ using the CiA402 state machine. It drives the Z4 axis of the ISS OPS
 liquid-handling instrument and the XYG321-A 3-axis stage. It continues
 [veerwang/ServoMotor](https://github.com/veerwang/ServoMotor); see README "Origin".
 
-The original code was written by a less experienced developer: expect
-inconsistencies, and verify behavior against the manual rather than trusting
-comments.
+Verify behaviour against the manual (B06) rather than trusting an older
+comment: several register addresses and units in the first version were wrong.
 
 ## Commands
 
@@ -22,15 +21,18 @@ python -m servo_gui                    # GUI
 python -m servo_gui --simulate         # GUI on simulated drives (port "sim://")
 python -m servo_gui.stage              # 3-axis stage window (X1, Y2, Z3 at once)
 python -m servo_gui.tilt               # T5 tilt bring-up window (STM2851 stepper); --simulate for sim://
+python examples/stage_demo.py          # three simulated axes: home, move without waiting, poll
 pytest                                 # unit tests; never touches hardware
 black . && isort .                     # format
-flake8 servo_service servo_gui tests  # lint
+flake8 servo_service servo_gui tests bench  # lint
 mypy servo_service servo_gui           # type check
 ```
 
-`tests/integration/` contains **hardware scripts** that open a serial port and
-move motors. pytest ignores them (`tests/conftest.py`). Never run one unless the
-user asks for it and has confirmed the stage is clear.
+`bench/` holds scripts a person runs at a rig. They are **read-only** (no write,
+no enable, no motion; a test checks it) and need `--port` and `--axis`:
+`reply_time.py`, `limit_switches.py`, `alarm_history.py`, `monitor.py`. Never run
+one on a real port unless the user asks for it. The scripts that moved motors
+(`tests/integration/`) were deleted; git has them.
 
 `tools/set_encoder_resolution.py --port COM11 --axis X1` saves a drive's 608Fh
 (encoder resolution) to its flash, with a power cycle before and after so the
@@ -46,15 +48,48 @@ servo_gui/                      PyQt5 GUI: DriveController + views (motion, regi
                                 tilt_window / TiltController / tilt_model: T5 tilt bring-up (read-only connect, Apply lock)
 servo_service/high_level_api/   ServoService: multi-axis, mm <-> pulse conversion, AxisConfig
 servo_service/motor_control/    Motor (CiA402 commands, PP moves, homing), StateMachine, registers
-servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; one lock per request
+                                one command lock per Motor: every control-word write is inside it
+servo_service/modbus_rtu/       ModbusClient: frames, CRC-16, retries; the bus is locked per attempt,
+                                and urgent requests (stops) go before queued ones
 servo_service/serial_comm/      SerialPort (pyserial wrapper), PortScanner
 servo_service/simulation/       simulated drives behind the port "sim://" (Modbus RTU frames)
 ```
 
 - `ServoService` is the entry point; it is a context manager.
-- Axis parameters live in `DEFAULT_AXIS_CONFIGS` (`axis_config.py`). There is no
-  config file.
+- Rig data has one way in: `ServoService(axis_configs=...)`. The numbers of the
+  stages the library knows are in `servo_service/rigs.py`, one table per stage
+  (`ISS_AXES`, `XYG321A_AXES`, `TILTER_AXES`); `DEFAULT_AXIS_CONFIGS` is the first
+  two together. `AxisConfig` is frozen. A rig that differs passes its own copy
+  (`dataclasses.replace(XYG321A_AXES[axis], stroke_max=...)`); it does not edit the
+  table. The library reads no config file: the application owns where its numbers
+  come from (Squid-Fluidics: its `config.yaml`).
+- `connect()` sets up and verifies every axis of a service built with
+  `axis_configs` (only the current axis for one built on the default table, with a
+  `DeprecationWarning`). It refuses a drive whose 608Fh differs from the
+  configuration (`AxisConfigMismatchError`, nothing written; `overwrite_scaling=True`
+  writes it). A drive that is powered (enabled, or holding in Quick Stop) gets
+  nothing but the motion profile, and that only while it stands still. Any failure
+  closes the port. `connected_axes` lists the axes set up; the `*_all` helpers act
+  on those.
+- `move_to` needs a homed axis (`NotHomedError`); unhomed, `move_by` and `jog` only
+  creep (at most `homing_velocity_high`). `require_homed=False` on each call is the
+  caller vouching for the position; the tilt window does, because T5 has no homing
+  run. Homed is lost on a fault, on a drive found switched off and on, on a whole
+  request's worth of attempts in a row unanswered, on a set-up that wrote more than
+  the profile, when a homing run starts (until it ends well), and on disconnect
+  (`ServoService.is_homed` asks `Motor.is_homed`: the motor object keeps the flag,
+  sets it where a homing run ends well and drops it on those events).
+  It cannot see a power cycle of a drive that is disabled and not being talked to.
+- A command on an axis `connect()` was not given is refused (`MotorStateError`); stop,
+  quick stop, disable, fault reset and every read never are.
 - 32-bit registers are big-endian on this drive (high word at the lower address).
+- A blocking wait and a polling caller share one set of rules: `Motor._poll_move` /
+  `_poll_homing` look at a run once (`motor_control/tracking.py` holds the run's state),
+  the blocking waits loop around them, and `ServoService.motion_state` /
+  `homing_state` expose them. Change a completion rule there, never in one path only.
+- Every error raised on purpose is a `ServoError` (`servo_service/errors.py`): `MotorError`,
+  `ModbusError` and `SerialPortError` derive from it. Raise `ServoValueError` for a refused
+  argument, never a bare `ValueError` (it is still a `ValueError` for older callers).
 - The ISS instrument imports `servo_service.high_level_api.servo_service.ServoService`
   and `servo_service.high_level_api.axis_config.AxisName`, and calls
   `connect`, `enable`, `home`, `move_to(position_mm, velocity_mm_s=..., axis=...)`
@@ -70,10 +105,16 @@ servo_service/simulation/       simulated drives behind the port "sim://" (Modbu
 
 - `docs/nimotion_register_reference.md` — register map, operating modes, DI/DO,
   object dictionary, XYG321-A stage data (transcribed from manual revision A).
-- `documents/` — vendor PDFs. The Modbus manual **B06** (Chinese) is the newest
-  and authoritative; check register questions against it.
+- `documents/README.md` — the vendor manuals by revision and SHA-256. The PDFs are
+  not in the repository (not ours to distribute); a local copy goes in `documents/`,
+  which ignores `*.pdf`. The Modbus manual **B06** (Chinese) is the newest and
+  authoritative; check register questions against it.
+- `CHANGELOG.md` — what changes for a caller, version by version. Add to it with
+  every change a caller can see.
+- `docs/bench-checklist.md` — what a rig must show the first time it runs a new
+  version: the things the simulator cannot.
 
-## Current Axis Configuration (Updated 2026-01-15)
+## Axes
 
 | Axis | Slave ID | Model | Encoder | Lead | Stroke | Brake | Homing | Polarity |
 |------|----------|-------|---------|------|--------|-------|--------|----------|
@@ -109,516 +150,114 @@ keeps 0x00 with stroke −80…+5° and drive limits −82…+7°; the plate-til
 shows the negative (−5…+80°). Open bench questions and the RP2040 register sequence:
 `docs/t5-tilt-bringup.md`.
 
-**Source of truth:** `DEFAULT_AXIS_CONFIGS` in `servo_service/high_level_api/axis_config.py`. It is written to the drive on every connect and axis switch. The motion limits (607Fh from `max_velocity`, 60C5h / 60C6h from `max_acceleration`) and the profile (6081h, 6083h-6085h) are read back after writing; a drive that keeps a different value fails connect / the axis switch with a MotorError.
-
-## Z4 Axis (verified 2026-01-14, ISS changes since)
-
-### Specifications
-
-| Parameter | Value | Notes |
-|-----------|-------|-------|
-| Motor Model | PMMP4010D-485-OHEB-D04 | NiMotion integrated servo |
-| Slave Address | 4 | Modbus RTU address |
-| Motor Power | 100W | With holding brake |
-| Encoder Type | Single-turn Absolute | 17-bit resolution |
-| Encoder Resolution | 131072 pulses/rev | 2^17 |
-| Ball Screw Lead | 10mm | 1 rev = 10mm linear |
-| **Pulses per mm** | **13107.2** | 131072 / 10 |
-| Stroke | 0 - 65mm | 61 mm measured; config allows 65 because the ISS `z_down` position needs it. The lower limit switch is the physical protection. |
-| Max Speed | 500 mm/s | |
-| Positioning Accuracy | ±0.01mm | |
-
-### Brake Configuration
-
-| Parameter | Value | Notes |
-|-----------|-------|-------|
-| DO Port | DO1 | Digital output 1 |
-| Logic | High = Release | 1 = brake released |
-| Release Delay | 500ms | Wait after release before motion |
-| Control Mode | Automatic | Follows motor enable state |
-
-### DI Configuration (Limit Switches)
-
-| DI | Function | Logic | Description |
-|----|----------|-------|-------------|
-| DI2 | 15 (Negative Limit) | 0 (Active Low) | Lower limit switch |
-| DI3 | 14 (Positive Limit) | 0 (Active Low) | Upper limit switch |
-
-### Homing Configuration
-
-| Parameter | Value | Notes |
-|-----------|-------|-------|
-| Homing Method | 18 | Positive (upper) limit switch — homes upward. Was 17 (negative limit) before the ISS change. |
-| Homing High Speed | 20 mm/s | Search speed |
-| Homing Low Speed | 4 mm/s | Final approach speed |
-| Homing Acceleration | 100 mm/s² | |
-| Homing Timeout | 60000 ms | 60 seconds |
-
-### Unit Conversion
-
-```python
-# Position
-pulses = mm * 13107.2
-mm = pulses / 13107.2
-
-# Velocity
-pulses_per_sec = mm_per_sec * 13107.2
-mm_per_sec = pulses_per_sec / 13107.2
-
-# Example: Move to 30mm
-target_pulses = 30 * 13107.2 = 393216 pulses
-```
-
-## Development Notes
-
-- All numerical values in documentation are decimal unless suffixed with 'h' (hexadecimal)
-- Object notation: `<index>:<sub-index>` (e.g., 1003h:02h)
-- CRC uses Modbus RTU standard (CRC-16)
-- Save parameters to EEPROM: Write "save" (0x65766173) to register 0026h
-- Parameters take effect after power cycle or reboot
-
-## Important: CiA402 Object Index to Modbus Address Mapping
-
-### About the Address Mapping
-
-The mapping from CiA402 object indexes to Modbus addresses in the NiMotion drive **has no simple calculation formula**. Each register address must be confirmed against the NiMotion manual.
-
-**Common mistake**: Assuming the address mapping follows a linear rule (e.g., `Modbus address = (object index - 0x6000) * 0x10`). This is wrong.
-
-### Verified Register Address Mapping Table
-
-The following addresses were verified on hardware and/or against the B06 object dictionary. Rows for 603Fh, 60FDh, 60FEh, 6091h and the 6099h:02 type were wrong in the original table and were corrected to match B06 on 2026-10-11.
-
-#### Control and Status Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Control Word | 6040h | 0380h | UINT16 | RW |
-| Status Word | 6041h | 0381h | UINT16 | RO |
-| Error Code | 603Fh | **037Fh** | UINT16 | RO |
-| Operation Mode Set | 6060h | **03C2h** | INT8 | RW |
-| Operation Mode Display | 6061h | **03C3h** | INT8 | RO |
-
-#### Position Control Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Actual Position | 6064h | **03C8h** | INT32 | RO |
-| Target Position | 607Ah | **03E7h** | INT32 | RW |
-| Following Error | 60F4h | **0440h** | INT32 | RO |
-
-#### Velocity Control Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Actual Velocity | 606Ch | **03D5h** | INT32 | RO |
-| Target Velocity | 60FFh | **0448h** | INT32 | RW |
-| Profile Velocity | 6081h | **03F8h** | UINT32 | RW |
-
-#### Acceleration/Deceleration Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Profile Acceleration | 6083h | **03FCh** | UINT32 | RW |
-| Profile Deceleration | 6084h | **03FEh** | UINT32 | RW |
-| Quick Stop Deceleration | 6085h | **0400h** | UINT32 | RW |
-
-#### Torque Control Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Target Torque | 6071h | **03DBh** | INT16 | RW |
-| Actual Torque | 6077h | **03E3h** | INT16 | RO |
-
-#### Homing Control Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Homing Method | 6098h | **0416h** | INT8 | RW |
-| Homing High Speed | 6099h:01 | **0417h** | UINT32 | RW |
-| Homing Low Speed | 6099h:02 | **0419h** | INT32 | RW |
-| Homing Acceleration | 609Ah | **041Bh** | UINT32 | RW |
-
-#### Digital IO Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Digital Inputs | 60FDh | **044Ch** | UINT32 | RO |
-| Physical Outputs | 60FEh:01 | **044Eh** | UINT32 | RO |
-| Physical Output Enable | 60FEh:02 | **0450h** | UINT32 | RO |
-
-#### Encoder / Gear Ratio Registers
-
-| Register | CiA402 Index | Modbus Address | Type | Access |
-|--------|-------------|-------------|------|------|
-| Encoder Resolution - Numerator | 608Fh:01 | **0406h** | UINT32 | RW |
-| Encoder Resolution - Denominator | 608Fh:02 | **0408h** | UINT32 | RW |
-| Gear Ratio - Numerator | 6091h:01 | **040Eh** | UINT32 | RW |
-| Gear Ratio - Denominator | 6091h:02 | **0410h** | UINT32 | RW |
-
-### Notes on Reading/Writing 32-bit Registers
-
-**Important**: Verified on actual hardware (2026-01-10), the NiMotion drive uses **Big Endian**:
-- High Word: base address (lower address)
-- Low Word: base address + 1 (higher address)
-
-Read example (reading actual position 6064h):
-```python
-high = read_register(slave, 0x03C8)  # High word at lower address
-low = read_register(slave, 0x03C9)   # Low word at higher address
-value = (high << 16) | low
-```
-
-Write example (writing target position 607Ah):
-```python
-write_register(slave, 0x03E7, (target >> 16) & 0xFFFF)  # High word at lower address
-write_register(slave, 0x03E8, target & 0xFFFF)          # Low word at higher address
-```
-
-Writing with write_multiple_registers:
-```python
-high = (value >> 16) & 0xFFFF
-low = value & 0xFFFF
-write_multiple_registers(slave, address, [high, low])  # Big endian: high word first
-```
-
-## Summary of Practical Testing Experience (2026-01-10)
-
-This section records important findings verified through actual hardware testing. These may differ from the official manual.
-
-### 1. 32-bit Register Byte Order
-
-**Key finding**: The NiMotion drive uses **Big Endian**, not the little endian described in the manual.
-
-| Address | Content |
-|------|------|
-| Base address | High Word |
-| Base address + 1 | Low Word |
-
-```python
-# Correct read approach (big endian)
-values = read_holding_registers(slave, address, 2)
-value = (values[0] << 16) | values[1]
-
-# Correct write approach (big endian)
-high = (value >> 16) & 0xFFFF
-low = value & 0xFFFF
-write_multiple_registers(slave, address, [high, low])
-```
-
-**Incorrect example** (causes abnormal read values):
-```python
-# Incorrect little-endian read
-value = (values[1] << 16) | values[0]  # Produces the wrong value!
-```
-
-### 2. Motion Mode Units
-
-#### PP Mode (Profile Position)
-
-| Parameter | Register | Unit | Notes |
-|------|--------|------|------|
-| Target Position | 607Ah (0x03E7) | user units | Encoder pulses |
-| Actual Position | 6064h (0x03C8) | user units | Encoder pulses |
-| Profile Velocity | 6081h (0x03F8) | user units/s | **Not RPM!** |
-| Profile Acceleration | 6083h (0x03FC) | user units/s² | |
-| Profile Deceleration | 6084h (0x03FE) | user units/s² | |
-
-#### PV Mode (Profile Velocity)
-
-| Parameter | Register | Unit | Notes |
-|------|--------|------|------|
-| Target Velocity | 60FFh (0x0448) | user units/s | **Not RPM!** |
-| Actual Velocity | 606Ch (0x03D5) | RPM | Actual velocity is in RPM |
-| Profile Acceleration | 6083h (0x03FC) | user units/s² | |
-| Profile Deceleration | 6084h (0x03FE) | user units/s² | |
-
-### 3. Unit Conversion Formulas
-
-Assuming encoder_resolution = 10000 (pulses/rev):
-
-```
-# Velocity conversion
-RPM = velocity_user_units × 60 / encoder_resolution
-velocity_user_units = RPM × encoder_resolution / 60
-
-# Example
-50000 user units/s = 50000 × 60 / 10000 = 300 RPM
-300 RPM = 300 × 10000 / 60 = 50000 user units/s
-```
-
-### 4. CiA402 State Machine Verification Results
-
-State transition command sequence (verified):
-
-```python
-# Enable sequence
-SHUTDOWN = 0x0006       # → Ready to switch on
-SWITCH_ON = 0x0007      # → Switched on
-ENABLE_OPERATION = 0x000F  # → Operation enabled
-
-# PP mode motion trigger
-START_ABSOLUTE = 0x001F    # Absolute position move
-START_RELATIVE = 0x005F    # Relative position move
-
-# PV mode Halt stop
-HALT = 0x010F              # Enable + Halt bit
-```
-
-### 5. Verified Features
-
-| Test | Result | Notes |
-|------|------|------|
-| PP mode position motion | 7/7 passed | Position error ±4 pulses |
-| PV mode velocity motion | 8/8 passed | Velocity accuracy < 1% |
-| CiA402 state machine | Passed | All state transitions correct |
-| Halt stop function | Passed | Stops within 0.69 seconds |
-| 32-bit register read/write | Passed | Using big endian |
-
-### 6. Common Errors and Solutions
-
-| Issue | Cause | Solution |
-|------|------|---------|
-| Abnormally large velocity read value (e.g., 130000000) | 32-bit byte order error | Read using big endian |
-| Position value negative and very large | 32-bit byte order error | Read using big endian |
-| Read-back does not match after writing parameter | 32-bit byte order error | Write using big endian |
-| Motor does not move but status is correct | Hardware not powered or encoder not configured | Check main power and encoder |
-
-### 7. Test Script Locations
-
-```
-tests/integration/
-├── test_l4_001_pp_mode.py   # PP mode position motion test
-└── test_l4_002_pv_mode.py   # PV mode velocity motion test
-```
-
-Run tests:
-```bash
-python3 tests/integration/test_l4_001_pp_mode.py --auto
-python3 tests/integration/test_l4_002_pv_mode.py --auto
-```
-
-### 8. DI (Digital Input) Configuration Experience
-
-#### Important Register Addresses
-
-| Function | Register | Modbus Address | Notes |
-|------|--------|-------------|------|
-| DI physical state monitor | 200Bh:05h | **0x01E2** | bit0=DI1, bit1=DI2, bit2=DI3 |
-| DO physical state monitor | 200Bh:06h | 0x01E3 | bit0=DO1 |
-| DI1 function | 2003h:03h | 0x00D5 | |
-| DI1 logic | 2003h:04h | 0x00D6 | |
-| DI2 function | 2003h:05h | 0x00D7 | |
-| DI2 logic | 2003h:06h | 0x00D8 | |
-| DI3 function | 2003h:07h | 0x00D9 | |
-| DI3 logic | 2003h:08h | 0x00DA | |
-
-**Note**: The DI monitor register is 0x01E2, not 0x01E3!
-
-#### DI Function Numbers
-
-| Function Number | Description |
-|----------|------|
-| 0 | Undefined |
-| 1 | Motor enable (NiMotion mode) |
-| 2 | Alarm reset |
-| 14 | **Positive limit switch** |
-| 15 | **Negative limit switch** |
-| 31 | **Home switch** |
-
-#### DI Logic Options
-
-| Value | Description |
-|----|------|
-| 0 | Active low (commonly used for NO-type limit switches) |
-| 1 | Active high |
-| 2 | Rising edge |
-| 3 | Falling edge |
-
-#### Z Axis Limit Switch Configuration (verified 2026-01-12)
-
-**Note**: The actual hardware wiring differs from what was expected; corrected via software configuration.
-
-```python
-# DI2 configured as negative limit (lower limit) - actual hardware wiring
-write_register(0x03, 0x00D7, 15)  # function = 15 (negative limit)
-write_register(0x03, 0x00D8, 0)   # logic = 0 (active low)
-
-# DI3 configured as positive limit (upper limit) - actual hardware wiring
-write_register(0x03, 0x00D9, 14)  # function = 14 (positive limit)
-write_register(0x03, 0x00DA, 0)   # logic = 0 (active low)
-```
-
-#### Determining Limit Switch State
-
-Limit switches are normally open (NO) type:
-- **When triggered**: switch closes → DI low → corresponding bit = 0
-- **When not triggered**: switch opens → DI high → corresponding bit = 1
-
-```python
-# Read DI state
-di_state = read_register(0x03, 0x01E2)
-di1 = bool(di_state & 0x0001)  # DI1 state
-di2 = bool(di_state & 0x0002)  # DI2 state (negative limit)
-di3 = bool(di_state & 0x0004)  # DI3 state (positive limit)
-
-# Determine limit state (active low)
-at_negative_limit = not di2  # DI2=0 means at negative limit
-at_positive_limit = not di3  # DI3=0 means at positive limit
-```
-
-### 9. Test Script Locations (Updated)
-
-```
-tests/integration/
-├── test_l4_001_pp_mode.py          # PP mode position motion test
-├── test_l4_002_pv_mode.py          # PV mode velocity motion test
-├── test_l4_003_homing.py           # Homing operation test
-├── test_max_average_speed.py       # Maximum average speed test
-├── test_gui_comprehensive.py       # Comprehensive GUI test
-├── test_motor_initialization.py    # Motor parameter initialization test
-├── diagnose_limit_switches.py      # Limit switch diagnostics
-└── detect_limit_switch_wiring.py   # Limit switch wiring detection
-```
-
-#### Motor Parameter Initialization Test Usage
-
-```bash
-# Initialize and verify Z axis parameters
-python3 tests/integration/test_motor_initialization.py --axis Z
-
-# Verify parameters only (do not perform initialization)
-python3 tests/integration/test_motor_initialization.py --axis Z --verify-only
-```
-
-### 10. Homing Notes
-
-#### CiA402 Digital Input Register (60FDh)
-
-| Bit | Description |
-|----|------|
-| Bit 0 | Negative limit switch (1=triggered) |
-| Bit 1 | Positive limit switch (1=triggered) |
-| Bit 2 | Home switch (1=triggered) |
-
-**Important**: 60FDh shows the logical state recognized by the drive and must be cross-checked against the physical DI state (0x01E2).
-
-**Caution:** B06 does not document this bit layout, and the observations above were made reading 0x0447, which is not 60FDh (60FDh is at 0x044C). Re-check on hardware before relying on it.
-
-#### Homing Methods
-
-| Method | Description | Required Switch |
-|------|------|-----------|
-| 17 | Negative limit homing | Negative limit switch (DI function 15) |
-| 18 | Positive limit homing | Positive limit switch (DI function 14) |
-| 37 | Positive-direction blocking | None |
-| 38 | Negative-direction blocking | None |
-
-#### When Homing Is Done
-
-Measured on Y2, Z3 and X1 (2026-10-12): status bit 12 (homing attained) comes on at the switch edge while the axis is still decelerating (50-90 µm to go), and bit 10 stays set through the whole run, so neither marks the end. `Motor.home(wait=True)` therefore also waits until the position stays within 6067h for 0.3 s (5 s cap). Y2/Z3 settle within about 1 s; X1 creeps for about 4 s.
-
-#### Troubleshooting Homing Failures
-
-1. **Check 60FDh state**: If it shows a limit already triggered, the homing operation fails immediately
-2. **Verify DI logic**: The physical state and logic configuration must match
-3. **Alarm code 0x8610**: Homing timeout; check that the limit switches are correctly connected
-
-### 11. Z Axis Maximum Average Speed Test (2026-01-12)
-
-#### Test Conditions
-
-| Parameter | Value |
-|------|------|
-| Test stroke | 50mm (5mm ↔ 55mm) |
-| Set maximum speed | 500 mm/s |
-| Actual effective stroke | 61mm (0mm ~ 61mm) |
-
-#### Test Results
-
-| Acceleration | Forward Avg Speed | Reverse Avg Speed | Status |
-|--------|-------------|-------------|------|
-| 500 mm/s² | ~62 mm/s | ~67 mm/s | Stable |
-| 2000 mm/s² | 81.1 mm/s | 103.0 mm/s | Stable |
-| **3000 mm/s²** | **110.6 mm/s** | **113.1 mm/s** | **Best** |
-| 4000 mm/s² | - | - | Fault |
-
-#### Conclusions
-
-- The **maximum stable average speed of the Z axis over a 50mm stroke is about 110-113 mm/s**
-- Using **acceleration 3000 mm/s²** is recommended for best performance
-- 4000 mm/s² exceeds the motor's stable operating range and causes a fault
-- The forward/reverse speed difference is about 2.2%, very balanced
-
-#### Theoretical Analysis
-
-- The 50mm stroke is not enough for the motor to accelerate to the maximum speed of 500 mm/s
-- Reaching 500 mm/s requires a stroke of at least 83.3mm:
-  - Acceleration distance = v²/(2a) = 500²/(2×3000) = 41.67mm
-  - Deceleration distance = 41.67mm
-  - Total = 83.3mm
-- The current motion is a triangular velocity profile (no constant-speed segment)
-
-#### Test Script
-
-```bash
-python3 tests/integration/test_max_average_speed.py
-```
-
-## Project Update History
-
-### 2026-10-11
-
-**Standalone repository and cleanup** (see git history for details)
-- History starts from upstream `8f27ca3`; the ISS vendored changes are one commit on top.
-- Register map checked against manual B06: fixed 603Fh (037Fh), 60FDh (044Ch), 60FEh (044Eh, RO),
-  6091h (040Eh/0410h), the HomingMethod enum (17-30, 35, 37, 38), and the same constants in the
-  hardware scripts.
-- Fixed: Modbus transactions not thread-safe; Stop/jog enabling a disabled drive; GUI Clear Fault
-  writing Disable Voltage; Stop/E-stop hitting the selected rather than the moving axis; actual
-  velocity treated as pulses/s (it is rpm).
-- Removed unused config.yaml, numpy/pyqtgraph/PyYAML, empty packages; added CI.
-- Open (needs hardware): PP set-point handshake / Halt-resume behavior behind the jog bugs
-  (TODO.md), accel/decel never written on connect, 2002h:01h (00B1h) never set to CiA402 mode.
-
-### 2026-01-15
-
-**Axis rename: Z1 → Z4**
-- Renamed the Z1 axis to Z4 (Slave ID = 4 unchanged)
-- Updated all related code, configuration, and documentation
-- Affected files:
-  - `servo_service/high_level_api/axis_config.py` - AxisName enum and configuration
-  - `servo_service/high_level_api/servo_service.py` - Default axis setting
-  - `servo_service/__init__.py` - Example code
-  - `config.yaml` - Axis configuration
-  - `app/i18n.py` - Internationalization strings
-  - `app/widgets/axis_panel.py` - Comments
-  - `tests/integration/test_z4_connection.py` - Renamed from test_z1_connection.py
-  - `tests/integration/test_z4_motion.py` - Renamed from test_z1_motion.py
-  - `README.md`, `CLAUDE.md` - Documentation
-
-### 2026-01-14
-
-**Y2 axis homing direction correction**
-- Added `driver_polarity` configuration option to AxisConfig
-- Set drive polarity 0xC0 for the Y2 axis (both position and velocity inverted)
-- Corrected the Y2 axis homing direction issue
-
-**Axis naming standardization**
-- Renamed the Y axis to Y2 (Slave ID: 2)
-- Renamed the Z axis to Z3 (Slave ID: 3)
-- Updated all related code and documentation
-
-### 2026-01-12
-
-**Z axis limit switch configuration**
-- Verified DI2 = negative limit, DI3 = positive limit (opposite of expected wiring)
-- Updated DI configuration to match actual hardware wiring
-- Maximum average speed test: reaches ~110 mm/s at acceleration 3000 mm/s²
-
-### 2026-01-10
-
-**Z axis homing function verification**
-- Corrected the homing timeout parameter (default 0ms → 60000ms)
-- Verified blocking homing (Method 38) function
-- Confirmed 32-bit registers use big endian
+**Source of truth:** the tables in `servo_service/rigs.py` (`DEFAULT_AXIS_CONFIGS` is the ISS and XYG321-A tables together). `connect()` makes sure every axis it was given holds it (read first, written only where it differs, read back; see `ServoService._planned_writes`); selecting an axis writes nothing. The motion limits (607Fh from `max_velocity`, 60C5h / 60C6h from `max_acceleration`) and the profile (6081h, 6083h-6085h) are read back after writing; a drive that keeps a different value fails connect with a MotorError.
+
+## Z4 (ISS instrument)
+
+PMMP4010D-485-OHEB-D04: 100 W, holding brake, single-turn absolute 17-bit
+encoder (13107.2 pulses/mm with the 10 mm lead). Verified 2026-01-14; the ISS
+changes came after.
+
+- Brake on DO1, released by a high level. The drive switches it with the enable
+  state (`brake_auto_control`); a move waits `brake_release_delay_ms` (500) after
+  the release.
+- Limit switches, both active low: DI2 = function 15 (negative limit, the lower
+  switch), DI3 = function 14 (positive limit, the upper switch). The wiring is the
+  opposite of what was first assumed; the configuration follows the wiring.
+- Homing: method 18, upward onto the upper switch (17 before the ISS change);
+  search 20 mm/s, approach 4 mm/s, 100 mm/s², timeout 60 s.
+- Stroke: 61 mm measured. The configuration allows 0 to 65 mm because the ISS
+  `z_down` position needs it; the lower limit switch is the physical protection.
+- Speed (2026-01-12, 50 mm strokes between 5 and 55 mm, 500 mm/s commanded),
+  average over the stroke, forward / reverse:
+
+  | Acceleration | Forward | Reverse | |
+  |---|---|---|---|
+  | 500 mm/s² | about 62 mm/s | about 67 mm/s | stable |
+  | 2000 mm/s² | 81.1 mm/s | 103.0 mm/s | stable |
+  | 3000 mm/s² | 110.6 mm/s | 113.1 mm/s | stable, the best |
+  | 4000 mm/s² | | | fault |
+
+  A 50 mm stroke is too short to reach 500 mm/s (at 3000 mm/s² that takes
+  83.3 mm), so these profiles were triangular. The configuration still allows
+  500 mm/s and 5000 mm/s² (the `AxisConfig` default): more than has run without
+  a fault.
+
+## The drive, as verified on hardware
+
+Where one of these differs from the manual, the hardware is right.
+
+- **Addresses.** No formula leads from a CiA402 index to its Modbus address (not
+  `(index - 0x6000) * 0x10`, nor any other): each comes from the manual's object
+  dictionary. `servo_service/motor_control/registers.py` is the table, and
+  `tests/test_motor_control/test_registers.py` checks it against B06.
+- **32-bit registers are big-endian:** the high word is at the lower address,
+  whatever the manual says (2026-01-10). Read both words in one request and
+  combine `(values[0] << 16) | values[1]`; write `[high, low]`. The other way
+  round gives a velocity like 130000000, a large negative position, or a write
+  that does not read back.
+- **Units.** Target and actual position (607Ah, 6064h) are user units: encoder
+  pulses at the 608Fh scaling. Profile velocity 6081h and target velocity 60FFh
+  are user units/s, **not rpm**; 6083h and 6084h are user units/s². Actual
+  velocity 606Ch reads in **rpm** (`rpm = units/s × 60 / encoder resolution`).
+- **Notation.** The manual's values are decimal unless suffixed `h`; objects are
+  written `<index>:<sub-index>` (1003h:02h).
+- **Saving.** Writing "save" (0x65766173) to 0026h stores the parameters in the
+  drive's flash; they take effect after a power cycle.
+- **Control words** verified: 0x0006 Shutdown, 0x0007 Switch On, 0x000F Enable
+  Operation; 0x001F starts an absolute PP move, 0x005F a relative one; 0x010F is
+  Halt. Early tests (2026-01-10): PP moves ended within ±4 pulses of the target,
+  and a Halt stopped the axis within 0.69 s.
+- **Digital inputs.** The wired levels are at 200Bh:05h = 0x01E2 (bit 0 = DI1,
+  bit 1 = DI2, bit 2 = DI3). 0x01E3 is the output monitor (200Bh:06h, bit 0 =
+  DO1), not the inputs. Function and logic of DI1 to DI3 are 2003h:03h to 08h =
+  0x00D5 to 0x00DA (function then logic, per input). Functions: 0 none, 1 motor
+  enable (NiMotion mode), 2 alarm reset, 14 positive limit, 15 negative limit,
+  31 home switch (`DIFunction`). Logic: 0 active low, 1 active high, 2 rising
+  edge, 3 falling edge.
+- **Limit switches** on Z4, Y2 and Z3 are normally open and active low: a pressed
+  switch reads 0 in 0x01E2. X1's are normally closed (see X1 above).
+- **60FDh (0x044C)** is what the drive makes of its inputs. B06 does not give its
+  bit layout. "Bit 0 negative limit, bit 1 positive limit, bit 2 home switch"
+  was observed reading 0x0447, which is not 60FDh. Check it with
+  `bench/limit_switches.py --watch` before relying on it.
+- **Homing methods:** 17 negative limit switch, 18 positive limit switch, 35 sets
+  zero where the axis stands, 37 and 38 run against a hard stop (positive and
+  negative direction; 38 was run on Z in 2026-01).
+- **When homing is done** (measured on Y2, Z3 and X1, 2026-10-12): status bit 12
+  (homing attained) comes on at the switch edge while the axis is still
+  decelerating (50-90 µm to go), and bit 10 stays set through the whole run, so
+  neither marks the end. A homing run therefore also waits until the position
+  stays within 6067h for 0.3 s (5 s cap; `Timing`). Y2 and Z3 settle within about
+  1 s; X1 creeps for about 4 s.
+- **A homing run that fails at once:** 60FDh already shows a limit as triggered,
+  or the DI logic does not match the wiring. Alarm 0x8610 is the homing timeout:
+  check that the switches are connected.
+- **A motor that does not move while its status looks right:** the main power is
+  off, or the encoder is not configured.
+- **Z4 on the single-axis rig** (2026-12-22, this library on Linux through an
+  FTDI adapter; nothing else was on the bus):
+  - 605Ah (quick stop option, 0x03BF) reads 2: a quick stop ends in Switch On
+    Disabled and the brake engages. The axis held within 0.5 µm.
+  - A block read of three registers at 0x037F (error code, control word,
+    status word) answers, with the values the single reads give.
+  - Homing, method 18: "homing attained" read clear about 0.16 s after the
+    mode write on every run, the first after connecting and one straight
+    after method 35 included. The bit comes on at the switch, the axis then
+    creeps for 2 to 2.5 s before it is at rest, and it rests 0.12 to 0.16 mm
+    from home. 607Ch holds 0.
+  - Method 35 never shows the bit clear, although it was showing from the run
+    before; the position reads 0 (1 count) afterwards. `set_home_position()`
+    takes 1.3 s.
+  - After a Halt at 20 mm/s the axis is within 7.6 µm of its rest position in
+    0.16 s and within the position window (10 counts, 0.76 µm) after 0.87 s,
+    so `stop(wait=True)` returns after about 1.4 s (0.5 s from 4 mm/s).
+  - Moves at 5 to 100 mm/s end within 1 µm of the target. 0 mm and 65 mm are
+    reached without a limit switch.
+  - A request takes 16 ms with the adapter as found (its latency timer is
+    16 ms) and 6 ms with the timer at 1 ms: 10,000 status reads, no error.
+  - A power cycle brings back the values the drive has saved: polarity 0
+    (connect writes 0x80), quick stop deceleration 38 mm/s² (connect: 1000),
+    the saved limits and ramps. The inputs and the brake output are saved on
+    this drive and stay. The position is kept: it read the same 31.8 mm,
+    with the other sign.

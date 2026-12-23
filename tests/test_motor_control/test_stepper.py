@@ -92,23 +92,6 @@ class TestRawAccess:
 
 
 class TestBringUpWrites:
-    def test_software_limits(self) -> None:
-        client = MagicMock()
-        Motor(client, slave_id=5).set_software_limits(-2548, 11650)
-        assert client.write_register_32bit.call_args_list == [
-            call(5, Registers.SOFTWARE_LIMIT_MIN.address, -2548, signed=True),
-            call(5, Registers.SOFTWARE_LIMIT_MAX.address, 11650, signed=False),
-        ]
-        with pytest.raises(ValueError):
-            Motor(client, slave_id=5).set_software_limits(10, -10)
-
-    def test_restore_mode_and_cut_point_are_checked(self) -> None:
-        motor = Motor(MagicMock(), slave_id=5)
-        with pytest.raises(ValueError):
-            motor.set_position_restore_mode(2)
-        with pytest.raises(ValueError):
-            motor.set_restore_blocking_position(70000)
-
     def test_slave_address_range(self) -> None:
         client = MagicMock()
         motor = Motor(client, slave_id=1)

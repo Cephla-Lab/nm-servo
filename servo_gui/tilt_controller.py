@@ -247,19 +247,20 @@ class TiltController(QObject):
 
         def connect() -> Identity:
             service.connect(port, baudrate, initialize=False)
+            # Read-only so far: every disconnect below is halt=False, which sends nothing
             try:
                 identity = read_identity(service.get_motor(T5))
             except Exception:
-                service.disconnect()
+                service.disconnect(halt=False)
                 raise
             if self._closing:  # shutdown began while connecting: do not leave the port open
-                service.disconnect()
+                service.disconnect(halt=False)
                 raise ConnectCancelled(tr("tilt.connect_cancelled"))
             return identity
 
         def connected(identity: Identity) -> None:
             if self._closing:
-                service.disconnect()
+                service.disconnect(halt=False)
                 return
             self._service, self._address = service, address
             self._set_applied(None)
@@ -422,7 +423,10 @@ class TiltController(QObject):
             if not is_stationary(motor):  # by position: 606Ch = 0 below 1 rpm (rule 5)
                 raise ApplyRefused(tr("tilt.refuse_moving"))
             try:
-                service.initialize_motor_parameters(T5, verbose=False, config=config)
+                # Apply is the commissioning step: it also writes the scaling (608Fh)
+                service.initialize_motor_parameters(
+                    T5, verbose=False, config=config, overwrite_scaling=True
+                )
                 return read_identity(motor), readback_mismatches(motor, apply_checks(config))
             except Exception as error:
                 # Part of it may have been written (608Fh first): name what differs now
@@ -485,7 +489,7 @@ class TiltController(QObject):
             if motor.get_state() == DriveState.OPERATION_ENABLED:
                 motor.disable()
             motor.set_slave_address(T5_ADDRESS)
-            stored = motor.read_slave_address()
+            stored = motor.read_register(Registers.SLAVE_ADDRESS)
             if stored != T5_ADDRESS:
                 raise MotorError(tr("tilt.address_not_stored", value=stored))
             motor.save_parameters()
@@ -566,7 +570,10 @@ class TiltController(QObject):
 
         def move() -> None:
             refuse_outside_stroke(service)
-            service.move_to(degrees, speed, axis=T5)
+            # T5 has no homing run: its zero is set once and the drive restores
+            # it. This window's own gate (Apply read back, a reading inside
+            # the stroke) stands in for "homed".
+            service.move_to(degrees, speed, axis=T5, require_homed=False)
 
         return self._command(move, tr("msg.move_failed"))
 
@@ -578,7 +585,7 @@ class TiltController(QObject):
 
         def move() -> None:
             refuse_outside_stroke(service)
-            service.move_by(degrees, speed, axis=T5)
+            service.move_by(degrees, speed, axis=T5, require_homed=False)  # as in move_to
 
         return self._command(move, tr("msg.move_failed"))
 

@@ -3,32 +3,22 @@ Serial port exception class tests
 """
 
 from servo_service.serial_comm.exceptions import (
-    PortAccessError,
-    PortConfigError,
-    PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
     ReadTimeoutError,
-    SerialCommError,
     SerialPortError,
     WriteError,
 )
 
 
 class TestSerialCommError:
-    """Test SerialCommError base class"""
+    """Test SerialPortError base class"""
 
     def test_basic_message(self) -> None:
         """Test basic message"""
-        error = SerialCommError("test error")
+        error = SerialPortError("test error")
         assert str(error) == "test error"
         assert error.message == "test error"
-        assert error.details == {}
-
-    def test_with_details(self) -> None:
-        """Test with details"""
-        error = SerialCommError("test error", details={"key": "value"})
-        assert error.details == {"key": "value"}
 
 
 class TestSerialPortError:
@@ -37,17 +27,6 @@ class TestSerialPortError:
     def test_with_port_name(self) -> None:
         """Test with port name"""
         error = SerialPortError("port error", port_name="/dev/ttyUSB0")
-        assert error.port_name == "/dev/ttyUSB0"
-        assert error.details["port_name"] == "/dev/ttyUSB0"
-
-
-class TestPortNotFoundError:
-    """Test PortNotFoundError"""
-
-    def test_message_format(self) -> None:
-        """Test message format"""
-        error = PortNotFoundError("/dev/ttyUSB0")
-        assert "ttyUSB0" in str(error)
         assert error.port_name == "/dev/ttyUSB0"
 
 
@@ -65,16 +44,6 @@ class TestPortOpenError:
         error = PortOpenError("/dev/ttyUSB0", "device busy")
         assert "device busy" in str(error)
         assert error.reason == "device busy"
-
-
-class TestPortAccessError:
-    """Test PortAccessError"""
-
-    def test_message_format(self) -> None:
-        """Test message format"""
-        error = PortAccessError("/dev/ttyUSB0")
-        assert "permission" in str(error)
-        assert error.port_name == "/dev/ttyUSB0"
 
 
 class TestPortNotOpenError:
@@ -123,13 +92,3 @@ class TestWriteError:
         """Test with bytes count"""
         error = WriteError("write error", bytes_to_write=100)
         assert error.bytes_to_write == 100
-
-
-class TestPortConfigError:
-    """Test PortConfigError"""
-
-    def test_with_parameter(self) -> None:
-        """Test with parameter info"""
-        error = PortConfigError("invalid baud rate", parameter="baudrate", value="999999")
-        assert error.parameter == "baudrate"
-        assert error.value == "999999"

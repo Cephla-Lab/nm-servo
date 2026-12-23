@@ -31,6 +31,7 @@ from PyQt5.QtWidgets import (
 
 from . import __version__
 from .controller import DriveController
+from .error_box import ErrorBox
 from .i18n import tr
 from .views.connection import ConnectionPanel
 from .views.console import ModbusConsole
@@ -53,6 +54,7 @@ class MainWindow(QMainWindow):
         if controller is None:
             controller = DriveController(parent=self, simulate=simulate)
         self._c = controller
+        self.error_box = ErrorBox(self)
         self._c.notice.connect(self._on_notice)
         self._c.connected_changed.connect(self._update_connection_label)
         self._c.axis_changed.connect(self._update_connection_label)
@@ -119,7 +121,11 @@ class MainWindow(QMainWindow):
         self._action(control, tr("motion.home"), self.motion_view._home, "Ctrl+H")
         control.addSeparator()
         self._stop_action = self._action(control, tr("motion.stop"), self._c.stop, "Space")
-        self._action(control, tr("motion.estop"), self._c.quick_stop, "Esc")
+        estop_action = self._action(control, tr("motion.estop"), self._c.quick_stop, "Esc")
+        # Stop and E-stop are for the whole application: they must fire
+        # whichever window has the focus, the error box included
+        for action in (self._stop_action, estop_action):
+            action.setShortcutContext(Qt.ApplicationShortcut)
 
         view = menu_bar.addMenu(tr("menu.view"))
         tabs = self._tabs
@@ -161,7 +167,7 @@ class MainWindow(QMainWindow):
 
     def _on_notice(self, level: str, text: str) -> None:
         if level == "error":
-            QMessageBox.warning(self, tr("app.error"), text)
+            self.error_box.show(text)  # never modal: Space must still stop the axis
         else:
             self.statusBar().showMessage(text, 8000)
 

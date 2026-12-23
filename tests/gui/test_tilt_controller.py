@@ -10,8 +10,9 @@ import pytest
 from servo_gui import tilt_controller as module
 from servo_gui.i18n import tr
 from servo_gui.tilt_model import T5, T5_ADDRESS
-from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control.registers import Registers as R
+from servo_service.rigs import TILTER_AXES
+from servo_service.simulation.drive import QUICK_STOP_OPTION  # 605Ah
 
 from .tilt_bench import NEW_MOTOR
 
@@ -19,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("qapp")
 
 ENABLED, SWITCHED_ON, SWITCH_ON_DISABLED, QUICK_STOP_ACTIVE = 0x27, 0x23, 0x40, 0x07
 COUNTS_PER_DEGREE = 131072 / 360  # the T5 config's scale, which Apply writes to 608Fh
-OTHER_POLARITY = DEFAULT_AXIS_CONFIGS[T5].driver_polarity ^ 0x80  # not the T5 config's 607Eh
+OTHER_POLARITY = TILTER_AXES[T5].driver_polarity ^ 0x80  # not the T5 config's 607Eh
 
 
 def zeroed_and_enabled(bench) -> None:
@@ -51,6 +52,26 @@ def test_connect_only_reads(bench) -> None:
     assert bench.writes() == []
     assert bench.c.identity.scale.resolution == (10000, 1)
     assert bench.c.applied is None
+
+
+def test_a_connect_that_fails_writes_nothing(bench, monkeypatch) -> None:
+    # Left enabled by an earlier session. ServoService.disconnect() halts an
+    # enabled axis by default, and a Halt is a write.
+    for word in (0x06, 0x07, 0x0F):
+        bench.drive().write(R.CONTROL_WORD.address, [word])
+    assert bench.state() == ENABLED
+
+    def unreadable(motor):
+        raise RuntimeError("identity unreadable")
+
+    monkeypatch.setattr(module, "read_identity", unreadable)
+
+    assert bench.c.open_port(bench.url, T5_ADDRESS)
+    bench.idle(timeout=15000)
+
+    assert not bench.c.is_connected
+    assert bench.writes() == []
+    assert bench.state() == ENABLED
 
 
 def test_connecting_to_an_address_nobody_answers_fails_cleanly(bench) -> None:
@@ -345,14 +366,14 @@ def test_stop_disable_and_reset_alarm_work_before_apply(bench) -> None:
     assert not bench.errors()
 
 
-def test_reset_alarm_leaves_quick_stop_active_first(bench, monkeypatch) -> None:
+def test_reset_alarm_leaves_quick_stop_active_first(bench) -> None:
     bench.connect()
     bench.apply()
     assert bench.c.enable()
     bench.idle()
-    # The simulator leaves Quick Stop Active once at rest; this drive stays in it
-    # (605Ah = 5-8), as a drive that paused and locked the axis does
-    monkeypatch.setattr(bench.drive(), "_settle", lambda: None)
+    # A drive with 605Ah = 5-8 stays in Quick Stop Active once at rest, as one
+    # that paused and locked the axis does
+    bench.drive().write(QUICK_STOP_OPTION, [6])
     bench.drive().write(R.CONTROL_WORD.address, [0x000B])  # quick stop
     assert bench.state() == QUICK_STOP_ACTIVE
     bench.c.reset_alarm()

@@ -36,70 +36,6 @@ class DriveCommand(Enum):
     FAULT_RESET = "Fault reset"
 
 
-# State transition table: (current state, command) -> (target state, control word)
-# Based on the CiA402 state machine diagram
-STATE_TRANSITIONS = {
-    # From Switch on disabled
-    (DriveState.SWITCH_ON_DISABLED, DriveCommand.SHUTDOWN): (
-        DriveState.READY_TO_SWITCH_ON,
-        ControlWordBits.CMD_SHUTDOWN,
-    ),
-    # From Ready to switch on
-    (DriveState.READY_TO_SWITCH_ON, DriveCommand.SWITCH_ON): (
-        DriveState.SWITCHED_ON,
-        ControlWordBits.CMD_SWITCH_ON,
-    ),
-    (DriveState.READY_TO_SWITCH_ON, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    # From Switched on
-    (DriveState.SWITCHED_ON, DriveCommand.ENABLE_OPERATION): (
-        DriveState.OPERATION_ENABLED,
-        ControlWordBits.CMD_ENABLE_OPERATION,
-    ),
-    (DriveState.SWITCHED_ON, DriveCommand.SHUTDOWN): (
-        DriveState.READY_TO_SWITCH_ON,
-        ControlWordBits.CMD_SHUTDOWN,
-    ),
-    (DriveState.SWITCHED_ON, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    # From Operation enabled
-    (DriveState.OPERATION_ENABLED, DriveCommand.DISABLE_OPERATION): (
-        DriveState.SWITCHED_ON,
-        ControlWordBits.CMD_DISABLE_OPERATION,
-    ),
-    (DriveState.OPERATION_ENABLED, DriveCommand.SHUTDOWN): (
-        DriveState.READY_TO_SWITCH_ON,
-        ControlWordBits.CMD_SHUTDOWN,
-    ),
-    (DriveState.OPERATION_ENABLED, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    (DriveState.OPERATION_ENABLED, DriveCommand.QUICK_STOP): (
-        DriveState.QUICK_STOP_ACTIVE,
-        ControlWordBits.CMD_QUICK_STOP,
-    ),
-    # From Quick stop active
-    (DriveState.QUICK_STOP_ACTIVE, DriveCommand.DISABLE_VOLTAGE): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.CMD_DISABLE_VOLTAGE,
-    ),
-    (DriveState.QUICK_STOP_ACTIVE, DriveCommand.ENABLE_OPERATION): (
-        DriveState.OPERATION_ENABLED,
-        ControlWordBits.CMD_ENABLE_OPERATION,
-    ),
-    # From Fault
-    (DriveState.FAULT, DriveCommand.FAULT_RESET): (
-        DriveState.SWITCH_ON_DISABLED,
-        ControlWordBits.FAULT_RESET,
-    ),
-}
-
-
 def decode_status_word(status_word: int) -> DriveState:
     """
     Decode the drive state from the status word
@@ -123,12 +59,6 @@ def decode_status_word(status_word: int) -> DriveState:
     | xxxx xxxx x00x 0111 | Quick stop active      |
     | xxxx xxxx x0xx 1111 | Fault reaction active  |
     | xxxx xxxx x0xx 1000 | Fault                  |
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Current drive state
     """
     # Extract the state-relevant bits (bits 0-3, 5, 6)
     state_bits = status_word & StatusWordBits.STATE_MASK
@@ -176,38 +106,12 @@ def decode_status_word(status_word: int) -> DriveState:
     return DriveState.UNKNOWN
 
 
-def get_command_control_word(command: DriveCommand) -> int:
-    """
-    Get the control word corresponding to a command
-
-    Args:
-        command: Drive command
-
-    Returns:
-        Control word value
-    """
-    command_map = {
-        DriveCommand.SHUTDOWN: ControlWordBits.CMD_SHUTDOWN,
-        DriveCommand.SWITCH_ON: ControlWordBits.CMD_SWITCH_ON,
-        DriveCommand.ENABLE_OPERATION: ControlWordBits.CMD_ENABLE_OPERATION,
-        DriveCommand.DISABLE_OPERATION: ControlWordBits.CMD_DISABLE_OPERATION,
-        DriveCommand.DISABLE_VOLTAGE: ControlWordBits.CMD_DISABLE_VOLTAGE,
-        DriveCommand.QUICK_STOP: ControlWordBits.CMD_QUICK_STOP,
-        DriveCommand.FAULT_RESET: ControlWordBits.FAULT_RESET,
-    }
-    return command_map.get(command, 0)
-
-
 def get_transition_path(
     current_state: DriveState,
     target_state: DriveState,
 ) -> List[Tuple[DriveCommand, int]]:
     """
     Get the transition path from the current state to the target state
-
-    Args:
-        current_state: Current state
-        target_state: Target state
 
     Returns:
         List of commands and control words [(command, control_word), ...]
@@ -276,85 +180,6 @@ def get_transition_path(
     return path
 
 
-def is_target_reached(status_word: int) -> bool:
-    """
-    Check whether the target has been reached
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether the target has been reached
-    """
-    return bool(status_word & StatusWordBits.TARGET_REACHED)
-
-
-def is_fault(status_word: int) -> bool:
-    """
-    Check whether a fault is present
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether a fault is present
-    """
-    return bool(status_word & StatusWordBits.FAULT)
-
-
-def is_warning(status_word: int) -> bool:
-    """
-    Check whether a warning is present
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether a warning is present
-    """
-    return bool(status_word & StatusWordBits.WARNING)
-
-
-def is_operation_enabled(status_word: int) -> bool:
-    """
-    Check whether operation is enabled
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Whether operation is enabled
-    """
-    return bool(status_word & StatusWordBits.OPERATION_ENABLED)
-
-
-def decode_status_word_flags(status_word: int) -> dict:
-    """
-    Decode all flag bits of the status word
-
-    Args:
-        status_word: Status word value
-
-    Returns:
-        Dictionary of flag bits
-    """
-    return {
-        "ready_to_switch_on": bool(status_word & StatusWordBits.READY_TO_SWITCH_ON),
-        "switched_on": bool(status_word & StatusWordBits.SWITCHED_ON),
-        "operation_enabled": bool(status_word & StatusWordBits.OPERATION_ENABLED),
-        "fault": bool(status_word & StatusWordBits.FAULT),
-        "voltage_enabled": bool(status_word & StatusWordBits.VOLTAGE_ENABLED),
-        "quick_stop": bool(status_word & StatusWordBits.QUICK_STOP),
-        "switch_on_disabled": bool(status_word & StatusWordBits.SWITCH_ON_DISABLED),
-        "warning": bool(status_word & StatusWordBits.WARNING),
-        "remote": bool(status_word & StatusWordBits.REMOTE),
-        "target_reached": bool(status_word & StatusWordBits.TARGET_REACHED),
-        "internal_limit_active": bool(status_word & StatusWordBits.INTERNAL_LIMIT_ACTIVE),
-        "set_point_ack": bool(status_word & StatusWordBits.SET_POINT_ACK),
-        "following_error": bool(status_word & StatusWordBits.FOLLOWING_ERROR),
-    }
-
-
 class StateMachine:
     """
     CiA402 state machine
@@ -373,11 +198,6 @@ class StateMachine:
         """Get the current state"""
         return self._current_state
 
-    @property
-    def status_word(self) -> int:
-        """Get the status word"""
-        return self._status_word
-
     def update(self, status_word: int) -> DriveState:
         """
         Update the state
@@ -391,43 +211,6 @@ class StateMachine:
         self._status_word = status_word
         self._current_state = decode_status_word(status_word)
         return self._current_state
-
-    def get_path_to(self, target_state: DriveState) -> List[Tuple[DriveCommand, int]]:
-        """
-        Get the transition path to the target state
-
-        Args:
-            target_state: Target state
-
-        Returns:
-            The transition path
-        """
-        return get_transition_path(self._current_state, target_state)
-
-    @property
-    def is_target_reached(self) -> bool:
-        """Whether the target has been reached"""
-        return is_target_reached(self._status_word)
-
-    @property
-    def is_fault(self) -> bool:
-        """Whether a fault is present"""
-        return is_fault(self._status_word)
-
-    @property
-    def is_warning(self) -> bool:
-        """Whether a warning is present"""
-        return is_warning(self._status_word)
-
-    @property
-    def is_operation_enabled(self) -> bool:
-        """Whether operation is enabled"""
-        return is_operation_enabled(self._status_word)
-
-    @property
-    def flags(self) -> dict:
-        """Get all flag bits"""
-        return decode_status_word_flags(self._status_word)
 
     def __repr__(self) -> str:
         return f"StateMachine(state={self._current_state.value}, status=0x{self._status_word:04X})"

@@ -1,7 +1,7 @@
 # T5 tilt bring-up (STM2851 stepper)
 
 The plate tilter's tilt motor on a PC, before the tilter board's RP2040 takes
-over. Design: AI-docs `nm-servo/in-progress/2026-10-12-t5-tilt-axis-design.md`.
+over.
 
 ## Tool
 

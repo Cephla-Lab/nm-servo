@@ -7,10 +7,11 @@ Provides functionality for building, parsing, and validating Modbus RTU frames.
 import struct
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import List, Tuple
+from typing import List
 
+from ..errors import ServoValueError
 from .crc import append_crc, calculate_crc, verify_crc
-from .exceptions import CRCError, FrameError, ModbusExceptionResponse
+from .exceptions import FrameError, ModbusExceptionResponse
 
 
 class FunctionCode(IntEnum):
@@ -24,26 +25,6 @@ class FunctionCode(IntEnum):
     WRITE_SINGLE_REGISTER = 0x06
     WRITE_MULTIPLE_COILS = 0x0F
     WRITE_MULTIPLE_REGISTERS = 0x10
-
-    @property
-    def is_read(self) -> bool:
-        """Whether this is a read function code"""
-        return self in (
-            FunctionCode.READ_COILS,
-            FunctionCode.READ_DISCRETE_INPUTS,
-            FunctionCode.READ_HOLDING_REGISTERS,
-            FunctionCode.READ_INPUT_REGISTERS,
-        )
-
-    @property
-    def is_write(self) -> bool:
-        """Whether this is a write function code"""
-        return self in (
-            FunctionCode.WRITE_SINGLE_COIL,
-            FunctionCode.WRITE_SINGLE_REGISTER,
-            FunctionCode.WRITE_MULTIPLE_COILS,
-            FunctionCode.WRITE_MULTIPLE_REGISTERS,
-        )
 
 
 @dataclass
@@ -107,14 +88,13 @@ class ModbusResponse:
 
         Args:
             raw_data: Raw response data (including CRC)
-            validate_crc: Whether to validate the CRC
 
         Returns:
             ModbusResponse instance
 
         Raises:
             FrameError: Frame format error
-            CRCError: CRC check failed
+            FrameError: CRC check failed, or the frame is malformed
         """
         if len(raw_data) < 5:  # Minimum frame: slave_id + fc + 1 byte data + 2 bytes CRC
             raise FrameError(
@@ -127,7 +107,10 @@ class ModbusResponse:
                 # Calculate the expected CRC
                 expected_crc = calculate_crc(raw_data[:-2])
                 received_crc = raw_data[-2] | (raw_data[-1] << 8)
-                raise CRCError(expected_crc, received_crc)
+                raise FrameError(
+                    f"CRC check failed: expected 0x{expected_crc:04X}, got 0x{received_crc:04X}",
+                    raw_data,
+                )
 
         slave_id = raw_data[0]
         function_code = raw_data[1]
@@ -226,14 +209,13 @@ class FrameBuilder:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             quantity: Number of registers to read (1-125)
 
         Returns:
             ModbusRequest
         """
         if not 1 <= quantity <= 125:
-            raise ValueError(f"Read quantity must be between 1 and 125: {quantity}")
+            raise ServoValueError(f"Read quantity must be between 1 and 125: {quantity}")
 
         data = struct.pack(">HH", start_address, quantity)
         return ModbusRequest(
@@ -253,14 +235,13 @@ class FrameBuilder:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             quantity: Number of registers to read (1-125)
 
         Returns:
             ModbusRequest
         """
         if not 1 <= quantity <= 125:
-            raise ValueError(f"Read quantity must be between 1 and 125: {quantity}")
+            raise ServoValueError(f"Read quantity must be between 1 and 125: {quantity}")
 
         data = struct.pack(">HH", start_address, quantity)
         return ModbusRequest(
@@ -287,7 +268,7 @@ class FrameBuilder:
             ModbusRequest
         """
         if not 0 <= value <= 0xFFFF:
-            raise ValueError(f"Register value must be between 0 and 65535: {value}")
+            raise ServoValueError(f"Register value must be between 0 and 65535: {value}")
 
         data = struct.pack(">HH", address, value)
         return ModbusRequest(
@@ -307,7 +288,6 @@ class FrameBuilder:
 
         Args:
             slave_id: Slave address
-            start_address: Start address
             values: List of register values (each value 0-65535)
 
         Returns:
@@ -315,7 +295,7 @@ class FrameBuilder:
         """
         quantity = len(values)
         if not 1 <= quantity <= 123:
-            raise ValueError(f"Write quantity must be between 1 and 123: {quantity}")
+            raise ServoValueError(f"Write quantity must be between 1 and 123: {quantity}")
 
         byte_count = quantity * 2
 
@@ -323,7 +303,7 @@ class FrameBuilder:
         data = struct.pack(">HHB", start_address, quantity, byte_count)
         for value in values:
             if not 0 <= value <= 0xFFFF:
-                raise ValueError(f"Register value must be between 0 and 65535: {value}")
+                raise ServoValueError(f"Register value must be between 0 and 65535: {value}")
             data += struct.pack(">H", value)
 
         return ModbusRequest(
@@ -338,7 +318,6 @@ def calculate_response_length(function_code: int, quantity: int = 0) -> int:
     Calculate the expected response length
 
     Args:
-        function_code: Function code
         quantity: Requested quantity (used for read requests)
 
     Returns:
@@ -365,28 +344,3 @@ def calculate_response_length(function_code: int, quantity: int = 0) -> int:
     else:
         # Default minimum response length
         return 5
-
-
-def parse_write_response(response: ModbusResponse) -> Tuple[int, int]:
-    """
-    Parse a write response
-
-    Args:
-        response: ModbusResponse instance
-
-    Returns:
-        (address, value or quantity)
-
-    Raises:
-        FrameError: Data format error
-    """
-    if len(response.data) < 4:
-        raise FrameError(
-            f"Write response data too short: need 4 bytes, got {len(response.data)}",
-            raw_data=response.data,
-        )
-
-    address = (response.data[0] << 8) | response.data[1]
-    value = (response.data[2] << 8) | response.data[3]
-
-    return address, value

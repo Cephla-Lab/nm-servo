@@ -4,19 +4,22 @@ Drive simulator: frames, CiA402 behaviour, and the library running on it
 
 import itertools
 import struct
+import time
 
 import pytest
 
 from servo_service import AxisName, ServoService
 from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.modbus_rtu.crc import append_crc, verify_crc
+from servo_service.motor_control import MotorStateError
 from servo_service.motor_control.registers import Registers as R
-from servo_service.simulation import SimulatedBus, SimulatedDrive, install_bus, reset_buses
+from servo_service.rigs import TILTER_AXES
+from servo_service.simulation import SimulatedBus, SimulatedDrive, get_bus, install_bus, reset_buses
 from servo_service.simulation.drive import FAULT_HOMING_TIMEOUT, WARNING_LIMIT_SWITCH
 
 Y2 = DEFAULT_AXIS_CONFIGS[AxisName.Y2]  # no brake, so enable() does not sleep
 PPM = Y2.pulses_per_mm
-T5 = DEFAULT_AXIS_CONFIGS[AxisName.T5]
+T5 = TILTER_AXES[AxisName.T5]
 
 _urls = itertools.count()
 
@@ -269,7 +272,9 @@ def test_homing_on_the_limit_switch():
     d = Drive()
     d.enable()
     home(d, 17)
-    assert not d.sw & 0x1400  # in progress
+    # In progress: "homing attained" (bit 12) is clear. "Target reached" (bit 10)
+    # stays set through the run, as measured on Y2, Z3 and X1.
+    assert d.sw & 0x1400 == 0x0400
     d.run_until(lambda: d.sw & 0x1400 == 0x1400)
     assert 0 <= d.mm < 0.2  # stops just past the switch edge
     assert d.d.error_code() == 0
@@ -485,7 +490,7 @@ def test_home_returns_once_the_axis_has_stopped():
     service.connect()
     try:
         service.enable()
-        service.move_to(2.0, velocity_mm_s=50.0)
+        service.move_to(2.0, velocity_mm_s=50.0, require_homed=False)  # near the switch
         service.home()
         at_return = service.get_position()
         time.sleep(0.3)
@@ -505,7 +510,7 @@ def test_save_parameters_needs_a_disabled_drive(service):
     service.disable()
     service.save_parameters()
     service.enable()
-    with pytest.raises(Exception):
+    with pytest.raises(MotorStateError, match="Disable"):
         service.save_parameters()
 
 
@@ -550,7 +555,7 @@ def test_t5_zeroes_and_tilts():
     service.current_axis = AxisName.T5
     service.connect()
     try:
-        assert service.get_motor().read_software_limits() == (-29855, 2548)
+        assert service.get_motor().read_software_limits() == (-29855, 2549)
         service.enable()
         service.set_home_position()
         assert service.get_position() == 0
@@ -564,3 +569,33 @@ def test_t5_zeroes_and_tilts():
             service.home()
     finally:
         service.disconnect()
+
+
+def test_simulator_caps_speed_at_607f(service):
+    # A drive runs no faster than its 607Fh, whatever 6081h asks for
+    service.enable()
+    config = service.get_axis_config()
+    drive = get_bus(service._port).drive(config.slave_id)
+    limit = config.velocity_mm_to_pulses(5.0)
+    drive.write(R.MAX_PROFILE_VELOCITY.address, [limit >> 16, limit & 0xFFFF])
+
+    target = service.get_position() + 30.0
+    service.move_to(target, velocity_mm_s=50.0, wait=False, require_homed=False)
+    time.sleep(0.1)  # 2 simulated seconds: past the acceleration, 30 mm takes 6 s at 5 mm/s
+    try:
+        assert abs(service.get_velocity()) == pytest.approx(5.0, rel=0.25)  # was: 50
+    finally:
+        service.stop()
+
+
+def test_simulated_time_does_not_wait_for_a_tick_of_the_system_clock(monkeypatch):
+    # Windows with Python 3.10: time.monotonic() steps every 15.6 ms. A drive on
+    # that clock stood still between two requests that fell into one step, so a
+    # move had no speed yet and a quick stop had not dropped out.
+    bus = SimulatedBus([Y2], time_scale=20.0)
+    monkeypatch.setattr(time, "monotonic", lambda: 1000.0)
+    before = bus.now()
+
+    time.sleep(0.002)
+
+    assert bus.now() > before

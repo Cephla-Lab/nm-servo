@@ -20,7 +20,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from servo_service import AxisName, HomingMethod
+from servo_service import AxisName, AxisStatus, HomingMethod
 
 from ..controller import DriveController
 from ..i18n import tr
@@ -45,6 +45,9 @@ class MotionView(QWidget):
         self._c = controller
         # Buttons that start a command: need a connection and no running command
         self._command_buttons: List[QPushButton] = []
+        # Of those, the absolute moves: they also need a homed axis
+        self._homed_buttons: List[QPushButton] = []
+        self._homed = False  # as the last polled status said
 
         layout = QVBoxLayout(self)
         layout.addLayout(self._build_power_row())
@@ -60,9 +63,10 @@ class MotionView(QWidget):
         layout.addLayout(bottom)
         layout.addStretch()
 
-        self._c.connected_changed.connect(self._sync)
+        self._c.connected_changed.connect(self._forget_homed)
         self._c.busy_changed.connect(self._sync)
         self._c.axis_changed.connect(self._load_axis)
+        self._c.status_updated.connect(self._on_status)
         self._c.profile_read.connect(self._show_profile)
         self._load_axis(self._c.current_axis)
         self._sync()
@@ -124,31 +128,34 @@ class MotionView(QWidget):
         group = QGroupBox(tr("motion.move"))
         layout = QGridLayout(group)
 
-        layout.addWidget(QLabel(tr("motion.target")), 0, 0)
-        self._target = spin("mm", decimals=3, minimum=-1000.0)
-        layout.addWidget(self._target, 0, 1, 1, 3)
-        layout.addWidget(QLabel(tr("motion.speed")), 1, 0)
+        layout.addWidget(QLabel(tr("motion.speed")), 0, 0)
         self._move_speed = spin("mm/s", minimum=0.1)
         self._move_speed.setValue(50.0)
-        layout.addWidget(self._move_speed, 1, 1, 1, 3)
+        layout.addWidget(self._move_speed, 0, 1, 1, 3)
 
-        layout.addWidget(
-            self._command_button(
-                tr("motion.move_to"),
-                lambda: self._c.move_to(self._target.value(), self._move_speed.value()),
-            ),
-            2,
-            1,
+        # An absolute target lies within the stroke
+        layout.addWidget(QLabel(tr("motion.target")), 1, 0)
+        self._target = spin("mm", decimals=3, minimum=-1000.0)
+        layout.addWidget(self._target, 1, 1, 1, 2)
+        move_to = self._command_button(
+            tr("motion.move_to"),
+            lambda: self._c.move_to(self._target.value(), self._move_speed.value()),
         )
+        self._homed_buttons.append(move_to)
+        layout.addWidget(move_to, 1, 3)
+
+        # A distance is its own box: it may be negative, and smaller than stroke_min
+        layout.addWidget(QLabel(tr("motion.distance")), 2, 0)
+        self._distance = spin("mm", decimals=3, minimum=-1000.0)
+        self._distance.setValue(1.0)
+        layout.addWidget(self._distance, 2, 1, 1, 2)
         layout.addWidget(
             self._command_button(
                 tr("motion.move_by"),
-                lambda: self._c.move_by(self._target.value(), self._move_speed.value()),
+                lambda: self._c.move_by(self._distance.value(), self._move_speed.value()),
             ),
             2,
-            2,
-            1,
-            2,
+            3,
         )
 
         layout.addWidget(QLabel(tr("motion.presets")), 3, 0)
@@ -156,11 +163,9 @@ class MotionView(QWidget):
             (("motion.preset_min", 0.0), ("motion.preset_mid", 0.5), ("motion.preset_max", 1.0)),
             start=1,
         ):
-            layout.addWidget(
-                self._command_button(tr(key), lambda _=False, f=fraction: self._move_preset(f)),
-                3,
-                column,
-            )
+            preset = self._command_button(tr(key), lambda _=False, f=fraction: self._move_preset(f))
+            self._homed_buttons.append(preset)
+            layout.addWidget(preset, 3, column)
         return group
 
     def _build_home_group(self) -> QGroupBox:
@@ -235,25 +240,46 @@ class MotionView(QWidget):
 
     # ------------------------------------------------------------ state
 
+    def _on_status(self, status: AxisStatus) -> None:
+        if status.is_homed != self._homed:
+            self._homed = status.is_homed
+            self._sync()
+
+    def _forget_homed(self, *_args: object) -> None:
+        """A new connection or another axis: unhomed until a status says otherwise"""
+        self._homed = False
+        self._sync()
+
     def _sync(self, *_args: object) -> None:
         connected, busy = self._c.is_connected, self._c.busy
         for button in self._command_buttons:
             button.setEnabled(connected and not busy)
+        # Before homing a position means nothing: no absolute move, and a jog
+        # only creeps (the library refuses a faster one)
+        for button in self._homed_buttons:
+            button.setEnabled(connected and not busy and self._homed)
+            button.setToolTip("" if self._homed else tr("motion.home_first"))
+        config = self._c.axis_config()
+        creep = min(config.homing_velocity_high, config.max_velocity)
+        self._jog_speed.setMaximum(config.max_velocity if self._homed else creep)
         self._stop_btn.setEnabled(connected)
         self._estop_btn.setEnabled(connected)
         if self._c.axis_config().homing_method is None:
             self._home_btn.setEnabled(False)  # no switch to home on: set the zero instead
 
     def _load_axis(self, axis: AxisName) -> None:
+        self._homed = False
         config = self._c.axis_config(axis)
         self._target.setRange(config.stroke_min, config.stroke_max)
         for box in (self._jog_speed, self._move_speed, self._profile_velocity):
             box.setMaximum(config.max_velocity)
         for box in (self._profile_accel, self._profile_decel):
             box.setMaximum(config.max_acceleration)  # the drive caps 6083h / 6084h there
-        self._step.setMaximum(config.stroke_max - config.stroke_min)
+        stroke = config.stroke_max - config.stroke_min
+        self._step.setMaximum(stroke)
+        self._distance.setRange(-stroke, stroke)
         unit = config.unit
-        for box in (self._target, self._step):
+        for box in (self._target, self._step, self._distance):
             box.setSuffix(f" {unit}")
         for box in (self._jog_speed, self._move_speed, self._profile_velocity):
             box.setSuffix(f" {unit}/s")

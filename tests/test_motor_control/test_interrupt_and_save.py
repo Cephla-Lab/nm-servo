@@ -2,6 +2,7 @@
 Interrupting waits, saving parameters, and all-axes helpers (Modbus client mocked)
 """
 
+import functools
 import threading
 import time
 from typing import Dict
@@ -12,6 +13,7 @@ import pytest
 from servo_service.high_level_api.axis_config import AxisName
 from servo_service.high_level_api.servo_service import ServoService
 from servo_service.modbus_rtu import NoResponseError
+from servo_service.motor_control import motor as motor_module
 from servo_service.motor_control.motor import (
     MotionInterruptedError,
     Motor,
@@ -19,6 +21,8 @@ from servo_service.motor_control.motor import (
     MotorStateError,
 )
 from servo_service.motor_control.registers import Registers
+from servo_service.timing import Timing
+from tests.simtools import wait_for_homing, wait_for_move
 
 ENABLED = 0x0027  # operation enabled, target not reached
 SWITCH_ON_DISABLED = 0x0040
@@ -27,7 +31,8 @@ SWITCHED_ON = 0x0023
 
 @pytest.fixture(autouse=True)
 def fast_polling(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Motor, "DEFAULT_POLL_INTERVAL", 0.001)
+    # A Motor built without a timing polls every millisecond
+    monkeypatch.setattr(motor_module, "Timing", functools.partial(Timing, poll_interval=0.001))
 
 
 def client_with(registers: Dict[int, int]) -> MagicMock:
@@ -47,7 +52,7 @@ class TestInterruptibleWaits:
         threading.Timer(0.05, motor.request_stop).start()
         start = time.time()
         with pytest.raises(MotionInterruptedError):
-            motor._wait_for_motion_complete(timeout=5.0)
+            wait_for_move(motor, 5.0)
         assert time.time() - start < 2.0
 
     def test_quick_stop_ends_homing_wait(self) -> None:
@@ -60,7 +65,7 @@ class TestInterruptibleWaits:
 
         threading.Timer(0.05, e_stop).start()
         with pytest.raises(MotionInterruptedError):
-            motor._wait_for_homing_complete(timeout=5.0)
+            wait_for_homing(motor, 5.0)
 
     def test_drive_still_enabling_is_not_an_interruption(self) -> None:
         """The old home() sequence may still be enabling when the wait starts"""
@@ -74,13 +79,13 @@ class TestInterruptibleWaits:
             regs[Registers.STATUS_WORD.address] = ENABLED | 0x1000 | 0x0400  # attained
 
         threading.Timer(0.05, enabled_and_homed).start()
-        motor._wait_for_homing_complete(timeout=5.0)
+        wait_for_homing(motor, 5.0)
 
     def test_new_wait_is_not_affected_by_an_old_stop(self) -> None:
         regs = {Registers.STATUS_WORD.address: ENABLED | 0x0400}  # target reached
         motor = Motor(client_with(regs), slave_id=4)
         motor.request_stop()
-        motor._wait_for_motion_complete(timeout=1.0)  # returns normally
+        wait_for_move(motor, 1.0)  # returns normally
 
 
 class TestSaveParameters:
@@ -147,8 +152,10 @@ class TestAllAxes:
         motors = {axis: MagicMock() for axis in AxisName}
         motors[AxisName.Z4].quick_stop.side_effect = RuntimeError("no response")
         service._motors = motors  # type: ignore[assignment]
+        service._connected_axes = list(AxisName)  # as after connect()
 
         with pytest.raises(MotorError, match="Z4"):
             service.quick_stop_all()
         for axis in AxisName:
-            motors[axis].quick_stop.assert_called_once()
+            # the axis that failed is tried again, after every other axis had its stop
+            assert motors[axis].quick_stop.call_count == (2 if axis is AxisName.Z4 else 1)

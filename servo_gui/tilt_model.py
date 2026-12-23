@@ -3,8 +3,7 @@ T5 Tilt Bring-up: readings and checks
 
 The parts of the tilt bring-up window that do not need Qt: what the drive
 reports (identity and live readings), the angle at the drive's own scaling,
-the read-back check after Apply, and the CSV log. Spec: AI-docs
-nm-servo/in-progress/2026-10-12-t5-tilt-axis-design.md, section 10.
+the read-back check after Apply, and the CSV log.
 """
 
 import csv
@@ -15,8 +14,8 @@ from dataclasses import dataclass
 from typing import IO, Dict, List, Optional, Sequence, Tuple
 
 from servo_service import AxisConfig, AxisName, DriveState, Motor
-from servo_service.high_level_api.axis_config import DEFAULT_AXIS_CONFIGS
 from servo_service.motor_control import Registers, decode_status_word
+from servo_service.rigs import TILTER_AXES
 
 from .i18n import tr
 from .register_catalog import BY_NAME, expected_values
@@ -33,7 +32,7 @@ class ApplyRefused(Exception):
 
 def tilt_config(address: int = T5_ADDRESS, open_limits: bool = False) -> AxisConfig:
     """The T5 configuration at an address; open_limits replaces the drive limits by ±inf"""
-    config = dataclasses.replace(DEFAULT_AXIS_CONFIGS[T5], slave_id=address)
+    config = dataclasses.replace(TILTER_AXES[T5], slave_id=address)
     if open_limits:
         config = dataclasses.replace(config, drive_limit_min=-math.inf, drive_limit_max=math.inf)
     return config
@@ -89,23 +88,25 @@ class Identity:
 
 def read_identity(motor: Motor) -> Identity:
     return Identity(
-        address=motor.read_slave_address(),
-        encoder_bits=motor.read_encoder_bits(),
+        address=motor.read_register(Registers.SLAVE_ADDRESS),
+        encoder_bits=motor.read_register(Registers.ENCODER_BITS),
         scale=Scale(
-            motor.read_encoder_resolution(), motor.read_gear_ratio(), motor.read_polarity()
+            motor.read_encoder_resolution(),
+            motor.read_gear_ratio(),
+            motor.read_register(Registers.POLARITY),
         ),
         control_mode=motor.read_raw(Registers.CONTROL_MODE.address),
-        restore_mode=motor.read_position_restore_mode(),
-        blocking_position=motor.read_restore_blocking_position(),
-        firmware=motor.read_firmware_version(),
+        restore_mode=motor.read_register(Registers.POSITION_RESTORE_MODE),
+        blocking_position=motor.read_register(Registers.RESTORE_BLOCKING_POSITION),
+        firmware=motor.read_register(Registers.FIRMWARE_VERSION),
         position_range=motor.read_position_range(),
         home_offset=motor.read_home_offset(),
         software_limits=motor.read_software_limits(),
         inputs=tuple(motor.read_di_config(n) for n in (1, 2, 3)),
         input_levels=motor.read_di_physical_state(),
-        rated_voltage=motor.read_rated_voltage(),
-        under_voltage=motor.read_under_voltage_point(),
-        over_voltage=motor.read_over_voltage_point(),
+        rated_voltage=motor.read_register(Registers.RATED_VOLTAGE),
+        under_voltage=motor.read_register(Registers.UNDER_VOLTAGE_POINT),
+        over_voltage=motor.read_register(Registers.OVER_VOLTAGE_POINT),
         bus_voltage=motor.read_bus_voltage(),
     )
 
@@ -158,7 +159,7 @@ def read_reading(motor: Motor) -> Reading:
         state=decode_status_word(status_word),
         error_code=motor.read_error_code(),
         position=motor.read_position(),
-        internal=motor.read_position_internal(),
+        internal=motor.read_register(Registers.POSITION_ACTUAL_INTERNAL),
         rpm=motor.read_velocity(),
         bus_voltage=motor.read_bus_voltage(),
     )

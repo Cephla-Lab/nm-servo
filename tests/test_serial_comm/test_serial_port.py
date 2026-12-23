@@ -8,9 +8,6 @@ import pytest
 import serial
 
 from servo_service.serial_comm.exceptions import (
-    PortAccessError,
-    PortConfigError,
-    PortNotFoundError,
     PortNotOpenError,
     PortOpenError,
     ReadTimeoutError,
@@ -102,7 +99,7 @@ class TestSerialPortOpen:
         with patch("serial.Serial") as mock_serial:
             mock_serial.side_effect = serial.SerialException("no such file")
 
-            with pytest.raises(PortNotFoundError):
+            with pytest.raises(PortOpenError, match="port not found"):
                 port.open()
 
     def test_open_permission_denied(self) -> None:
@@ -112,7 +109,7 @@ class TestSerialPortOpen:
         with patch("serial.Serial") as mock_serial:
             mock_serial.side_effect = serial.SerialException("permission denied")
 
-            with pytest.raises(PortAccessError):
+            with pytest.raises(PortOpenError, match="another program"):
                 port.open()
 
     def test_open_other_error(self) -> None:
@@ -177,13 +174,14 @@ class TestSerialPortWrite:
             port.write(b"\x01")
 
     def test_write_error(self) -> None:
-        """Test write error"""
+        """A write that times out is a WriteError (tests/test_serial_comm/test_port_loss.py
+        has the write that fails because the port is gone)"""
         port = SerialPort(port="/dev/ttyUSB0")
 
         with patch("serial.Serial") as mock_serial:
             mock_instance = MagicMock()
             mock_instance.is_open = True
-            mock_instance.write.side_effect = serial.SerialException("write error")
+            mock_instance.write.side_effect = serial.SerialTimeoutException("Write timeout")
             mock_serial.return_value = mock_instance
 
             port.open()
@@ -216,22 +214,6 @@ class TestSerialPortRead:
 
         with pytest.raises(PortNotOpenError):
             port.read(1)
-
-    def test_read_all_success(self) -> None:
-        """Test reading all data"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_instance.in_waiting = 5
-            mock_instance.read.return_value = b"\x01\x02\x03\x04\x05"
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            result = port.read_all()
-
-            assert result == b"\x01\x02\x03\x04\x05"
 
     def test_read_until_success(self) -> None:
         """Test reading until the length is reached"""
@@ -303,45 +285,6 @@ class TestSerialPortFlush:
 class TestSerialPortConfig:
     """Test serial port configuration"""
 
-    def test_set_baudrate_valid(self) -> None:
-        """Test setting a valid baud rate"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            port.set_baudrate(9600)
-
-            assert port.baudrate == 9600
-            assert mock_instance.baudrate == 9600
-
-    def test_set_baudrate_invalid(self) -> None:
-        """Test setting an invalid baud rate"""
-        port = SerialPort()
-
-        with pytest.raises(PortConfigError) as exc_info:
-            port.set_baudrate(999999)
-
-        assert exc_info.value.parameter == "baudrate"
-
-    def test_configure(self) -> None:
-        """Test configuring multiple parameters"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            port.configure(baudrate=9600, timeout=0.5)
-
-            assert port.baudrate == 9600
-            assert port.timeout == 0.5
-
     def test_timeout_setter(self) -> None:
         """Test the timeout setter"""
         port = SerialPort(port="/dev/ttyUSB0")
@@ -373,19 +316,6 @@ class TestSerialPortProperties:
 
             port.open()
             assert port.in_waiting == 10
-
-    def test_out_waiting(self) -> None:
-        """Test output buffer byte count"""
-        port = SerialPort(port="/dev/ttyUSB0")
-
-        with patch("serial.Serial") as mock_serial:
-            mock_instance = MagicMock()
-            mock_instance.is_open = True
-            mock_instance.out_waiting = 5
-            mock_serial.return_value = mock_instance
-
-            port.open()
-            assert port.out_waiting == 5
 
     def test_in_waiting_closed(self) -> None:
         """Test input buffer when closed"""

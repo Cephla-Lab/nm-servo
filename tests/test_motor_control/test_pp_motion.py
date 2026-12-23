@@ -14,7 +14,8 @@ manual (B06, 5.3.3-5.3.4), not a real drive:
 Time advances by one step on every register read.
 """
 
-from typing import List, Optional
+from contextlib import contextmanager
+from typing import Iterator, List, Optional
 from unittest.mock import MagicMock
 
 import pytest
@@ -25,12 +26,20 @@ from servo_service.motor_control.motor import Motor, MotorStateError
 from servo_service.motor_control.registers import OperationMode, Registers
 
 STEP = 100  # position change per simulated tick while moving
+PROFILE_REGISTERS = (
+    Registers.PROFILE_VELOCITY.address,
+    Registers.PROFILE_ACCELERATION.address,
+    Registers.PROFILE_DECELERATION.address,
+)
 
 
 class FakePPDrive:
     """Stands in for ModbusClient, simulating one drive in PP / HM mode"""
 
     is_connected = True
+
+    def no_response_count(self, slave_id: int) -> int:
+        return 0
 
     def __init__(self, enabled: bool = True, position: int = 0) -> None:
         self.enabled = enabled
@@ -46,6 +55,11 @@ class FakePPDrive:
         self.moving = False
         self.max_position = position
         self.control_words: List[int] = []
+
+    @contextmanager
+    def urgent(self) -> Iterator[None]:
+        """ModbusClient.urgent(): priority on a shared bus. This bus has one drive."""
+        yield
 
     # --- simulation ---------------------------------------------------
 
@@ -131,6 +145,8 @@ class FakePPDrive:
             return self.target_register
         if address == Registers.VELOCITY_ACTUAL_VALUE.address:
             return 1000 if self.moving else 0
+        if address in PROFILE_REGISTERS:
+            return 100 * STEP  # some profile: a blocking move derives its timeout from it
         return 0
 
     def write_register(self, slave_id: int, address: int, value: int) -> None:
@@ -160,6 +176,7 @@ def make_service(drive: FakePPDrive) -> ServoService:
     service = ServoService()
     service._modbus_client = MagicMock(is_connected=True)
     service._motors = {AxisName.Z4: Motor(drive, slave_id=4)}  # type: ignore[arg-type]
+    service._connected_axes = [AxisName.Z4]  # as after connect()
     return service
 
 
@@ -226,7 +243,7 @@ class TestJog:
         drive = FakePPDrive(position=0)
         service = make_service(drive)
         config = service.get_axis_config(AxisName.Z4)
-        service.jog(50.0, axis=AxisName.Z4)
+        service.jog(50.0, axis=AxisName.Z4, require_homed=False)
         drive.run(20_000)
         assert drive.position == config.mm_to_pulses(config.stroke_max)
 

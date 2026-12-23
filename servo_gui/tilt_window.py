@@ -32,7 +32,9 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .fault_codes import describe_fault
+from servo_service.motor_control import describe_fault
+
+from .error_box import ErrorBox
 from .i18n import tr
 from .tilt_controller import TiltController
 from .tilt_model import T5_ADDRESS, Identity, Reading, identity_warnings, tilt_config
@@ -85,7 +87,7 @@ class TiltWindow(QMainWindow):
         self._config = tilt_config()
         self._identity: Optional[Identity] = None
         self._enabled = False
-        self._last_position: Optional[Tuple[float, int]] = None  # (monotonic time, 6064h)
+        self._last_position: Optional[Tuple[float, int]] = None  # (perf_counter time, 6064h)
         title = tr("tilt.title")
         if self._c.simulate:
             title += f" [{tr('sim.title')}]"
@@ -103,6 +105,7 @@ class TiltWindow(QMainWindow):
         self.setCentralWidget(central)
 
         c = self._c
+        self.error_box = ErrorBox(self)
         c.notice.connect(self._on_notice)
         c.connected_changed.connect(self._on_connected)
         c.busy_changed.connect(lambda _busy: self._sync())
@@ -489,7 +492,7 @@ class TiltWindow(QMainWindow):
         v["position"].setText(str(reading.position))
         v["internal"].setText(str(reading.internal))
         identity = self._identity
-        now = time.monotonic()
+        now = time.perf_counter()  # monotonic() steps every 15.6 ms on Windows
         if identity is not None:
             angle = identity.scale.angle(reading.position)
             mismatch = identity.scale.resolution != (
@@ -548,10 +551,10 @@ class TiltWindow(QMainWindow):
     def _on_notice(self, level: str, text: str) -> None:
         if level != "error":
             self.statusBar().showMessage(text, 8000)
-        elif self._c.draining:  # a modal dialog inside the drain's event processing stalls it
+        elif self._c.draining:  # keep the drain's question the only box on screen
             self.statusBar().showMessage(text)
         else:
-            QMessageBox.warning(self, tr("app.error"), text)
+            self.error_box.show(text)  # never modal: the window stays usable
 
     def _sync(self) -> None:
         """Enable the controls that make sense now"""

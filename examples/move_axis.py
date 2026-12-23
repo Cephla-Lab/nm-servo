@@ -16,27 +16,45 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from servo_service import AxisName, ServoService  # noqa: E402
+from servo_service.rigs import ISS_AXES, XYG321A_AXES  # noqa: E402
+
+AXES = {**ISS_AXES, **XYG321A_AXES}  # the axes this example can configure
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Connect, enable, home and move one axis.")
     parser.add_argument("--port", required=True, help="serial port, e.g. COM3 or /dev/ttyUSB0")
-    parser.add_argument("--axis", default="Z4", choices=[a.value for a in AxisName])
+    parser.add_argument("--axis", default="Z4", choices=[a.value for a in AXES])
     parser.add_argument("--position", type=float, required=True, help="target position (mm)")
     parser.add_argument("--velocity", type=float, default=50.0, help="move velocity (mm/s)")
-    parser.add_argument("--no-home", action="store_true", help="skip homing")
+    parser.add_argument(
+        "--no-home",
+        action="store_true",
+        help="skip homing: you vouch that the drive's position is the axis' position",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     axis = AxisName(args.axis)
+    config = AXES[axis]
+    # Checked here, before the port is opened: move_to would refuse it too,
+    # but only after the axis had been enabled and homed
+    if not config.is_position_valid(args.position):
+        parser.error(
+            f"--position {args.position:g} is outside {axis.value}'s stroke"
+            f" ({config.stroke_min:g} to {config.stroke_max:g} {config.unit})"
+        )
 
-    service = ServoService(port=args.port)
-    service.current_axis = axis  # connect() checks communication with the current axis
-    with service:  # connects and writes the axis parameters; disconnects on exit
+    # The service is given the one axis it drives: connect() sets it up and verifies it
+    service = ServoService(port=args.port, axis_configs={axis: config})
+    with service:  # connects; halts and disconnects on exit
         service.enable(axis)
         if not args.no_home:
             service.home(axis)
-        service.move_to(args.position, velocity_mm_s=args.velocity, axis=axis)
+        # move_to refuses an axis that was not homed on this connection
+        service.move_to(
+            args.position, velocity_mm_s=args.velocity, axis=axis, require_homed=not args.no_home
+        )
         print(f"{axis.value} at {service.get_position(axis):.3f} mm")
         service.disable(axis)
     return 0

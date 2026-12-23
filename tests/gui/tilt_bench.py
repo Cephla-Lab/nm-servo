@@ -19,7 +19,7 @@ class Bench:
         self.qtbot = qtbot
         self.url = f"sim://tilt{next(_urls)}"
         configs = [tilt_config(NEW_MOTOR), tilt_config(T5_ADDRESS)]
-        self.bus = install_bus(self.url, SimulatedBus(configs, time_scale=20.0))
+        self.bus = install_bus(self.url, SimulatedBus(configs, time_scale=20.0, commissioned=False))
         self.frames: List[bytes] = []
         real = self.bus.handle_frame
 

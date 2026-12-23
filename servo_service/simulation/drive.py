@@ -15,8 +15,15 @@ It is for exercising software without the rig, not for predicting the rig:
   the position (measured on the Y stage).
 - Addresses the simulator does not know read as 0 and accept writes.
 - Writing 6083h stores at most 60C5h, and 6084h / 6085h at most 60C6h, as
-  the X stage's drive does (factory limits 500000). Speed limits (607Fh,
-  6080h) are not applied.
+  the X stage's drive does (factory limits 500000). A profile-position move
+  runs no faster than 607Fh. 6080h is not applied.
+- During a homing run "homing attained" (bit 12) is clear and "target
+  reached" (bit 10) stays set, as measured on Y2, Z3 and X1: bit 10 does not
+  say that the axis is at rest.
+- 605Ah decides what follows a quick stop: 5 to 8 stay in Quick Stop Active
+  at rest, the others (2 is the factory value) drop to Switch On Disabled.
+- A drive starts with its configuration's 608Fh, as a commissioned one does;
+  SimulatedBus(commissioned=False) gives the factory 10000.
 - Following error, torque and bus voltage are plausible readings, not a model.
 - An axis whose configuration gives no input a limit function (the T5 tilt)
   has no limit switches and no end stops.
@@ -100,8 +107,19 @@ def _s8(value: int) -> int:
 class SimulatedDrive:
     """One simulated drive and the axis it moves. Not thread-safe; the bus locks."""
 
-    def __init__(self, config: AxisConfig, now: float = 0.0, seed: int = 0) -> None:
+    def __init__(
+        self, config: AxisConfig, now: float = 0.0, seed: int = 0, commissioned: bool = True
+    ) -> None:
+        """
+        Args:
+            config: the axis this drive moves
+            now: simulated time at power-up (s)
+            seed: for the noise on the readings (default: the slave address)
+            commissioned: the drive holds the configuration's 608Fh, as after
+                tools/set_encoder_resolution.py. False: the factory 10000.
+        """
         self.config = config
+        self._commissioned = commissioned
         self.slave_id = config.slave_id
         self.online = True
         self._rng = random.Random(seed or config.slave_id)
@@ -183,6 +201,11 @@ class SimulatedDrive:
     def _load_defaults(self) -> None:
         """Factory settings (B06 object dictionary)"""
         r = Registers
+        # 608Fh: the configuration's value once commissioned, else the factory's
+        resolution, denominator = 10000, 1
+        if self._commissioned:
+            resolution = self.config.encoder_resolution
+            denominator = self.config.encoder_resolution_denominator
         for address, value in (
             (CONTROL_MODE, 4),
             (QUICK_STOP_OPTION, 2),
@@ -211,8 +234,8 @@ class SimulatedDrive:
             (r.HOMING_SPEED_HIGH.address, 10000),
             (r.HOMING_SPEED_LOW.address, 2730),
             (r.HOMING_ACCELERATION.address, 409600),
-            (r.ENCODER_RESOLUTION_NUM.address, 10000),
-            (r.ENCODER_RESOLUTION_DEN.address, 1),
+            (r.ENCODER_RESOLUTION_NUM.address, resolution),
+            (r.ENCODER_RESOLUTION_DEN.address, denominator),
             (r.GEAR_RATIO_NUM.address, 1),
             (r.GEAR_RATIO_DEN.address, 1),
             (r.ENCODER_BITS.address, 17),
@@ -424,7 +447,9 @@ class SimulatedDrive:
             if self._homing_error:
                 word |= bits.HOMING_ERROR
             elif self._homing_phase is not None:
-                pass  # in progress: bits 10, 12 clear
+                # In progress: bit 12 clear. Bit 10 stays set through the whole
+                # run, as measured on Y2, Z3 and X1: it does not mean "at rest".
+                word |= bits.TARGET_REACHED
             elif self._homing_attained:
                 word |= bits.HOMING_ATTAINED | (bits.TARGET_REACHED if stopped else 0)
             else:
@@ -595,7 +620,7 @@ class SimulatedDrive:
         quick = self._rate(r.QUICK_STOP_DECELERATION.address)
         if self._state == State.QUICK_STOP_ACTIVE:
             option = self._words.get(QUICK_STOP_OPTION, 2)
-            return 0.0, quick, decel if option == 1 else quick
+            return 0.0, quick, decel if option in (1, 5) else quick
         if self._state != State.OPERATION_ENABLED:
             return 0.0, accel, decel
         if self._control_word & 0x0100:  # halt
@@ -613,7 +638,13 @@ class SimulatedDrive:
         if self._mode == MODE_PV:
             return self._pv_target(), accel, decel
         if self._mode == MODE_PP and self._pp_target is not None:
-            vmax = float(self._get32(r.PROFILE_VELOCITY.address))
+            # The drive runs no faster than its limit 607Fh, whatever 6081h asks for
+            vmax = float(
+                min(
+                    self._get32(r.PROFILE_VELOCITY.address),
+                    self._get32(r.MAX_PROFILE_VELOCITY.address),
+                )
+            )
             remaining = self._pp_target - self._carriage
             speed = min(vmax, math.sqrt(2 * decel * abs(remaining)))
             return math.copysign(speed, remaining), accel, decel
@@ -698,7 +729,10 @@ class SimulatedDrive:
         if self._velocity != 0.0:
             return
         self._accel = 0.0
-        if self._state == State.QUICK_STOP_ACTIVE:
+        # 605Ah: 5 to 8 stay in Quick Stop Active at rest, holding the axis; the
+        # others (2 is the factory value) drop to Switch On Disabled
+        stays = self._words.get(QUICK_STOP_OPTION, 2) in (5, 6, 7, 8)
+        if self._state == State.QUICK_STOP_ACTIVE and not stays:
             self._state = State.SWITCH_ON_DISABLED
         if (
             self._mode == MODE_PP

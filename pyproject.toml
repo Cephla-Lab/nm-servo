@@ -3,8 +3,8 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "servo-motor-control"
-version = "0.1.0"
+name = "nm-servo"
+dynamic = ["version"]
 description = "NiMotion Servo Motor Control System"
 readme = "README.md"
 license = {text = "MIT"}
@@ -53,6 +53,10 @@ servo-tilt = "servo_gui.tilt:main"
 
 [project.urls]
 Repository = "https://github.com/Cephla-Lab/nm-servo"
+
+# The version is written once, in servo_service/__init__.py
+[tool.setuptools.dynamic]
+version = {attr = "servo_service.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]

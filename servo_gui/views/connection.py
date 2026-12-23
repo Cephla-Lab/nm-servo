@@ -67,7 +67,7 @@ class ConnectionPanel(QGroupBox):
         axes = QHBoxLayout()
         self._axis_group = QButtonGroup(self)
         self._axis_buttons: Dict[AxisName, QPushButton] = {}
-        for axis in AxisName:
+        for axis in self._c.axes:  # the axes the service was built with
             button = QPushButton(axis.value)
             button.setCheckable(True)
             button.clicked.connect(lambda _checked, a=axis: self._select_axis(a))
