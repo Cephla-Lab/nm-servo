@@ -242,9 +242,72 @@ def test_a_power_cycle_nobody_polled_through_is_noticed(unhomed):
     status = service.get_axis_status(Y2)  # finds a drive that is no longer enabled
     assert not status.is_enabled
     assert not status.is_homed  # was: homed, reading 0 mm with the carriage at 60
+    service.initialize_motor_parameters()
     service.enable()
     with pytest.raises(NotHomedError):
         service.move_to(10.0)
+
+
+def test_an_axis_whose_drive_lost_its_power_must_be_set_up_again(unhomed):
+    # Measured on Z4 (2026-12-22): after a power cycle the drive holds its
+    # stored values again. The polarity and the ramps that connect wrote are
+    # gone, so a move would run mirrored. Nobody polled through this one.
+    service, bus = unhomed
+    service.home()
+    drive = power_cycle(bus, service.get_axis_config(Y2))
+    drive._words[R.POLARITY.address] = 0x00  # what a drive that never stored 0x80 starts with
+
+    commands = (
+        service.enable,  # was: enabled the drive on its stored polarity
+        service.home,
+        lambda: service.move_to(10.0, require_homed=False),
+        lambda: service.jog(1.0),
+    )
+    for command in commands:
+        with pytest.raises(MotorStateError, match="initialize_motor_parameters"):
+            command()
+    assert not service.get_axis_status(Y2).is_enabled
+
+    service.initialize_motor_parameters()
+    assert service.get_motor(Y2).read_register(R.POLARITY) == 0x80
+    service.enable()
+    service.home()
+    service.move_to(10.0)
+    assert service.get_position() == pytest.approx(10.0, abs=0.01)
+
+
+def test_an_axis_whose_drive_fell_silent_must_be_set_up_again(unhomed):
+    # A disabled drive that is switched off and on while something is reading
+    # it: no enable is lost, but its replies are
+    service, bus = unhomed
+    service.disable()
+    bus.drive(2).online = False
+    with pytest.raises(ServoError):
+        service.get_position()
+    bus.drive(2).online = True
+
+    with pytest.raises(MotorStateError, match="initialize_motor_parameters"):
+        service.enable()
+
+    service.initialize_motor_parameters()
+    service.enable()
+    assert service.get_axis_status(Y2).is_enabled
+
+
+def test_a_fault_or_a_stop_does_not_ask_for_a_new_set_up(unhomed):
+    # The drive stayed powered through these: what connect wrote is still there
+    service, bus = unhomed
+    service.quick_stop()
+    service.enable()
+    service.disable()
+    service.enable()
+    bus.inject_fault(2, ENCODER_FAULT)
+    service.get_axis_status(Y2)
+    service.fault_reset()
+
+    service.enable()
+
+    assert service.get_axis_status(Y2).is_enabled
 
 
 def test_disabling_and_enabling_keeps_homed(unhomed):
@@ -341,6 +404,7 @@ def test_a_power_cycle_found_by_switching_the_axis_off_is_noticed(unhomed, first
     # was: the drive being off counted as the library's own doing, and the
     # axis stayed homed on a position that had restarted
     assert not service.is_homed(Y2)
+    service.initialize_motor_parameters()
     service.enable()
     with pytest.raises(NotHomedError):
         service.move_to(10.0)
@@ -363,6 +427,7 @@ def test_a_quick_stop_does_not_wait_for_a_drive_that_is_silent(unhomed):
 def lose_homed_by_power_cycle(service, bus):
     power_cycle(bus, service.get_axis_config(Y2))
     assert not service.get_axis_status(Y2).is_homed
+    service.initialize_motor_parameters(Y2, verbose=False)  # the drive starts on what it saved
     service.enable()
 
 

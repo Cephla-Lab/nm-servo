@@ -256,3 +256,8 @@ Where one of these differs from the manual, the hardware is right.
     reached without a limit switch.
   - A request takes 16 ms with the adapter as found (its latency timer is
     16 ms) and 6 ms with the timer at 1 ms: 10,000 status reads, no error.
+  - A power cycle brings back the values the drive has saved: polarity 0
+    (connect writes 0x80), quick stop deceleration 38 mm/s² (connect: 1000),
+    the saved limits and ramps. The inputs and the brake output are saved on
+    this drive and stay. The position is kept: it read the same 31.8 mm,
+    with the other sign.

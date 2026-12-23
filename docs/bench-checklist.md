@@ -58,11 +58,18 @@ The library drops an axis' homed flag when its drive reports a fault, stops
 answering, or is found no longer enabled without having been disabled through
 the library; `disable()` and `quick_stop()` look before they switch it off. It
 cannot see a drive that is switched off and on **while it is disabled** and
-nobody is talking to it: after that the axis still counts as homed, on a
-position that restarted. Home again after any power cycle.
+nobody is talking to it: after that the axis still counts as homed.
+
+A drive that is switched off and on also starts with the values it has saved:
+what `connect()` wrote (polarity, limits, ramps) is gone. When the library has
+seen the power go (the same three signs), `enable()` and the moves are refused
+until the axis is set up again. After any power cycle: connect again, or call
+`initialize_motor_parameters(axis)`, then home.
 
 Worth trying once on the rig: home, cut the motor supply and restore it, then
-press Stop or E-stop and enable again. The axis must ask to be homed.
+press Stop or E-stop and enable again. Enable must be refused with "its drive
+was switched off"; after `initialize_motor_parameters(axis)` it must work, and
+the axis must ask to be homed.
 
 ## Still to be answered on a drive
 

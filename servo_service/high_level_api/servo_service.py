@@ -441,6 +441,7 @@ class ServoService:
             )
 
     def _mark_connected(self, axis: AxisName) -> None:
+        self._motors[axis].mark_set_up()
         if axis not in self._connected_axes:
             self._connected_axes.append(axis)
 
@@ -717,12 +718,25 @@ class ServoService:
         given may hold another configuration: factory polarity, no limit
         inputs. Enabling or moving it is refused; stopping it and reading it
         never are.
+
+        The same goes for an axis whose drive was switched off and on since:
+        it starts again with the values it has saved, and what connect() wrote
+        is gone. One status read finds a drive that lost its power while it
+        was enabled.
         """
         if axis not in self._connected_axes:
             raise MotorStateError(
                 f"Axis {axis.value} was not set up on this connection: its drive may hold "
                 f"another configuration (polarity, limit inputs). connect() sets up the "
                 f"axes it is given; for one more, call initialize_motor_parameters(axis)."
+            )
+        motor = self.get_motor(axis)
+        motor.read_status_word()
+        if not motor.set_up_holds:
+            raise MotorStateError(
+                f"Axis {axis.value}: its drive was switched off, or stopped answering, since "
+                f"it was set up. What is not saved in the drive (polarity, limits, ramps) may "
+                f"be gone. Call initialize_motor_parameters(axis), or connect again."
             )
 
     # ==================== Axis Access ====================

@@ -83,6 +83,15 @@ both: `servo_service.__version__`.
   `MotorStateError` for an axis that was not set up on this connection.
   `connect()` sets up the axes it is given; `initialize_motor_parameters(axis)`
   adds one. Stopping and reading are never refused.
+- The same calls raise `MotorStateError` for an axis whose drive was found
+  switched off without a fault, or stopped answering, since it was set up: a
+  drive that was switched off and on starts with the values it has saved, and
+  what `connect()` wrote (polarity, limits, ramps) is gone. On Z4 a move
+  would then run mirrored, and a quick stop would brake at 38 mm/s² instead
+  of 1000. `initialize_motor_parameters(axis)`, or connecting again, sets the
+  axis up; then home it. Each of these calls now starts with one status read.
+  Not seen: a drive switched off and on while it is disabled and nothing
+  reads it.
 - The default current axis is the first configured one (still Z4 for the
   default table).
 - Selecting an axis (`current_axis = ...`, `switch_axis()`) only selects. Both

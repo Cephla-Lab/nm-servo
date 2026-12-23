@@ -168,6 +168,9 @@ class Motor:
         # was switched off and on, or something else disabled it
         self._seen_enabled = False
         self._asked_enabled = False  # see write_control_word
+        # See set_up_holds. The client's count of the drive's silences at the set-up.
+        self._power_lost = False
+        self._silences_when_set_up = 0
         # The move or the homing run under way, or the last one that ended well
         self._move_run: Optional[MoveRun] = None
         self._homing_run: Optional[HomingRun] = None
@@ -203,8 +206,29 @@ class Motor:
             self._seen_enabled = True
         elif self._seen_enabled and self._asked_enabled:
             self._seen_enabled = False
+            # A fault switches the power stage off as well, and loses nothing
+            self._power_lost = self._power_lost or not status_word & StatusWordBits.FAULT
             self.clear_homed("its drive was found switched off: it may have lost its power")
         return status_word
+
+    def mark_set_up(self) -> None:
+        """The drive holds its axis' set-up from here on; see set_up_holds"""
+        self._power_lost = False
+        self._silences_when_set_up = self._client.no_response_count(self._slave_id)
+
+    @property
+    def set_up_holds(self) -> bool:
+        """
+        False once the drive may have been switched off and on since
+        mark_set_up(): it was found switched off without a fault, or it
+        stopped answering. What was written to it and not saved (polarity,
+        limits, ramps) is gone after a power cycle (measured on Z4). Sends
+        nothing.
+        """
+        return (
+            not self._power_lost
+            and self._client.no_response_count(self._slave_id) == self._silences_when_set_up
+        )
 
     @property
     def is_homed(self) -> bool:
